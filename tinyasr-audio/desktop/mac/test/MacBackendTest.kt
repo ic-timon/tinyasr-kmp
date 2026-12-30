@@ -75,6 +75,41 @@ class MacBackendTest {
         assertEquals(DesktopResult.STALE,calls.read(0,FloatArray(2),meta))
         assertContentEquals(longArrayOf(0,0),meta)
     }
+    @Test fun permissionSheetGrantRequiresFreshForegroundStart()=runBlocking{
+        val host=MacForegroundPermission();val calls=Calls()
+        host.focus(true);assertTrue(host.beginPermission())
+        host.focus(false) // system dialogue or actual background: same safe rule
+        assertTrue(host.permissionResult(PermissionObservation.Granted))
+        assertFalse(host.explicitStart())
+        val backend=MacCaptureBackend(host,calls)
+        assertIs<Preparation.Rejected>(backend.prepare(MicrophoneRequest()))
+        assertEquals(0,calls.prepares.load())
+        host.focus(true)
+        assertIs<Preparation.Rejected>(backend.prepare(MicrophoneRequest()))
+        assertEquals(0,calls.prepares.load())
+        assertTrue(host.explicitStart())
+        MicrophoneHost(backend).withMicrophone { m->m.stop();m.chunks.collect() }
+        assertEquals(1,calls.prepares.load());assertEquals(1,calls.closes.load())
+        assertFalse(host.explicitStart())
+    }
+    @Test fun lateGrantAfterCancelAndDenialNeverAcquire()=runBlocking{
+        for(cancel in listOf(false,true)){
+            val host=MacForegroundPermission();val calls=Calls()
+            host.focus(true);assertTrue(host.beginPermission())
+            if(cancel)host.cancel() else assertFalse(host.permissionResult(PermissionObservation.Denied))
+            assertFalse(host.permissionResult(PermissionObservation.Granted))
+            assertFalse(host.explicitStart())
+            assertIs<Preparation.Rejected>(MacCaptureBackend(host,calls).prepare(MicrophoneRequest()))
+            assertEquals(0,calls.prepares.load())
+        }
+    }
+    @Test fun genuineFocusLossAfterStartIsNotPermissionDialogRelaxation()=runBlocking{
+        val host=MacForegroundPermission();val calls=Calls()
+        host.focus(true);assertTrue(host.beginPermission());assertTrue(host.permissionResult(PermissionObservation.Granted))
+        assertTrue(host.explicitStart());host.focus(false);host.focus(true)
+        val rejection=assertIs<Preparation.Rejected>(MacCaptureBackend(host,calls).prepare(MicrophoneRequest()))
+        assertEquals(CaptureFault.HostInactive,rejection.reason);assertEquals(0,calls.prepares.load())
+    }
     @Test fun denyNeverPreparesAndInspectNeverRequests()=runBlocking{
         val h=Host();val c=Calls();h.snapshot.value=MacAccess(PermissionObservation.Denied,true)
         val backend=MacCaptureBackend(h,c)

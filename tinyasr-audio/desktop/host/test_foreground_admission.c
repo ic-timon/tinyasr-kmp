@@ -13,6 +13,7 @@ typedef struct Probe{
     tc_result outcome;
     unsigned native_calls;
 } Probe;
+static void grant(tc_host_gate *g){assert(tc_host_begin_permission(g));assert(tc_host_finish_permission(g,true));}
 static bool yes(void *arg){(void)arg;return true;}
 static bool blocked_permission(void *arg){
     Probe *p=arg;
@@ -28,7 +29,7 @@ static void *attempt(void *arg){
 }
 static void race(unsigned phase,bool focus){
     Probe p={.mutex=PTHREAD_MUTEX_INITIALIZER,.cond=PTHREAD_COND_INITIALIZER,.phase=phase};
-    tc_host_init(&p.gate);tc_host_focus(&p.gate,true);assert(tc_host_arm(&p.gate));
+    tc_host_init(&p.gate);tc_host_focus(&p.gate,true);grant(&p.gate);assert(tc_host_arm(&p.gate));
     if(phase==TC_HOST_START)assert(tc_host_admit(&p.gate,TC_HOST_PREPARE,yes,NULL)==TC_OK);
     pthread_t t;assert(pthread_create(&t,NULL,attempt,&p)==0);
     pthread_mutex_lock(&p.mutex);
@@ -46,17 +47,33 @@ int main(void){
     for(unsigned phase=TC_HOST_PREPARE;phase<=TC_HOST_START;phase*=2){
         race(phase,false);race(phase,true);
     }
-    tc_host_gate g;tc_host_init(&g);tc_host_focus(&g,true);assert(tc_host_arm(&g));
+    tc_host_gate g;tc_host_init(&g);tc_host_focus(&g,true);grant(&g);assert(tc_host_arm(&g));
     assert(tc_host_admit(&g,TC_HOST_START,yes,NULL)==TC_BAD_STATE);
     assert(tc_host_admit(&g,TC_HOST_PREPARE,yes,NULL)==TC_OK);
     assert(tc_host_admit(&g,TC_HOST_PREPARE,yes,NULL)==TC_BAD_STATE);
     tc_host_cancel(&g);
     assert(tc_host_admit(&g,TC_HOST_START,yes,NULL)==TC_ABORTED);
-    tc_host_init(&g);tc_host_focus(&g,true);assert(tc_host_arm(&g));
+    tc_host_init(&g);tc_host_focus(&g,true);grant(&g);assert(tc_host_arm(&g));
     assert(tc_host_admit(&g,TC_HOST_PREPARE,yes,NULL)==TC_OK);
     assert(tc_host_admit(&g,TC_HOST_START,yes,NULL)==TC_OK);
     tc_host_cancel(&g);
     assert(tc_host_check(&g,yes,NULL)==TC_ABORTED);
+    // System permission sheet may deactivate app. No auto-arm or late
+    // capture even after grant; actual new click must be foreground.
+    tc_host_init(&g);tc_host_focus(&g,true);assert(tc_host_begin_permission(&g));
+    tc_host_focus(&g,false);assert(tc_host_finish_permission(&g,true));
+    assert(tc_host_ready(&g) && !tc_host_arm(&g));
+    assert(!tc_host_finish_permission(&g,false) && tc_host_ready(&g));
+    tc_host_focus(&g,true);assert(tc_host_arm(&g));
+    assert(!tc_host_finish_permission(&g,true));
+    tc_host_focus(&g,false);tc_host_focus(&g,true);
+    assert(tc_host_admit(&g,TC_HOST_PREPARE,yes,NULL)==TC_HOST_INACTIVE);
+    tc_host_init(&g);tc_host_focus(&g,true);assert(tc_host_begin_permission(&g));
+    tc_host_cancel(&g);assert(!tc_host_finish_permission(&g,true));assert(!tc_host_arm(&g));
+    tc_host_init(&g);tc_host_focus(&g,true);assert(tc_host_begin_permission(&g));
+    assert(tc_host_finish_permission(&g,false));assert(!tc_host_arm(&g));
+    assert(!tc_host_finish_permission(&g,true));assert(!tc_host_begin_permission(&g));
+    puts("PASS explicit permission then separate foreground start; no auto capture, cancel/deny sticky");
     puts("PASS exact host admission: blocked permission cancel/focus before prepare/start, no late native call");
     return 0;
 }

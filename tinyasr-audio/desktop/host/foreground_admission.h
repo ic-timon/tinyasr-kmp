@@ -8,7 +8,8 @@
 typedef struct tc_host_gate {atomic_uint state;} tc_host_gate;
 typedef bool (*tc_host_permission)(void *context);
 enum { TC_HOST_FG=1,TC_HOST_ARMED=2,TC_HOST_PREPARE=4,TC_HOST_START=8,
-       TC_HOST_CANCELLED=16,TC_HOST_FOCUS_LOST=32 };
+       TC_HOST_CANCELLED=16,TC_HOST_FOCUS_LOST=32,
+       TC_HOST_CHECKING=64,TC_HOST_READY=128,TC_HOST_DENIED=256 };
 static inline void tc_host_init(tc_host_gate *g){atomic_init(&g->state,0);}
 static inline bool tc_host_cancelled(tc_host_gate *g){return (atomic_load(&g->state)&TC_HOST_CANCELLED)!=0;}
 static inline void tc_host_cancel(tc_host_gate *g){(void)atomic_fetch_or(&g->state,TC_HOST_CANCELLED);}
@@ -29,10 +30,31 @@ static inline tc_result tc_host_reason(unsigned state){
     if(!(state&TC_HOST_ARMED))return TC_BAD_STATE;
     return TC_OK;
 }
+/* Permission dialogue focus changes are not capture admission. Callback
+ * may only settle access; a separate foreground click must arm capture. */
+static inline bool tc_host_begin_permission(tc_host_gate *g){
+    unsigned old=atomic_load(&g->state);
+    for(;;){
+        if(!(old&TC_HOST_FG) || (old&(TC_HOST_CANCELLED|TC_HOST_CHECKING|TC_HOST_READY|TC_HOST_DENIED|TC_HOST_ARMED)))return false;
+        if(atomic_compare_exchange_strong(&g->state,&old,old|TC_HOST_CHECKING))return true;
+    }
+}
+static inline bool tc_host_finish_permission(tc_host_gate *g,bool granted){
+    unsigned old=atomic_load(&g->state);
+    for(;;){
+        if(!(old&TC_HOST_CHECKING) || (old&TC_HOST_CANCELLED))return false;
+        unsigned next=(old&~TC_HOST_CHECKING)|(granted?TC_HOST_READY:TC_HOST_DENIED);
+        if(atomic_compare_exchange_strong(&g->state,&old,next))return true;
+    }
+}
+static inline bool tc_host_ready(tc_host_gate *g){
+    unsigned old=atomic_load(&g->state);
+    return (old&TC_HOST_READY) && !(old&(TC_HOST_CANCELLED|TC_HOST_ARMED));
+}
 static inline bool tc_host_arm(tc_host_gate *g){
     unsigned old=atomic_load(&g->state);
     for(;;){
-        if(!(old&TC_HOST_FG) || (old&(TC_HOST_CANCELLED|TC_HOST_ARMED)))return false;
+        if(!(old&TC_HOST_FG) || !(old&TC_HOST_READY) || (old&(TC_HOST_CANCELLED|TC_HOST_ARMED)))return false;
         if(atomic_compare_exchange_strong(&g->state,&old,old|TC_HOST_ARMED))return true;
     }
 }
