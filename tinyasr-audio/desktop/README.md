@@ -1,13 +1,15 @@
-# Desktop capture bridge candidate (G8-03, synthetic-only)
+# Desktop capture bridge candidate (G8-03)
 
-This is a bounded shared C capture bridge with actual macOS arm64
-JNI/cinterop harnesses, **not** a working desktop microphone backend or
-SDK. No real capture/permission request/device enumeration/playback,
-network or recording file API exists in the runnable harness. The
-miniaudio candidate adapter is compiled and linked in isolated scratch
-only; the candidate library is never loaded or executed. Other desktop
-OS/architectures, native device ownership, authorization and actual
-capture remain separate gates. See [G8-03 evidence](../../docs/evidence/G8-03.md).
+A bounded shared C bridge with macOS arm64 JNI/cinterop test harnesses,
+not a released desktop microphone SDK. The default synthetic harness
+has no real capture, permission request, device enumeration, playback,
+network or recording file API. The separate, explicitly opt-in Mac
+foreground validation apps use the approved pinned CoreAudio/miniaudio
+adapter and have recorded successful aggregate C, JVM and Native
+attempts; they are not permission/device-negative or platform-support
+certification. Never launch or exercise physical capture without fresh
+owner authorization. Other desktop OS/architectures and runtime gates
+remain open. See [G8-03 evidence](../../docs/evidence/G8-03.md).
 
 ## Provenance and license decision
 
@@ -174,6 +176,8 @@ python3 tinyasr-audio/desktop/build-harness.py "$work/c-candidate" --candidate "
    open until its actual OS/arch gates or formal scope change.
 
 ## Mac foreground validation sub-slice
+
+See the [privacy/device-negative acceptance runbook](../../docs/evidence/G8-03-macos-privacy-acceptance.md) for prior actual positive and failed observations, additional device-free task regression, and future separately authorized manual tests.
 
 See [actual Mac compile/link and host validation evidence](../../docs/evidence/G8-03-macos-foreground.md).
 The real driver and dedicated test app are built only on the approved

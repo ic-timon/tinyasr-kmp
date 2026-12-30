@@ -112,6 +112,22 @@ int main(void){
         assert(tc_mac_read(h,out,2,&p)==faults[i] && p.frames==0);
         assert(tc_mac_close(h,&receipt)==TC_OK && receipt==faults[i]);fail_observe=TC_OK;
     }
+    /* A real worker may consume useful PCM before a fault. The remaining
+     * packet must never be returned, cancellation cannot overwrite the
+     * sticky fault, release is exactly once, and the old token is stale. */
+    h=prepare();assert(tc_mac_start(h)==TC_OK);
+    assert(tc_mac_read(h,out,1,&p)==TC_OK && p.frames==1 && p.first_frame==0);
+    assert(out[0]==.25f);
+    unsigned before_release=released;
+    fail_observe=TC_DEVICE_LOST;
+    /* Driver observation belongs to status/stop, not raw ring reads. */
+    assert(tc_mac_status(h)==TC_DEVICE_LOST);
+    assert(tc_mac_read(h,out,2,&p)==TC_DEVICE_LOST && p.frames==0);
+    assert(released==before_release+1);
+    fail_observe=TC_OK;
+    assert(tc_mac_abort(h,TC_ABORTED)==TC_DEVICE_LOST);
+    assert(tc_mac_close(h,&receipt)==TC_OK && receipt==TC_DEVICE_LOST);
+    assert(tc_mac_start(h)==TC_STALE && released==before_release+1);
     h=prepare();assert(tc_mac_start(h)==TC_OK);
     assert(tc_mac_abort(h,TC_PERMISSION_REVOKED)==TC_PERMISSION_REVOKED && opened==released && healthy_stops==1);
     assert(tc_mac_close(h,&receipt)==TC_OK && receipt==TC_PERMISSION_REVOKED);
