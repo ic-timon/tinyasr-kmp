@@ -74,4 +74,83 @@ class AndroidPackageTest(unittest.TestCase):
         struct.pack_into("<Q",sample,96,1000)
         with self.assertRaises(ValueError): a.elf(sample,"arm64-v8a")
 
+class PomContractTest(unittest.TestCase):
+    group="org.tinyasr.g2check"
+    version="0.0.1-g2-05"
+    root="tinyasr-kmp"
+    marker="<!-- do_not_remove: published-with-gradle-metadata -->"
+
+    def actual_shape(self,module):
+        suffix=module.removeprefix(self.root)
+        libs={
+            "": [(self.group,self.root+"-jvm",self.version,"compile")],
+            "-android": [("org.jetbrains.kotlinx","kotlinx-serialization-json-jvm","1.11.0","runtime"),
+                         ("org.jetbrains.kotlinx","kotlinx-coroutines-core-jvm","1.10.2","runtime"),
+                         ("org.jetbrains.kotlin","kotlin-stdlib","2.5.0","runtime"),
+                         ("org.jetbrains.kotlin","kotlin-stdlib-jdk7","2.5.0","runtime"),
+                         ("org.jetbrains.kotlin","kotlin-stdlib-jdk8","2.5.0","runtime")],
+            "-jvm": [("org.jetbrains.kotlinx","kotlinx-serialization-json-jvm","1.11.0","runtime"),
+                     ("org.jetbrains.kotlinx","kotlinx-coroutines-core-jvm","1.10.2","runtime"),
+                     ("org.jetbrains.kotlin","kotlin-stdlib","2.5.0","runtime")],
+            "-macosarm64": [("org.jetbrains.kotlinx","kotlinx-serialization-json-macosarm64","1.11.0","runtime"),
+                           ("org.jetbrains.kotlinx","kotlinx-coroutines-core-macosarm64","1.10.2","runtime"),
+                           ("org.jetbrains.kotlin","kotlin-stdlib","2.5.0","runtime")],
+            "-wasm-js": [("org.jetbrains.kotlinx","kotlinx-serialization-json-wasm-js","1.11.0","runtime"),
+                          ("org.jetbrains.kotlinx","kotlinx-coroutines-core-wasm-js","1.10.2","runtime"),
+                          ("org.jetbrains.kotlin","kotlin-stdlib-wasm-js","2.5.0","runtime")],
+        }[suffix]
+        packaging={"":"pom","-android":"aar","-jvm":None,"-macosarm64":"klib","-wasm-js":"klib"}[suffix]
+        dependencies="".join("<dependency>"+"".join(f"<{tag}>{value}</{tag}>" for tag,value in
+                    zip(("groupId","artifactId","version","scope"),d))+"</dependency>" for d in libs)
+        return (f'<?xml version="1.0" encoding="UTF-8"?>'
+                f'<project xmlns="http://maven.apache.org/POM/4.0.0">{self.marker}'
+                f'<modelVersion>4.0.0</modelVersion><groupId>{self.group}</groupId>'
+                f'<artifactId>{module}</artifactId><version>{self.version}</version>'
+                +(f'<packaging>{packaging}</packaging>' if packaging else "")
+                +f'<name>{self.root}</name><licenses><license><name>Apache License, Version 2.0</name>'
+                '<url>https://www.apache.org/licenses/LICENSE-2.0</url></license></licenses>'
+                f'<dependencies>{dependencies}</dependencies></project>')
+
+    def verify(self,text,module):
+        a.verify_pom(text.encode(), self.group,self.version,module)
+
+    def test_all_known_pom_shapes_and_harmless_field_order(self):
+        for module in (self.root,self.root+"-android",self.root+"-jvm",self.root+"-macosarm64",self.root+"-wasm-js"):
+            text=self.actual_shape(module)
+            self.verify(text,module)
+            # Swap scalar fields; preserve dependency list order.
+            old=f"<groupId>{self.group}</groupId><artifactId>{module}</artifactId>"
+            new=f"\n  <artifactId> {module} </artifactId> <!-- harmless -->\n<groupId> {self.group} </groupId>\n"
+            self.verify(text.replace(old,new),module)
+
+    def test_marker_presence_actual_direct_comment_only(self):
+        text=self.actual_shape(self.root)
+        for bad in ("","do_not_remove: published-with-gradle-metadata",
+                    "<!-- fake do_not_remove: published-with-gradle-metadata -->",self.marker+self.marker):
+            with self.assertRaises(ValueError): self.verify(text.replace(self.marker,bad),self.root)
+        moved=text.replace(self.marker,"").replace("<licenses>","<licenses>"+self.marker)
+        with self.assertRaises(ValueError): self.verify(moved,self.root)
+
+    def test_dependency_qualifiers_and_all_semantic_fields(self):
+        module=self.root+"-android"
+        text=self.actual_shape(module)
+        for qualifier in ("<optional>true</optional>","<exclusions><exclusion/></exclusions>",
+                          "<type>test-jar</type>","<classifier>sources</classifier>","<scope>provided</scope>",
+                          "<systemPath>/tmp/foreign.jar</systemPath>"):
+            with self.assertRaises(ValueError): self.verify(text.replace("</dependency>",qualifier+"</dependency>",1),module)
+        for bad in (text.replace("<scope>runtime</scope>","<scope>compile</scope>",1),
+                    text.replace("1.11.0","1.0.0",1),
+                    text.replace("<modelVersion>4.0.0","<modelVersion>3.0.0",1),
+                    text.replace("Apache License, Version 2.0","Other",1),
+                    text.replace("<license>",'<license xml:lang="en">',1),
+                    text.replace("<licenses>","<parent/><licenses>",1),
+                    text.replace("<licenses>","<profiles/><licenses>",1),
+                    text.replace("<licenses>","<distributionManagement/><licenses>",1),
+                    text.replace("<licenses>","<dependencyManagement/><licenses>",1),
+                    text.replace("<dependencies>",'<dependencies xmlns="urn:foreign">',1),
+                    text.replace("<project ",'<project xml:base="https://example.invalid" ' ,1),
+                    text.replace("<project ","<!DOCTYPE project [<!ENTITY x 'untrusted'>]><project ",1),
+                    text.replace("<project ","<?foreign ignored?><project ",1)):
+            with self.assertRaises(ValueError): self.verify(bad,module)
+
 if __name__=="__main__": unittest.main()

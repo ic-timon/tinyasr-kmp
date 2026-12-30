@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from xml.parsers import expat
 import zipfile
 from pathlib import Path, PurePosixPath
 import build as b
@@ -276,10 +277,114 @@ def read_publication(repo, group, version):
     return all_files
 
 
-def pom_text(element, tag, default=None):
-    fields=element.findall("m:"+tag,NS)
-    require(len(fields)<=1,"duplicate POM field")
-    return fields[0].text if fields else default
+POM_NS = NS["m"]
+POM_MARKER = "do_not_remove: published-with-gradle-metadata"
+POM_SCHEMA = "{http://www.w3.org/2001/XMLSchema-instance}schemaLocation"
+POM_SCHEMA_VALUE = "http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd"
+
+
+def pom_tag(name):
+    return f"{{{POM_NS}}}{name}"
+
+
+def pom_children(element, expected, optional=()):
+    """Unordered, single-occurrence semantic fields; comments aren't fields."""
+    require(not element.attrib and not (element.text or "").strip(), "unexpected POM attributes/text")
+    result = {}
+    for child in element:
+        require(not (child.tail or "").strip(), "mixed POM content")
+        if child.tag is ET.Comment:
+            continue
+        require(child.tag in {pom_tag(k) for k in (*expected, *optional)}, "unexpected POM field or namespace")
+        key = child.tag.split("}", 1)[1]
+        require(key not in result, "duplicate POM field")
+        result[key] = child
+    require(set(expected) <= set(result), "missing POM field")
+    return result
+
+
+def pom_scalar(element):
+    require(not element.attrib and len(element)==0 and element.text is not None, "invalid POM scalar")
+    return element.text.strip()
+
+
+def pom_list(element, child_name):
+    require(not element.attrib and not (element.text or "").strip(), "unexpected POM list attributes/text")
+    result = []
+    for child in element:
+        require(not (child.tail or "").strip(), "mixed POM list content")
+        if child.tag is ET.Comment:
+            continue
+        require(child.tag == pom_tag(child_name), "unexpected POM list field")
+        result.append(child)
+    return result
+
+
+def pom_dependencies(group, version, module):
+    """Exact effective POM fallback, independent of candidate GMM or hashes."""
+    if module == MODULE:
+        return [(group, MODULE+"-jvm", version, "compile")]
+    suffix = {MODULE+"-android":"jvm",MODULE+"-jvm":"jvm",
+              MODULE+"-macosarm64":"macosarm64",MODULE+"-wasm-js":"wasm-js"}[module]
+    result = [("org.jetbrains.kotlinx","kotlinx-serialization-json-"+suffix,"1.11.0","runtime"),
+              ("org.jetbrains.kotlinx","kotlinx-coroutines-core-"+suffix,"1.10.2","runtime"),
+              ("org.jetbrains.kotlin","kotlin-stdlib-wasm-js" if suffix=="wasm-js" else "kotlin-stdlib","2.5.0","runtime")]
+    if module == MODULE+"-android":
+        result += [("org.jetbrains.kotlin",f"kotlin-stdlib-jdk{n}","2.5.0","runtime") for n in (7,8)]
+    return result
+
+
+def verify_pom(payload, group, version, module):
+    # POMs are small trusted-producer XML, not arbitrary Maven projects.
+    # Reject DTD/entity declarations and processing instructions before
+    # ElementTree parsing, and keep comment nodes (Gradle's marker matters).
+    require(len(payload)<=64*1024, "POM size budget")
+    raw = payload.decode("utf-8")
+    require(raw.count(POM_MARKER)==1 and raw.count(f"<!-- {POM_MARKER} -->")==1, "missing/duplicate Gradle metadata marker")
+    def forbidden(*_):
+        raise ValueError("unsupported POM XML declaration/processing instruction")
+    parser = expat.ParserCreate()
+    def xml_declaration(version, encoding, standalone):
+        require(version=="1.0" and (encoding is None or encoding.lower()=="utf-8"),"unsupported POM XML encoding/version")
+    parser.XmlDeclHandler = xml_declaration
+    parser.StartDoctypeDeclHandler = forbidden
+    parser.ProcessingInstructionHandler = forbidden
+    parser.ExternalEntityRefHandler = forbidden
+    try:
+        parser.Parse(raw, True)
+    except expat.ExpatError as exc:
+        raise ValueError("invalid POM XML") from exc
+    pom = ET.fromstring(raw, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+    require(pom.tag==pom_tag("project"), "wrong POM project namespace")
+    require(set(pom.attrib)<={POM_SCHEMA} and
+            (" ".join(pom.attrib[POM_SCHEMA].split())==POM_SCHEMA_VALUE if POM_SCHEMA in pom.attrib else True),
+            "unexpected POM root attributes")
+    # The actual marker must be a direct comment in project, never mere
+    # text, CDATA, another element, or a comment merely containing it.
+    require(sum(c.tag is ET.Comment and c.text==f" {POM_MARKER} " for c in pom)==1,
+            "invalid Gradle metadata marker comment")
+    pom.attrib.clear()
+    packaging = "pom" if module==MODULE else "aar" if module.endswith("-android") else "jar" if module.endswith("-jvm") else "klib"
+    expected = {"modelVersion":"4.0.0","groupId":group,"artifactId":module,"version":version,"name":MODULE}
+    if packaging!="jar":
+        expected["packaging"]=packaging
+    fields = pom_children(pom,(*expected,"licenses","dependencies"),("packaging",) if packaging=="jar" else ())
+    require(all(pom_scalar(fields[k])==v for k,v in expected.items()) and
+            ("packaging" not in fields or pom_scalar(fields["packaging"])==packaging),
+            "POM coordinate/packaging mismatch")
+    licenses = pom_list(fields["licenses"],"license")
+    require(len(licenses)==1,"wrong POM license count")
+    license_fields = pom_children(licenses[0],("name","url"))
+    require(pom_scalar(license_fields["name"])=="Apache License, Version 2.0" and
+            pom_scalar(license_fields["url"])=="https://www.apache.org/licenses/LICENSE-2.0","wrong POM license")
+    dependencies=[]
+    for entry in pom_list(fields["dependencies"],"dependency"):
+        tags=("groupId","artifactId","version","scope")
+        fields=pom_children(entry,tags)
+        dependencies.append(tuple(pom_scalar(fields[tag]) for tag in tags))
+    # Preserve dependency list order (may affect Maven conflict mediation).
+    # Field order/indentation and unrelated ordinary comments don't matter.
+    require(dependencies==pom_dependencies(group,version,module),"POM dependency mismatch")
 
 
 def verify_graph(files, group, version):
@@ -311,17 +416,7 @@ def verify_graph(files, group, version):
                 require(type(record["size"]) is int and record["size"]==len(payload) and
                         all(record[a]==sha(payload,a) for a in ALG if a in record),"metadata payload size/digest mismatch")
             require(sorted(actual_refs,key=lambda r:r["url"])==sorted(want["files"],key=lambda r:r["url"]),"wrong leaf file refs")
-        pom=ET.fromstring(members[stem+".pom"])
-        packaging = "pom" if module==MODULE else "aar" if module.endswith("-android") else "jar" if module.endswith("-jvm") else "klib"
-        for tag,value in (("groupId",group),("artifactId",module),("version",version),("packaging",packaging)):
-            require(pom_text(pom,tag,"jar" if tag=="packaging" else None)==value,"POM coordinate/packaging mismatch")
-        if module==MODULE+"-android":
-            expected_deps = [(d["group"],d["module"]+("-jvm" if d["group"]=="org.jetbrains.kotlinx" else ""),d["version"]["requires"],"runtime")
-                             for d in next(v for v in variants.values() if v["name"]=="androidRuntimeElements-published")["dependencies"]]
-            require(len(pom.findall("m:dependencies",NS))==1,"missing/duplicate Android POM dependencies")
-            actual_deps = [tuple(pom_text(e,tag) for tag in ("groupId","artifactId","version","scope"))
-                           for e in pom.findall("m:dependencies/m:dependency",NS)]
-            require(actual_deps==expected_deps,"Android POM dependency mismatch")
+        verify_pom(members[stem+".pom"],group,version,module)
 
 
 def stage_publication(repo, destination, group, version, build_dir):

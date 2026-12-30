@@ -160,8 +160,9 @@ the designated raw AAR shape, rejects signed/encrypted/duplicate/foreign
 entries, relocates exactly two JNI paths and adds narrow JNI consumer
 rules. The optional local repository stage checks actual release AAR
 bytes, independently specified 5-coordinate metadata graph including all
-API/runtime redirects, POM identity, file digests and Android runtime
-dependencies; preserves unaffected payloads, regenerates affected AAR
+API/runtime redirects, POM identity/model/license, exactly one direct Gradle metadata marker and
+exact unqualified POM fallback dependencies at all coordinates, and
+file digests; preserves unaffected payloads, regenerates affected AAR
 reference metadata and all final checksums; installs an atomic exclusive
 destination. A raw AAR is not final. Never mutate a signed or published
 artifact. This is one locally exclusive trusted producer, not the G4/G6
