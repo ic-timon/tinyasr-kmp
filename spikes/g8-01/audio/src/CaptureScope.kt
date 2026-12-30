@@ -357,7 +357,7 @@ internal class ScopedMicrophone(
                     release()
                 } catch (failure: Throwable) {
                     val original = gate.withLock {
-                        markAbortLocked(backend.faults.value ?: if (!owner.isActive || !collector.isActive)
+                        markAbortLocked(backend.terminalFault() ?: if (!owner.isActive || !collector.isActive)
                             CaptureFault.Cancelled else CaptureFault.BackendFailure)
                         (state.value.outcome as CaptureOutcome.Aborted).reason
                     }
@@ -373,7 +373,7 @@ internal class ScopedMicrophone(
                     // Logical abort may have won earlier. Preserve that
                     // state, but never turn a canceled Job into a domain
                     // exception (which would fail a non-supervisor sibling).
-                    val fault = backend.faults.value
+                    val fault = backend.terminalFault()
                     if (fault != null) markAbortLocked(fault)
                     if (!collector.isActive || !owner.isActive)
                         markAbortLocked(CaptureFault.Cancelled)

@@ -172,3 +172,14 @@ python3 tinyasr-audio/desktop/build-harness.py "$work/c-candidate" --candidate "
    independent real capture/consumer evidence later. No unsupported branch
    pretend-green, no paid resources or new installs here. #21 remains
    open until its actual OS/arch gates or formal scope change.
+
+## Mac foreground validation sub-slice
+
+See [actual Mac compile/link and host validation evidence](../../docs/evidence/G8-03-macos-foreground.md).
+The real driver and dedicated test app are built only on the approved
+exact source pin in isolated scratch by `build-mac-foreground.py`.
+The script never launches the app or queries microphone permission.
+The tested Kotlin projection links the same actual core, using injected
+synthetic capture and invalid-token-only real binding probes. Only a
+separate user-authorized explicit foreground Start can initiate physical
+capture. The partial Mac slice does not certify P4 or close #21.

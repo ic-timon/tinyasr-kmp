@@ -101,6 +101,10 @@ internal interface PreparedCapture {
 internal interface CaptureBackendSession {
     val chunks: Flow<PcmChunk>
     val faults: StateFlow<CaptureFault?>
+    /** Cached, nonblocking terminal observation sampled under the existing
+     * outcome gate after release. Never query an OS or a released handle.
+     * Implementations must retain the first sticky fault. */
+    fun terminalFault(): CaptureFault? = faults.value
     suspend fun stopProducer()
     suspend fun close()
 }

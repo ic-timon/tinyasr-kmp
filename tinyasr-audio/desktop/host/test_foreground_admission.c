@@ -1,0 +1,62 @@
+/* Apache-2.0. Exact AppKit gate, blocked fake permission, no OS/device APIs. */
+#include "foreground_admission.h"
+#include <assert.h>
+#include <pthread.h>
+#include <stdio.h>
+
+typedef struct Probe{
+    tc_host_gate gate;
+    pthread_mutex_t mutex;
+    pthread_cond_t cond;
+    bool entered,proceed;
+    unsigned phase;
+    tc_result outcome;
+    unsigned native_calls;
+} Probe;
+static bool yes(void *arg){(void)arg;return true;}
+static bool blocked_permission(void *arg){
+    Probe *p=arg;
+    pthread_mutex_lock(&p->mutex);p->entered=true;pthread_cond_signal(&p->cond);
+    while(!p->proceed)pthread_cond_wait(&p->cond,&p->mutex);
+    pthread_mutex_unlock(&p->mutex);return true;
+}
+static void *attempt(void *arg){
+    Probe *p=arg;
+    p->outcome=tc_host_admit(&p->gate,p->phase,blocked_permission,p);
+    if(p->outcome==TC_OK)p->native_calls++;
+    return NULL;
+}
+static void race(unsigned phase,bool focus){
+    Probe p={.mutex=PTHREAD_MUTEX_INITIALIZER,.cond=PTHREAD_COND_INITIALIZER,.phase=phase};
+    tc_host_init(&p.gate);tc_host_focus(&p.gate,true);assert(tc_host_arm(&p.gate));
+    if(phase==TC_HOST_START)assert(tc_host_admit(&p.gate,TC_HOST_PREPARE,yes,NULL)==TC_OK);
+    pthread_t t;assert(pthread_create(&t,NULL,attempt,&p)==0);
+    pthread_mutex_lock(&p.mutex);
+    while(!p.entered)pthread_cond_wait(&p.cond,&p.mutex);
+    pthread_mutex_unlock(&p.mutex);
+    if(focus){tc_host_focus(&p.gate,false);tc_host_focus(&p.gate,true);}
+    else tc_host_cancel(&p.gate);
+    pthread_mutex_lock(&p.mutex);p.proceed=true;pthread_cond_signal(&p.cond);pthread_mutex_unlock(&p.mutex);
+    assert(pthread_join(t,NULL)==0);
+    assert(p.native_calls==0 && p.outcome==(focus?TC_HOST_INACTIVE:TC_ABORTED));
+    assert(tc_host_cancelled(&p.gate));
+    pthread_mutex_destroy(&p.mutex);pthread_cond_destroy(&p.cond);
+}
+int main(void){
+    for(unsigned phase=TC_HOST_PREPARE;phase<=TC_HOST_START;phase*=2){
+        race(phase,false);race(phase,true);
+    }
+    tc_host_gate g;tc_host_init(&g);tc_host_focus(&g,true);assert(tc_host_arm(&g));
+    assert(tc_host_admit(&g,TC_HOST_START,yes,NULL)==TC_BAD_STATE);
+    assert(tc_host_admit(&g,TC_HOST_PREPARE,yes,NULL)==TC_OK);
+    assert(tc_host_admit(&g,TC_HOST_PREPARE,yes,NULL)==TC_BAD_STATE);
+    tc_host_cancel(&g);
+    assert(tc_host_admit(&g,TC_HOST_START,yes,NULL)==TC_ABORTED);
+    tc_host_init(&g);tc_host_focus(&g,true);assert(tc_host_arm(&g));
+    assert(tc_host_admit(&g,TC_HOST_PREPARE,yes,NULL)==TC_OK);
+    assert(tc_host_admit(&g,TC_HOST_START,yes,NULL)==TC_OK);
+    tc_host_cancel(&g);
+    assert(tc_host_check(&g,yes,NULL)==TC_ABORTED);
+    puts("PASS exact host admission: blocked permission cancel/focus before prepare/start, no late native call");
+    return 0;
+}
