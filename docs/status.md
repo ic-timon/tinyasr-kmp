@@ -12,7 +12,8 @@ Last confirmed checkpoint: 2026-12-30.
 - G0-04: actual model language metadata and licensed offline reproducible
   PCM fixtures, [evidence](evidence/G0-04.md).
 - G0-05: minimal main library/build plugin and build/test evidence in this
-  increment, [evidence](evidence/G0-05.md); G1 starts after independent acceptance.
+  increment, [evidence](evidence/G0-05.md), accepted; G0 completed.
+- G1-01: real upstream C reference smoke [evidence](evidence/G1-01.md), pending independent acceptance; no KMP API freeze.
 - All ASR and audio capabilities remain P0; see [matrix](platform-matrix.md).
   Windows/Linux real cross-host producer/aggregate validation is deferred
   to the specific G4/G6 issues #37/#39/#40/#41, not silently passed.
