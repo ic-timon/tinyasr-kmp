@@ -21,11 +21,13 @@ G8 不后置：G1 PCM 合同冻结后先实现 G8-01/02，随后按相应目标�
 ## 增量版本（候选，不自动发版）
 
 - **M0 / engineering baseline**：G0 完成；不发布。
-- **Preview / vertical slice**：G1+G2；真实 PCM → 公开 API → 原生推理 → 独立应用，先做 Mac ARM64 JVM，再 Native/Android。
+- **v0.1.0-alpha.1 / vertical slice**：G1+G2；真实 PCM → 公开 API → 原生推理 → 独立应用，先做 Mac ARM64 JVM，再 Native/Android。
 - **v0.1.0**：G3 完成；Mac ARM64 JVM/Native 与 Android 独立消费、对应 G8 录音/权限验收（或明确不提供该录音产物）、G6 对应产物/CI/许可证/文档验证。
 - **v0.2.0**：G4，iOS、Linux、Windows 逐端扩充；只有 P4/P5 真实通过的 core/audio capability 进入发布矩阵。实验/缺硬件目标独立报阻塞。
 - **v0.3.0**：G5，浏览器单线程 SIMD Worker 基线，录音作为独立可验证能力；高级 SIMD/多线程按实测取舍。
-- **v1.0.0**：声明的全部稳定平台通过完整 P4/P5、权限/长期稳定、API 兼容与独立发布消费，未达标目标不列稳定。
+- **v1.0.0-rc.1 → v1.0.0**：声明的全部稳定平台通过完整 P4/P5、权限/长期稳定、API 兼容与独立发布消费，未达标目标不列稳定。
+
+版本以 Git tag / Maven artifact 的 SemVer 管理，alpha/rc 是候选验证版本，patch 用于兼容修复，minor 用于新增能力；0.x 的 API 变化必须在 CHANGELOG 中显式记录。G6、G8 是各版的持续关口，不为它们单独发版本。
 
 不先承诺具体日期：G0 得到真实 toolchain、跨平台机器与编译耗时之后，按剩余关键路径设定下一阶段时间窗口；每个关口重新估计。硬件、签名凭据、namespace 等阻塞单独记录，不以其他平台的通过掩盖。
 
