@@ -84,6 +84,38 @@ class BuildValidationTest(unittest.TestCase):
             self.assertTrue(other.exists())
             self.assertFalse(source.exists())
 
+    def test_attestation_exact_schema_and_key(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/"attestations.json"
+            inputs = {"target": "macos-arm64", "build": 1}
+            archive = {"size": 123, "sha256": "a"*64}
+            records = {b.key(inputs): {"target": "macos-arm64", "archive": archive}}
+            p.write_bytes(b.encoded({"schema": 1, "archives": records}))
+            parsed = b.archive_attestations(p)
+            self.assertEqual(b.expected_archive(inputs, parsed), archive)
+            self.assertIsNone(b.expected_archive({"target": "macos-arm64", "build": 2}, parsed))
+            records[b.key(inputs)]["archive"]["size"] = True
+            p.write_bytes(b.encoded({"schema": 1, "archives": records}))
+            with self.assertRaisesRegex(ValueError, "invalid attested archive identity"):
+                b.archive_attestations(p)
+
+    def test_ambient_ancestor_cargo_config_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); source = root/"nested/source"; source.mkdir(parents=True)
+            cargo = root/".cargo"; cargo.mkdir()
+            (cargo/"config.toml").write_text("# not read by validator")
+            with self.assertRaisesRegex(ValueError, "ambient Cargo config forbidden"):
+                b.reject_ambient_cargo_config(source)
+
+    def test_trusted_identity_rejects_even_self_consistent_fake_manifest(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/"lib.a"; p.write_bytes(b"genuine")
+            trusted = b.identity(p)
+            p.write_bytes(b"counterfeit")
+            self.assertNotEqual(b.identity(p), trusted)
+            with self.assertRaisesRegex(ValueError, "archive digest differs from trusted"):
+                b.require_archive_identity(p, trusted)
+
     def test_input_key_canonical_and_sensitive(self):
         self.assertEqual(b.key({"a": 1,"b": 2}), b.key({"b": 2,"a": 1}))
         for field in ("target", "abi", "source", "toolchain", "flags"):

@@ -13,7 +13,8 @@ source preparation and installed-tool prerequisites.
 The native actions use separate declarative inputs and target-specific
 outputs; automatic Amper execution avoidance is disabled only for these
 actions, because the backend independently verifies pinned installation
-and actual cache bytes every time. `registerMacCinterop` references the
+and actual cache bytes every time against the reviewed archive attestations
+(or an independently rebuilt exact archive for unknown input keys). `registerMacCinterop` references the
 Mac static output as an input and supplies the exact generated `.def`
 file registered for `@macosArm64`. Do not package intermediate `.a` files
 as resources. Future JNI linker tasks consume the corresponding

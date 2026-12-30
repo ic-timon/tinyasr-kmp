@@ -6,6 +6,7 @@ tasks:
   nativeMacArm64:
     action: !tinyasr.build.buildNative
       script: ${module.rootDir}/../native-build/build.py
+      archiveAttestations: ${module.rootDir}/../native-build/archive-attestations.json
       upstreamLock: ${module.rootDir}/../upstream.lock
       toolchainLock: ${module.rootDir}/../toolchain.lock.json
       rustToolchain: ${module.rootDir}/../rust-toolchain.toml
@@ -15,6 +16,7 @@ tasks:
   nativeAndroidArm64:
     action: !tinyasr.build.buildNative
       script: ${module.rootDir}/../native-build/build.py
+      archiveAttestations: ${module.rootDir}/../native-build/archive-attestations.json
       upstreamLock: ${module.rootDir}/../upstream.lock
       toolchainLock: ${module.rootDir}/../toolchain.lock.json
       rustToolchain: ${module.rootDir}/../rust-toolchain.toml
@@ -24,6 +26,7 @@ tasks:
   nativeAndroidX64:
     action: !tinyasr.build.buildNative
       script: ${module.rootDir}/../native-build/build.py
+      archiveAttestations: ${module.rootDir}/../native-build/archive-attestations.json
       upstreamLock: ${module.rootDir}/../upstream.lock
       toolchainLock: ${module.rootDir}/../toolchain.lock.json
       rustToolchain: ${module.rootDir}/../rust-toolchain.toml

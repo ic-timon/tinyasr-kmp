@@ -13,6 +13,7 @@ import java.nio.file.Path
 @TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
 fun buildNative(
     @Input script: Path,
+    @Input archiveAttestations: Path,
     @Input upstreamLock: Path,
     @Input toolchainLock: Path,
     @Input rustToolchain: Path,
@@ -20,6 +21,7 @@ fun buildNative(
     target: String,
     @Output outputDir: Path,
 ) {
+    check(archiveAttestations.toAbsolutePath().normalize() == script.toAbsolutePath().normalize().parent.resolve("archive-attestations.json")) { "Native attestation input must be the reviewed repository file" }
     val command = listOf(
         "python3", script.toString(),
         "--upstream-lock", upstreamLock.toString(),

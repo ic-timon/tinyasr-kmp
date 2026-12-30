@@ -53,21 +53,53 @@ Browser target compiles Kotlin only; Wasm native build is G5.
 
 Each target task uses its own Toolchain `taskOutputDir/native`. The action
 opts out of Amper automatic execution avoidance because installed tool
-binaries/sysroots are external inputs. It calculates SHA-256 cache input
-identity over source files + generated lock + upstream/toolchain lock
-bytes, builder, Rust toolchain descriptor/version, actual compiler and
-Rust target stdlib file hashes, native linker/toolchain identities, target,
-C ABI v10, explicit flags and Android API 23. Cache hit requires exact
-manifest/input/file set and hashes, every archive object member's native
-architecture and all 39 exact native C function exports **plus an actual
-link/ABI probe again**. Platform-private Rust symbols can coexist; the
-two `tinylid_alloc/dealloc` exports are wasm-only. Native Mach-O symbol
-reader ignores embedded Rust LLVM bitcode (`--no-llvm-bc`), not machine
-code symbols or link failures.
+binaries/sysroots are external inputs. The archive build key covers exact
+source + generated lock + upstream/toolchain lock bytes, builder, Rust
+version/compiler and target stdlib file hashes, native target, ABI v10,
+explicit build flags and Android API 23. Rust source, scratch and both
+lexical and canonical installed sysroot paths are remapped to fixed names;
+archives must be byte-identical across byte-identical compiler clones at
+different roots, and the builder rejects embedded build/sysroot paths.
+
+The separate `archive-attestations.json` fixes expected size and SHA-256
+for exact keys independently rebuilt on the validated host. New candidate
+records are subject to independent review before acceptance.
+It is not an input *to the archive key* (that would create a digest cycle)
+and is a declared Amper input. For a known key, cached **and freshly built**
+archive must match the trusted expected digest before native symbol parser,
+linking or executing ABI probe. A writable adjacent cache manifest may
+record metadata but never serves as its own provenance. For an unknown key,
+fresh trusted local compilation is allowed; normal build with existing
+output must independently rebuild and compare exact archive bytes before
+use, and `--verify-only` rejects an unattested key. A new approved key/digest
+requires independent clean rebuild proof and review; do not generate a
+trusted record from an existing cache manifest or simply edit a record to
+make an unexpected digest pass.
+
+Use a trusted reviewed repo/builder/attestation and installed toolchain
+inside a locally exclusive working directory; do not consume untrusted
+shared/remote artifact caches or claim protection against someone who can
+modify the trusted repository/compilers or race files after verification.
+Cache hit still verifies exact file set/hash, every archive machine and
+39 exact native C function exports, and performs a fresh link/ABI probe.
+Rust-private symbols can coexist; two `tinylid_alloc/dealloc` exports are
+wasm-only. The native symbol reader ignores embedded LLVM bitcode
+(`--no-llvm-bc`), not machine-code symbols or link failures.
+
+Archive identity is separate from link-probe identity. The latter records
+pinned Xcode/NDK/clangs/linkers, Mac libLTO/runtime/TBD and selected header
+hashes, Android API libraries and compiler builtins/libunwind hashes. It
+is a concrete **non-exhaustive** installed SDK/linker fingerprint, not a
+complete OS/SDK sysroot attestation. A changed probe identity rejects the
+old probe result; fresh build/probe required. The actual whole-archive
+link and host ABI check rerun on cache use regardless, so an old success
+is never silently reused. This is scoped static archive reproducibility
+on the validated host, not general hermetic SDK or release proof.
 
 Cargo resolves exactly one pinned crate, no external packages; isolated
-`CARGO_HOME` and target directory, explicit release/c-api/locked/offline
-flags, no inherited Cargo/Rust wrapper/flag overrides. Build and probe in
+`CARGO_HOME`, HOME and target directory, explicit release/c-api/locked/offline
+flags, no inherited Cargo/Rust wrapper/flag overrides. Reject `.cargo/config`
+or `.cargo/config.toml` in source ancestors without reading those files. Build and probe in
 `/tmp`, stage exact archive, both headers, copy of upstream LICENSE,
 manifest and macOS-only `.def` beside the new task destination. Validate
 whole stage and install by exclusive atomic rename. No incomplete
@@ -91,5 +123,7 @@ prior native tasks to have succeeded in the indicated build directory):
 
     python3 -m unittest discover -s native-build -p 'test_*.py' -v
     python3 native-build/check-artifacts.py --build-dir /path/to/build
+    # Optional independent clone root for the clean rebuild portion:
+    python3 native-build/check-artifacts.py --build-dir /path/to/build --second-toolchain /path/to/byte-identical-clone
 
 See [G2-01 evidence](../docs/evidence/G2-01.md) for measured outputs.

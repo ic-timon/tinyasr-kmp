@@ -28,7 +28,15 @@ TARGETS = {
 ABI = 10
 ANDROID_API = 23
 CARGO_ARGS = ["build", "--offline", "--locked", "--release", "--features", "c-api"]
-RUST_FLAGS = ["--remap-path-prefix={source}=/tinyasr-source", "--remap-path-prefix={work}=/tinyasr-build"]
+RUST_FLAGS = [
+    "--remap-path-prefix={source}=/tinyasr-source",
+    "--remap-path-prefix={work}=/tinyasr-build",
+    # Rust std source locations referenced by this crate's own CGU contain
+    # the installed sysroot path unless explicitly remapped. Preserve the
+    # same ordered flag template even when lexical and canonical roots match.
+    "--remap-path-prefix={rust_lexical}=/tinyasr-toolchain",
+    "--remap-path-prefix={rust_dir}=/tinyasr-toolchain",
+]
 # Exact native C API v10 exports in both pinned headers; the two
 # tinylid allocation helpers are explicitly wasm32-only upstream.
 EXPORTS = set("""
@@ -138,6 +146,7 @@ def prepare(source, output, lock, rust_dir):
                 work = Path(tmp).resolve()
                 copied = work / "source"
                 shutil.copytree(stage, copied)
+                reject_ambient_cargo_config(copied)
                 env = build_env(rust_dir, work, [])
                 run([rust_dir / "bin/cargo", "generate-lockfile", "--offline"], cwd=copied, env=env)
                 shutil.copyfile(copied / "Cargo.lock", stage / "Cargo.lock")
@@ -160,14 +169,15 @@ def rename_exclusive(source, dest):
 
 def rust_toolchain(toolchain):
     override = os.environ.get("TINYASR_RUST_TOOLCHAIN_DIR")
-    rust_dir = Path(override).resolve() if override else Path(run(["rustup", "which", "--toolchain", toolchain["rust_toolchain"], "rustc"], capture=True)).resolve().parent.parent
+    lexical = Path(override).absolute() if override else Path(run(["rustup", "which", "--toolchain", toolchain["rust_toolchain"], "rustc"], capture=True)).absolute().parent.parent
+    rust_dir = lexical.resolve()
     rustc, cargo = rust_dir / "bin/rustc", rust_dir / "bin/cargo"
     rust_version = run([rustc, "-Vv"], capture=True)
     cargo_version = run([cargo, "-V"], capture=True)
     require(rust_version.startswith("rustc " + toolchain["host_validated"]["rust"][:-1] + " "), "Rust pin mismatch")
     require(cargo_version.startswith("cargo " + toolchain["host_validated"]["cargo"][:-1] + " "), "Cargo pin mismatch")
     require(run([rustc, "--print", "sysroot"], capture=True) == str(rust_dir), "Rust sysroot mismatch")
-    return rust_dir, rust_version, cargo_version
+    return rust_dir, lexical, rust_version, cargo_version
 
 
 def tree_identity(root):
@@ -177,7 +187,7 @@ def tree_identity(root):
 
 def tool_identity(toolchain, target):
     triple, kind, _ = TARGETS[target]
-    rust_dir, rustver, cargover = rust_toolchain(toolchain)
+    rust_dir, rust_lexical, rustver, cargover = rust_toolchain(toolchain)
     libs = rust_dir / "lib/rustlib" / triple / "lib"
     require(any(libs.glob("libstd-*.rlib")), f"missing pinned Rust target {triple}; provision explicitly")
     core = {"rustc": rustver, "cargo": cargover,
@@ -193,7 +203,25 @@ def tool_identity(toolchain, target):
         sdk = Path(run(["xcrun", "--sdk", "macosx", "--show-sdk-path"], capture=True))
         version = run([clang, "--version"], capture=True)
         require(version.startswith(toolchain["host_validated"]["clang"].replace("clang ", "clang version ") + " "), "Apple Clang pin mismatch")
-        core.update(xcode=xcode, clang=version, tools={p.name: identity(p) for p in (clang, nm, ld)}, sdk=identity(sdk / "SDKSettings.json"))
+        resource = Path(run([clang, "--print-resource-dir"], capture=True))
+        probe_core = {
+            "xcode": xcode, "clang": version.splitlines()[0],
+            "tools": {p.name: identity(p) for p in (clang, nm, ld)},
+            "sdk_settings": identity(sdk / "SDKSettings.json"),
+            "link_deps": {
+                "libLTO.dylib": identity(clang.parent.parent / "lib/libLTO.dylib"),
+                "clang_runtime": identity(Path(run([clang, "--print-libgcc-file-name"], capture=True))),
+                "libSystem.tbd": identity(sdk / "usr/lib/libSystem.tbd"),
+                "Security.tbd": identity(sdk / "System/Library/Frameworks/Security.framework/Versions/A/Security.tbd"),
+                "CoreFoundation.tbd": identity(sdk / "System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation.tbd"),
+            },
+            "probe_headers": {
+                "clang_stdint": identity(resource / "include/stdint.h"),
+                "clang_stddef": identity(resource / "include/stddef.h"),
+                "sdk_stdint": identity(sdk / "usr/include/stdint.h"),
+                "sdk_types": identity(sdk / "usr/include/sys/_types.h"),
+            },
+        }
     else:
         ndk = Path(os.environ.get("ANDROID_NDK_HOME", "")).resolve()
         require(os.environ.get("ANDROID_NDK_HOME"), "ANDROID_NDK_HOME required")
@@ -203,22 +231,65 @@ def tool_identity(toolchain, target):
         clang = llvm / "bin" / f"{triple}{ANDROID_API}-clang"
         nm = llvm / "bin/llvm-nm"
         sdk = llvm / "sysroot"
-        core.update(ndk=identity(props), clang=run([clang, "--version"], capture=True),
-                    tools={p: identity(llvm / "bin" / p) for p in (clang.name, "clang", "ld.lld", "llvm-nm")},
-                    api_libraries=tree_identity(sdk / "usr/lib" / triple / str(ANDROID_API)))
-    return core, rust_dir, clang, nm, sdk
+        probe_core = {
+            "ndk": identity(props), "clang": run([clang, "--version"], capture=True).splitlines()[0],
+            "tools": {p: identity(llvm / "bin" / p) for p in (clang.name, "clang", "ld.lld", "llvm-nm")},
+            "api_libraries": tree_identity(sdk / "usr/lib" / triple / str(ANDROID_API)),
+            "link_deps": {
+                "clang_builtins": identity(Path(run([clang, "--print-libgcc-file-name"], capture=True))),
+                "libunwind.a": identity(Path(run([clang, "--print-file-name=libunwind.a"], capture=True))),
+            },
+        }
+    # Rust archive identity is separate from the freshly executed link probe.
+    # Probe fingerprints are a useful but explicitly non-exhaustive snapshot
+    # of the installed SDK/NDK linker closure, not a full sysroot attestation.
+    return core, probe_core, rust_dir, rust_lexical, clang, nm, sdk
 
 
 def build_env(rust_dir, work, flags):
     # Isolate Cargo and ignore host Cargo config/wrappers/flags and target
     # overrides. Only required host tool discovery variables are inherited.
-    env = {k: os.environ[k] for k in ("HOME", "DEVELOPER_DIR") if k in os.environ}
+    env = {k: os.environ[k] for k in ("DEVELOPER_DIR",) if k in os.environ}
+    env["HOME"] = str(work / "home")
+    (work / "home").mkdir(exist_ok=True)
     env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
     env["TMPDIR"] = str(work)
     env.update(CARGO_HOME=str(work / "cargo-home"), CARGO_TARGET_DIR=str(work / "target"),
                RUSTC=str(rust_dir / "bin/rustc"), CARGO_INCREMENTAL="0", CARGO_NET_OFFLINE="true",
                CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags), SOURCE_DATE_EPOCH="0", LC_ALL="C")
     return env
+
+
+def reject_ambient_cargo_config(source):
+    # Cargo also searches .cargo/config{,.toml} in working-directory ancestors.
+    # Refuse unexpected files (including dangling symlinks) without reading
+    # them; isolated CARGO_HOME alone does not suppress ancestor config.
+    for ancestor in (source, *source.parents):
+        for name in ("config", "config.toml"):
+            config = ancestor / ".cargo" / name
+            require(not config.exists() and not config.is_symlink(), f"ambient Cargo config forbidden: {config}")
+
+
+def archive_attestations(path):
+    doc = load(path)
+    require(set(doc) == {"schema", "archives"} and type(doc["schema"]) is int and doc["schema"] == 1 and isinstance(doc["archives"], dict), "invalid archive attestation schema")
+    for input_key, record in doc["archives"].items():
+        require(re.fullmatch(r"[0-9a-f]{64}", input_key) is not None, "invalid attestation input key")
+        require(isinstance(record, dict) and set(record) == {"target", "archive"} and record["target"] in TARGETS, "invalid archive attestation record")
+        archive = record["archive"]
+        require(isinstance(archive, dict) and set(archive) == {"size", "sha256"} and type(archive["size"]) is int and archive["size"] > 0 and isinstance(archive["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", archive["sha256"]) is not None, "invalid attested archive identity")
+    return doc["archives"]
+
+
+def expected_archive(inputs, attestations):
+    record = attestations.get(key(inputs))
+    if record is None: return None
+    require(record["target"] == inputs["target"], "attestation target mismatch")
+    return record["archive"]
+
+
+def require_archive_identity(path, expected):
+    require(identity(path) == expected, "archive digest differs from trusted expected/rebuilt archive")
 
 
 def archive_arch(path, target):
@@ -282,12 +353,12 @@ def elf_alignment(path, target):
 
 
 def build_key(args, lock, toolchain, core):
-    return {"schema": 1, "target": args.target, "rust_target": TARGETS[args.target][0], "abi": ABI,
+    return {"schema": 2, "target": args.target, "rust_target": TARGETS[args.target][0], "abi": ABI,
             "source_commit": lock["source"]["commit"], "source_tree": lock["source"]["tree"],
             "source_files": source_manifest(lock), "upstream_lock": identity(args.upstream_lock),
             "toolchain_lock": identity(args.toolchain_lock), "rust_toolchain": identity(args.rust_toolchain),
             "builder": identity(Path(__file__)), "cargo_flags": CARGO_ARGS, "rust_flags": RUST_FLAGS,
-            "native_build_environment": {"CARGO_INCREMENTAL": "0", "CARGO_NET_OFFLINE": "true", "SOURCE_DATE_EPOCH": "0", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"},
+            "native_build_environment": {"CARGO_INCREMENTAL": "0", "CARGO_NET_OFFLINE": "true", "SOURCE_DATE_EPOCH": "0", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": "isolated"},
             "android_api": ANDROID_API if TARGETS[args.target][1] == "elf" else None,
             "link_flags": ["-Wl,-z,max-page-size=16384", "-Wl,-z,common-page-size=16384"] if TARGETS[args.target][1] == "elf" else ["Security", "CoreFoundation"],
             "tool_identity": core}
@@ -300,17 +371,21 @@ def definition(output):
     return f'headers = tinyasr.h tinylid.h\nheaderFilter = tinyasr.h tinylid.h\npackage = tinyasr.internal.capi\ncompilerOpts = -I"{p}/include"\nstaticLibraries = libtinyasr.a\nlibraryPaths = "{p}"\nlinkerOpts = -framework Security -framework CoreFoundation\n'
 
 
-def verify_output(output, inputs, target, nm, final_path=None):
+def verify_output(output, inputs, target, nm, trusted_archive, probe_core, final_path=None):
     actual_files = exact_files(output)
     manifest_path = output / "manifest.json"
     manifest = load(manifest_path)
-    require(set(manifest) == {"input_key", "inputs", "files", "members", "exports", "link_probe"}, "invalid native manifest schema")
+    require(set(manifest) == {"input_key", "inputs", "files", "members", "exports", "link_probe", "probe_identity"}, "invalid native manifest schema")
     require(encoded(manifest["inputs"]) == encoded(inputs) and manifest["input_key"] == key(inputs), "stale or wrong-target native output; use fresh build directory")
     files = {"libtinyasr.a", "include/tinyasr.h", "include/tinylid.h", "LICENSE"}
     if TARGETS[target][1] == "mach": files.add("tinyasr.def")
     require(actual_files == files | {"manifest.json"} and set(manifest["files"]) == files, "native output file set mismatch")
     for f in files:
         require(identity(output/f) == manifest["files"][f], f"damaged native output: {f}")
+    # The adjacent output manifest is writable metadata, not provenance.
+    # Demand trusted archive bytes before passing them to nm or a linker.
+    require_archive_identity(output / "libtinyasr.a", trusted_archive)
+    require(encoded(manifest["probe_identity"]) == encoded(probe_core), "stale link probe tool identity; use fresh build directory")
     require(type(manifest["members"]) is int and manifest["members"] == archive_arch(output/"libtinyasr.a", target), "archive member count mismatch")
     require(manifest["exports"] == exported(output/"libtinyasr.a", target, nm), "export manifest mismatch")
     for f in ("include/tinyasr.h", "include/tinylid.h", "LICENSE"):
@@ -340,21 +415,49 @@ def link_probe(archive, target, clang, nm, sdk, stage, work, env):
     return linked
 
 
+def compile_archive(args, lock, rust_dir, rust_lexical, clang, sdk, work):
+    source = work / "source"
+    shutil.copytree(args.source, source)
+    verify_source(source, lock)
+    reject_ambient_cargo_config(source)
+    triple, kind, _ = TARGETS[args.target]
+    flags = [f.format(source=source, work=work, rust_dir=rust_dir, rust_lexical=rust_lexical) for f in RUST_FLAGS]
+    env = build_env(rust_dir, work, flags)
+    env[f"CARGO_TARGET_{triple.upper().replace('-', '_')}_LINKER"] = str(clang)
+    if kind == "mach": env["SDKROOT"] = str(sdk)
+    cargo = rust_dir / "bin/cargo"
+    metadata = json.loads(run([cargo, "metadata", "--offline", "--locked", "--format-version", "1"], cwd=source, env=env, capture=True))
+    require(len(metadata["packages"]) == 1 and metadata["packages"][0]["source"] is None and metadata["packages"][0]["dependencies"] == [], "unexpected actual Cargo dependency graph")
+    run([cargo, *CARGO_ARGS, "--target", triple], cwd=source, env=env)
+    archive = work/"target"/triple/"release/libtinyasr.a"
+    # Do not let locally installed sysroot or build directory leak in the
+    # archive. Test literal lexical and physical paths, not just the remap flags.
+    payload = archive.read_bytes()
+    for p in {str(rust_lexical), str(rust_dir), str(work), str(source)}:
+        require(os.fsencode(p) not in payload, "private build/toolchain path embedded in archive")
+    return archive, source, env
+
+
 def build(args, lock, toolchain):
     require(platform.system() == "Darwin" and platform.machine() == "arm64", "unvalidated native build host")
     verify_source(args.source, lock)
-    core, rust_dir, clang, nm, sdk = tool_identity(toolchain, args.target)
+    core, probe_core, rust_dir, rust_lexical, clang, nm, sdk = tool_identity(toolchain, args.target)
     inputs = build_key(args, lock, toolchain, core)
+    trusted = expected_archive(inputs, archive_attestations(ROOT / "native-build/archive-attestations.json"))
     requested = args.output.absolute()
     require(not requested.is_symlink(), "native output may not be a symlink")
-    # Canonicalize the parent only (macOS /tmp and /private/tmp aliases);
-    # never follow an existing output symlink.
     output = requested.parent.resolve() / requested.name
     if output.exists() or output.is_symlink():
-        # Never overwrite an existing path or serve stale/damaged output.
-        manifest = verify_output(output, inputs, args.target, nm)
+        # Unknown-key outputs cannot promote their own writable metadata into
+        # trusted digest evidence. Normal build independently rebuilds; strict
+        # verify-only requires the committed expected identity.
+        require(trusted is not None or not args.verify_only, "unattested input key; verify-only requires committed archive digest")
         with tempfile.TemporaryDirectory(prefix="native-verify-", dir="/tmp") as temp:
             work = Path(temp).resolve()
+            if trusted is None:
+                rebuilt, _, _ = compile_archive(args, lock, rust_dir, rust_lexical, clang, sdk, work)
+                trusted = identity(rebuilt)
+            manifest = verify_output(output, inputs, args.target, nm, trusted, probe_core)
             linked = link_probe(output / "libtinyasr.a", args.target, clang, nm, sdk, output, work, build_env(rust_dir, work, []))
             require(linked == manifest["link_probe"], "cached native link/ABI probe mismatch")
         print(f"Native cache hit (verified) {args.target}: {key(inputs)}")
@@ -363,34 +466,27 @@ def build(args, lock, toolchain):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="native-build-", dir="/tmp") as temp, tempfile.TemporaryDirectory(prefix="native-install-", dir=output.parent) as install:
         work = Path(temp).resolve()
-        source = work / "source"
-        shutil.copytree(args.source, source)
-        verify_source(source, lock)
-        triple, kind, _ = TARGETS[args.target]
-        flags = [f.format(source=source, work=work) for f in RUST_FLAGS]
-        env = build_env(rust_dir, work, flags)
-        env[f"CARGO_TARGET_{triple.upper().replace('-', '_')}_LINKER"] = str(clang)
-        if kind == "mach": env["SDKROOT"] = str(sdk)
-        cargo = rust_dir / "bin/cargo"
-        metadata = json.loads(run([cargo, "metadata", "--offline", "--locked", "--format-version", "1"], cwd=source, env=env, capture=True))
-        require(len(metadata["packages"]) == 1 and metadata["packages"][0]["source"] is None and metadata["packages"][0]["dependencies"] == [], "unexpected actual Cargo dependency graph")
-        run([cargo, *CARGO_ARGS, "--target", triple], cwd=source, env=env)
+        original, source, env = compile_archive(args, lock, rust_dir, rust_lexical, clang, sdk, work)
         stage = Path(install) / "output"; stage.mkdir(); (stage/"include").mkdir()
         archive = stage / "libtinyasr.a"
-        shutil.copyfile(work/"target"/triple/"release/libtinyasr.a", archive)
+        shutil.copyfile(original, archive)
+        # Known key must match independently recorded digest BEFORE any link
+        # or execution. Unknown fresh build derives trust from this isolated
+        # compilation, not from neighboring manifest (never self-attests).
+        if trusted is None: trusted = identity(original)
+        require_archive_identity(archive, trusted)
         for f in ("include/tinyasr.h", "include/tinylid.h", "LICENSE"):
             shutil.copyfile(source/f, stage/f)
         members = archive_arch(archive, args.target)
         exports = exported(archive, args.target, nm)
         linked = link_probe(archive, args.target, clang, nm, sdk, stage, work, env)
-        if kind == "mach":
+        if TARGETS[args.target][1] == "mach":
             (stage/"tinyasr.def").write_text(definition(output))
-        manifest = {"input_key": key(inputs), "inputs": inputs, "files": {p: identity(stage/p) for p in sorted(exact_files(stage))}, "members": members, "exports": exports, "link_probe": linked}
+        manifest = {"input_key": key(inputs), "inputs": inputs, "files": {p: identity(stage/p) for p in sorted(exact_files(stage))}, "members": members, "exports": exports, "link_probe": linked, "probe_identity": probe_core}
         (stage/"manifest.json").write_bytes(encoded(manifest))
-        # Validate complete staged tree and manifest before exclusive rename.
-        verify_output(stage, inputs, args.target, nm, final_path=output)
+        verify_output(stage, inputs, args.target, nm, trusted, probe_core, final_path=output)
         rename_exclusive(stage, output)
-    verify_output(output, inputs, args.target, nm)
+    verify_output(output, inputs, args.target, nm, trusted, probe_core)
     print(f"Native built {args.target}: key={key(inputs)} lib={digest(output/'libtinyasr.a')} members={members} exports={len(exports)}")
 
 
