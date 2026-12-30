@@ -37,12 +37,23 @@ tasks:
     action: !tinyasr.build.registerMacCinterop
       nativeDir: ${tasks.nativeMacArm64.action.outputDir}
       definition: ${taskOutputDir}/tinyasr.def
+  packageJvm:
+    action: !tinyasr.build.packageJvm
+      script: ${module.rootDir}/../native-build/jvm-package.py
+      jniLink: ${module.rootDir}/../native-build/jni-link.py
+      bridge: ${module.rootDir}/../native-build/jni/bridge.c
+      nativeDir: ${tasks.nativeMacArm64.action.outputDir}
+      outputDir: ${taskOutputDir}/resources
 commands:
   - checkBootstrap
   - nativeMacArm64
   - nativeAndroidArm64
   - nativeAndroidX64
 generated:
+  resources:
+    - directory: ${tasks.packageJvm.action.outputDir}
+      fragment:
+        modifier: "@jvm"
   cinteropDefinitions:
     - defFile: ${tasks.registerMacCinterop.action.definition}
       fragment:

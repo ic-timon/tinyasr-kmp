@@ -59,3 +59,19 @@ fun registerMacCinterop(
         java.nio.file.Files.deleteIfExists(temporary)
     }
 }
+
+// Always revalidate the native artifact and generated resources; the narrow
+// adapter refuses stale output instead of silently packaging previous bytes.
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
+fun packageJvm(
+    @Input script: Path,
+    @Input jniLink: Path,
+    @Input bridge: Path,
+    @Input nativeDir: Path,
+    @Output outputDir: Path,
+) {
+    check(jniLink.toAbsolutePath().normalize() == script.toAbsolutePath().normalize().parent.resolve("jni-link.py"))
+    check(bridge.toAbsolutePath().normalize() == script.toAbsolutePath().normalize().parent.resolve("jni/bridge.c"))
+    val process = ProcessBuilder("python3", script.toString(), "--archive-dir", nativeDir.toString(), "--output", outputDir.toString()).inheritIO().start()
+    check(process.waitFor() == 0) { "JVM native resource packaging failed; use a fresh build directory for stale output" }
+}

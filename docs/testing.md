@@ -57,7 +57,13 @@ are opt-in, not automatically claimed in model-free host suites. G2-04
 adds model-free Native boundary tests and an [internal independent Native
 artifact check](../spikes/g2-04-consumer/README.md): scratch-only local
 publication and compiler friend access to the actual KLIB, never a normal
-public SDK consumer claim.
+public SDK consumer claim. G2-03 adds actual JVM macOS ARM64 packaged
+resource loading and [independent CLI artifact verification](../spikes/g2-03-consumer/README.md)
+using a test-only compiler friend path. Unit tests cover bounded manifest,
+extraction, digest/Mach-O, trusted POSIX ancestry, permission and concurrent isolated paths;
+the standalone app tests real packaged inference and LID, resource
+shadowing, corrupt artifacts, unsafe temp ancestry, concurrent load and separate classloaders.
+Do not substitute a manual dylib path for this gate.
 
 For an isolated clean run:
 

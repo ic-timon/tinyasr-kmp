@@ -2,8 +2,8 @@ package tinyasr.internal.jni
 
 /** JNI signatures are internal implementation details shared by JVM/Android.
  * Positive opaque tokens, never C pointers; raw handles do not cross the
- * internal RecognitionTransport boundary. Loading/package selection is a
- * later gate; tests explicitly load the scratch-built native library.
+ * internal RecognitionTransport boundary. The JVM adapter resolves the packaged runtime; Android packaging is a
+ * later gate. Raw JNI tests explicitly load a scratch-built library.
  */
 internal object JniBindings {
     const val MODEL = 1

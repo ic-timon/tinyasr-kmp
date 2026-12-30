@@ -34,10 +34,15 @@ Last confirmed checkpoint: 2026-12-30.
   parity and independent scratch KLIB internal friend consumer in this
   increment ([evidence](evidence/G2-04.md)); normal public consumer #22
   remains outstanding.
+- G2-03: JVM macOS arm64 attested JNI runtime in the actual local JVM
+  artifact, secure extraction/loading and independent scratch CLI internal
+  friend consumer ([evidence](evidence/G2-03.md)); actual same-mode FILE,
+  LIVE and LID reference parity, normal public SDK consumer #22 remains
+  outstanding. Only current Mac ARM64/JDK21 host verified.
 - All ASR and audio capabilities remain P0; see [matrix](platform-matrix.md).
   Windows/Linux real cross-host producer/aggregate validation is deferred
   to the specific G4/G6 issues #37/#39/#40/#41, not silently passed.
-- No shipped public SDK implementation, SDK version, native runtime package or release date.
+- No shipped public SDK implementation, SDK version, published native runtime package or release date.
 
 Live issues and milestones are the work tracker; update this file only at
 verified gate checkpoints. See [roadmap](../ROADMAP.md).
