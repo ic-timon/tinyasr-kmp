@@ -1,0 +1,25 @@
+product:
+  type: kmp/lib
+  platforms: [jvm, android, macosArm64, wasmJs]
+plugins:
+  tinyasr-build: enabled
+settings:
+  kotlin:
+    version: 2.5.0
+  jvm:
+    jdk:
+      version: 21
+      selectionMode: javaHome
+    release: 21
+  android:
+    namespace: io.github.ictimon.tinyasr
+    minSdk: 23
+    compileSdk: 36
+    targetSdk: 36
+    buildToolsVersion: "36.0.0"
+  publishing:
+    enabled: false
+    pom:
+      licenses:
+        - name: Apache License, Version 2.0
+          url: https://www.apache.org/licenses/LICENSE-2.0

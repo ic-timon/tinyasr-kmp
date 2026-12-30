@@ -1,0 +1,22 @@
+TinyASR KMP
+
+Original project code is licensed under the Apache License, Version 2.0
+(see LICENSE). The project's license does not relicense external material.
+
+The Kotlin Toolchain wrapper scripts (kotlin and kotlin.bat) are generated
+from JetBrains Kotlin Toolchain 0.15.0. They retain their original notice:
+Copyright 2000-2026 JetBrains s.r.o. and contributors.
+Apache License, Version 2.0. Actual pinned wrapper hashes and distribution
+identity are in toolchain.lock.json.
+
+TinyASR source and runtime model inputs are separately identified in
+upstream.lock and docs/third-party/NOTICE.md. Their respective upstream
+license texts are under docs/third-party/licenses/. No model weights,
+compiled native assets, SDK release, or production distribution is included
+or approved by this repository baseline.
+
+The small test speech samples under tests/fixtures/ are the public FLEURS
+recordings (CC BY 4.0); underlying FLORES-101 reference text is CC BY-SA 4.0,
+with specific source article and contributor attribution and applicable
+terms in tests/fixtures/NOTICE.md and tests/fixtures/licenses/.
+Those recordings and reference text retain their separate terms.

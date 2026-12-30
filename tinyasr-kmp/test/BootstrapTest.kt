@@ -1,0 +1,14 @@
+package tinyasr.bootstrap
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class BootstrapTest {
+    @Test
+    fun commonCodeReachesTargetActual() {
+        val target = bootstrapTarget()
+        assertTrue(target in setOf("jvm", "android", "macosArm64", "wasmJs"))
+        assertEquals("tinyasr-kmp:$target", bootstrapIdentity())
+    }
+}
