@@ -13,6 +13,20 @@ internal data class NativeAudioFormat(val rate: Int, val channels: Int) {
     }
 }
 
+/** Internal native-rate mono ingress. A desktop C ring can replace the
+ * Kotlin ring without a second queue/downmix/resampler or callback into VM.
+ * Control/reader methods never run on the native realtime callback. */
+internal interface MonoCaptureInput {
+    val format: NativeAudioFormat
+    val fault: CaptureFault?
+    val isAborted: Boolean
+    fun seal()
+    fun abort()
+    fun readInto(destination: FloatArray): Int
+    fun drained(): Boolean
+    suspend fun closeInput(normalDrain: Boolean) {} // in-memory ring has no native resources
+}
+
 internal enum class OfferResult { Accepted, Stopped, Aborted, InvalidPcm, Overrun }
 private enum class InputState { Open, Sealed, Aborted, InvalidPcm, Overrun }
 
@@ -32,9 +46,9 @@ private enum class InputState { Open, Sealed, Aborted, InvalidPcm, Overrun }
  */
 @OptIn(ExperimentalAtomicApi::class)
 internal class NativeAudioRing(
-    val format: NativeAudioFormat,
+    override val format: NativeAudioFormat,
     val capacityFrames: Int,
-) {
+) : MonoCaptureInput {
     companion object { const val MAX_CALLBACK_FRAMES = 4096 }
     init { require(capacityFrames in 1..262_144) }
     private val cells = FloatArray(capacityFrames)
@@ -44,14 +58,14 @@ internal class NativeAudioRing(
     private val producing = AtomicBoolean(false)
     private val consuming = AtomicBoolean(false)
 
-    val fault: CaptureFault?
+    override val fault: CaptureFault?
         get() = when (state.load()) {
             InputState.InvalidPcm -> CaptureFault.InvalidPcm
             InputState.Overrun -> CaptureFault.Overrun
             else -> null
         }
 
-    val isAborted: Boolean get() = state.load() == InputState.Aborted
+    override val isAborted: Boolean get() = state.load() == InputState.Aborted
 
     // Administrative observations are not one atomic snapshot. Consumers
     // use drained() and the actual read/write publication protocol.
@@ -119,10 +133,10 @@ internal class NativeAudioRing(
     }
 
     /** Close callback admission without waiting for the reader/collector. */
-    fun seal() { state.compareAndSet(InputState.Open, InputState.Sealed) }
+    override fun seal() { state.compareAndSet(InputState.Open, InputState.Sealed) }
 
     /** Sticky failure isn't overwritten by close. No new read/admission. */
-    fun abort() {
+    override fun abort() {
         while (true) {
             val s = state.load()
             if (s != InputState.Open && s != InputState.Sealed) return
@@ -131,7 +145,7 @@ internal class NativeAudioRing(
     }
 
     /** Copies at most destination.size native mono frames into worker storage. */
-    fun readInto(destination: FloatArray): Int {
+    override fun readInto(destination: FloatArray): Int {
         require(destination.isNotEmpty())
         if (!consuming.compareAndSet(false, true)) {
             fail(InputState.InvalidPcm)
@@ -153,6 +167,6 @@ internal class NativeAudioRing(
     }
 
     /** True only after no admitted producer can still publish and queue empty. */
-    fun drained(): Boolean =
+    override fun drained(): Boolean =
         state.load() == InputState.Sealed && !producing.load() && read.load() == write.load()
 }

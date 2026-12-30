@@ -22,7 +22,7 @@ import tinyasr.proposal.PcmChunk
  */
 @OptIn(ExperimentalAtomicApi::class)
 internal class BufferedCaptureSession(
-    val input: NativeAudioRing,
+    val input: MonoCaptureInput,
     scope: CoroutineScope,
     private val chunkFrames: Int = 320,
     private val readFrames: Int = 480,
@@ -35,7 +35,7 @@ internal class BufferedCaptureSession(
     private val closed = AtomicBoolean(false)
     private val collecting = AtomicBoolean(false)
     private val normalDrain = AtomicBoolean(false)
-    private val releaseSettled = CompletableDeferred<Unit>()
+    private val releaseSettled = CompletableDeferred<Result<Unit>>()
     private val clipped = AtomicLong(0)
     private val mutableFault = MutableStateFlow<CaptureFault?>(null)
     override val faults: StateFlow<CaptureFault?> = mutableFault.asStateFlow()
@@ -113,12 +113,23 @@ internal class BufferedCaptureSession(
     override suspend fun close() {
         withContext(NonCancellable) {
             if (closed.compareAndSet(false, true)) {
-                try {
-                    if (!normalDrain.load()) input.abort()
-                    publishFault()
-                    monitor.cancelAndJoin()
-                } finally { releaseSettled.complete(Unit) }
-            } else releaseSettled.await()
+                var primary: Throwable? = null
+                suspend fun settle(action: suspend () -> Unit) {
+                    try { action() }
+                    catch (failure: Throwable) {
+                        if (primary == null) primary = failure
+                        else if (primary !== failure) primary!!.addSuppressed(failure)
+                    }
+                }
+                settle { if (!normalDrain.load()) input.abort(); publishFault() }
+                settle { monitor.cancelAndJoin() }
+                settle { input.closeInput(normalDrain.load()) }
+                // A native close receipt can reveal a fault that won after
+                // worker EOF but before physical release settled.
+                settle { publishFault() }
+                releaseSettled.complete(primary?.let { Result.failure(it) } ?: Result.success(Unit))
+            }
+            releaseSettled.await().getOrThrow()
         }
     }
 }

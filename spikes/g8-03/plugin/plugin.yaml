@@ -1,0 +1,11 @@
+tasks:
+  captureCinterop:
+    action: !g8.capture.nativeFake
+      sourceDir: ${module.rootDir}/../native-fake
+      definition: ${taskOutputDir}/capture.def
+      libraryDir: ${taskOutputDir}/library
+generated:
+  cinteropDefinitions:
+    - defFile: ${tasks.captureCinterop.action.definition}
+      fragment:
+        modifier: "@macosArm64"

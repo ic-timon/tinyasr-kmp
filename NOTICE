@@ -22,3 +22,15 @@ recordings (CC BY 4.0); underlying FLORES-101 reference text is CC BY-SA 4.0,
 with specific source article and contributor attribution and applicable
 terms in tests/fixtures/NOTICE.md and tests/fixtures/licenses/.
 Those recordings and reference text retain their separate terms.
+
+Optional desktop audio capture candidate: miniaudio 0.11.26, exact
+commit 877ea4a7c2601c7b0f2a44e83dfac42e6470fea6. Upstream offers
+Unlicense OR MIT-0; this project selected MIT-0 for the pinned dependency.
+Standalone LICENSE: Copyright 2025 David Reid.
+Header miniaudio.h MIT-0 statement: Copyright 2026 David Reid.
+The original full license and separate provenance are retained in
+docs/third-party/licenses/miniaudio-0.11.26-LICENSE.txt and
+tinyasr-audio/desktop/miniaudio-candidate.lock.json. No miniaudio source
+implementation or binary is bundled here; exact source retrieved and
+verified on demand. Dependency inclusion does not approve capture, SDK
+distribution or release.

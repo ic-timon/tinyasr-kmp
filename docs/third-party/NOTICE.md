@@ -48,3 +48,24 @@ POMs declare Apache-2.0:
 and [test POM](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-test/1.10.2/kotlinx-coroutines-test-1.10.2.pom).
 No dependency binary/source is copied into the repository; release gate
 must verify final dependency set and notices.
+
+## G8-03 optional desktop audio dependency
+
+Owner Timon approved **miniaudio 0.11.26 + MIT-0** on 2026-12-30 at
+23:37 UTC+8. Exact upstream [commit 877ea4a7](https://github.com/mackron/miniaudio/tree/877ea4a7c2601c7b0f2a44e83dfac42e6470fea6),
+[original LICENSE](https://github.com/mackron/miniaudio/blob/877ea4a7c2601c7b0f2a44e83dfac42e6470fea6/LICENSE)
+offers Unlicense OR MIT-0; this project selects MIT-0, separately from
+SDK Apache-2.0. The standalone LICENSE declares Copyright 2025 David Reid;
+the header's MIT-0 statement declares Copyright 2026 David Reid. Preserve
+both explicitly, along with copyright/disclaimer and original
+[license text](licenses/miniaudio-0.11.26-LICENSE.txt), verified SHA256
+457f1b500e0adf6bc059edddfa78a2f62012e7c3bb43476c20e0bd23b25ba0eb
+and Git blob 2f9423addfe68aa01449ba885d56d832f04b5e8e.
+The [dependency lock](../../tinyasr-audio/desktop/miniaudio-candidate.lock.json)
+records exact source files, hash and blob; fetch on demand in isolated
+build scratch and verify before compile. No miniaudio source
+implementation, bundled binary, model, recording, playback, or SDK
+distribution. Mac compile/link candidate only; Linux/Windows actual
+system dependencies and release notices still need host-specific review.
+Dependency inclusion/license approval is not microphone or release
+authorization.

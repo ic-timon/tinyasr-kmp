@@ -107,3 +107,9 @@ JVM tests explicitly use a temporary stage/output directory and verify
 actual RIFF bytes and interrupted scratch cleanup. No private recordings,
 model assets, user directory outputs, or microphone access. See
 [G8-02 evidence](../docs/evidence/G8-02.md).
+
+The partial [desktop synthetic C/JNI/cinterop bridge candidate](desktop/README.md)
+(G8-03) reuses this common data plane through an internal native mono ingress
+seam. It has no real microphone port in the runnable harness; candidate
+miniaudio license selection, host permissions and physical tests remain
+separate gates.
