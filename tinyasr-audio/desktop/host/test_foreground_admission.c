@@ -81,6 +81,40 @@ int main(void){
     assert(tc_host_admit(&g,TC_HOST_PREPARE,yes,NULL)==TC_OK);
     assert(tc_host_admit(&g,TC_HOST_START,yes,NULL)==TC_OK);
     assert(!tc_host_stop_before_start(&g));assert(!tc_host_cancelled(&g));
+    /* First focus loss phase remains frozen even when cleanup finishes
+     * and the app becomes active again; no admission relaxation. */
+    for(unsigned stage=TC_FOCUS_ARMED;stage<=TC_FOCUS_RELEASE_SETTLED;stage++){
+        tc_host_init(&g);tc_host_focus(&g,true);grant(&g);assert(tc_host_arm(&g));
+        if(stage>=TC_FOCUS_PREPARE_ADMITTED)assert(tc_host_admit(&g,TC_HOST_PREPARE,yes,NULL)==TC_OK);
+        if(stage>=TC_FOCUS_START_ADMITTED)assert(tc_host_admit(&g,TC_HOST_START,yes,NULL)==TC_OK);
+        if(stage>=TC_FOCUS_DRIVER_STARTED)tc_host_note_phase(&g,TC_HOST_DRIVER_STARTED);
+        if(stage>=TC_FOCUS_DRAIN_REQUESTED)tc_host_note_phase(&g,TC_HOST_DRAIN_REQUESTED);
+        if(stage>=TC_FOCUS_RELEASE_ENTERED)tc_host_note_phase(&g,TC_HOST_RELEASE_ENTERED);
+        if(stage>=TC_FOCUS_RELEASE_SETTLED)tc_host_note_phase(&g,TC_HOST_RELEASE_SETTLED);
+        assert(tc_host_focus_loss_stage(&g)==TC_FOCUS_NONE);
+        tc_host_focus(&g,false);tc_host_focus(&g,true);
+        tc_host_note_phase(&g,TC_HOST_RELEASE_SETTLED);
+        assert(tc_host_focus_loss_stage(&g)==stage);
+        assert(tc_host_check(&g,yes,NULL)==TC_HOST_INACTIVE);
+    }
+    // Concurrent stop/drain marker can be recorded after a higher-ranked
+    // release entry. The diagnostic is highest progress, not event order.
+    tc_host_init(&g);tc_host_focus(&g,true);grant(&g);assert(tc_host_arm(&g));
+    assert(tc_host_admit(&g,TC_HOST_PREPARE,yes,NULL)==TC_OK);
+    assert(tc_host_admit(&g,TC_HOST_START,yes,NULL)==TC_OK);
+    tc_host_note_phase(&g,TC_HOST_DRIVER_STARTED);
+    tc_host_note_phase(&g,TC_HOST_RELEASE_ENTERED);
+    tc_host_note_phase(&g,TC_HOST_DRAIN_REQUESTED);
+    tc_host_focus(&g,false);tc_host_focus(&g,true);
+    tc_host_note_phase(&g,TC_HOST_RELEASE_SETTLED);
+    assert(tc_host_focus_loss_stage(&g)==TC_FOCUS_RELEASE_ENTERED);
+    assert(tc_host_check(&g,yes,NULL)==TC_HOST_INACTIVE);
+    // Modal permission focus change is not a capture foreground fault.
+    tc_host_init(&g);tc_host_focus(&g,true);assert(tc_host_begin_permission(&g));
+    tc_host_focus(&g,false);assert(tc_host_finish_permission(&g,true));tc_host_focus(&g,true);
+    assert(tc_host_focus_loss_stage(&g)==TC_FOCUS_NONE);assert(tc_host_arm(&g));
+    tc_host_cancel(&g);tc_host_focus(&g,false);assert(tc_host_focus_loss_stage(&g)==TC_FOCUS_NONE);
+    puts("PASS diagnostic focus loss milestone sticky, modal/cancel excluded");
     puts("PASS explicit permission then separate foreground start; no auto capture, cancel/deny sticky");
     puts("PASS exact host admission: blocked permission cancel/focus before prepare/start, no late native call");
     return 0;

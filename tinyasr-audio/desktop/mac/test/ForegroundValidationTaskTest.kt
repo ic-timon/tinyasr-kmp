@@ -1,6 +1,7 @@
 package tinyasr.audio.proposal
 
 import kotlin.test.*
+import kotlin.concurrent.atomics.*
 
 class ForegroundValidationTaskTest {
     private class Calls(private val fake:DesktopCalls=desktopHarnessCalls()):MacCalls,DesktopCalls by fake {
@@ -29,6 +30,49 @@ class ForegroundValidationTaskTest {
         assertTrue(result.startsWith("Released Native. 160 16 kHz mono frames, input 44100 Hz / 1 channels, RMS "),result)
         assertTrue(result.contains("Native input 441 frames."),result)
         assertEquals(1,calls.opens);assertEquals(1,calls.starts);assertEquals(1,calls.closes)
+    }
+    @OptIn(ExperimentalAtomicApi::class)
+    @Test fun diagnosticPhaseDoesNotChangeActualSettlement(){
+        val calls=Calls()
+        val seen=AtomicReference<List<ForegroundPhase>>(emptyList())
+        val signals=object:ForegroundSignals{
+            override fun cached()=DesktopResult.OK
+            override fun observe()=DesktopResult.OK
+            override fun admit(phase:Int)=DesktopResult.OK
+            override fun stop()=true
+            override fun notePhase(phase:ForegroundPhase){
+                while(true){
+                    val old=seen.load()
+                    if(seen.compareAndSet(old,old+phase))break
+                }
+                if(phase==ForegroundPhase.ReleaseEntered)error("inert diagnostic failure")
+            }
+        }
+        val result=ForegroundValidationTask.run(signals,calls,"Native"){it.toString()}
+        assertTrue(result.startsWith("Released Native."),result)
+        assertEquals(listOf(ForegroundPhase.DriverStarted,ForegroundPhase.DrainRequested,
+            ForegroundPhase.ReleaseEntered,ForegroundPhase.ReleaseSettled),seen.load())
+        assertEquals(1,calls.closes)
+    }
+    @OptIn(ExperimentalAtomicApi::class)
+    @Test fun latchedFocusLossAfterNativeStartDiscardsAggregateAndReleases(){
+        val calls=Calls()
+        val status=AtomicInt(DesktopResult.OK)
+        val signals=object:ForegroundSignals{
+            override fun cached()=status.load()
+            override fun observe()=status.load()
+            override fun admit(phase:Int)=status.load()
+            override fun stop()=false
+            override fun notePhase(phase:ForegroundPhase){
+                if(phase==ForegroundPhase.DriverStarted)status.store(DesktopResult.HOST_INACTIVE)
+            }
+        }
+        val result=ForegroundValidationTask.run(signals,calls,"Native"){it.toString()}
+        assertTrue(result.startsWith("Native no successful capture."),result)
+        assertTrue(result.contains("HostInactive"),result)
+        assertTrue(result.contains("release Released"),result)
+        assertFalse(result.contains("RMS"),result)
+        assertEquals(1,calls.starts);assertEquals(1,calls.closes)
     }
     @Test fun gateRefusalBeforePrepareOrStartDiscardsAndReleasesExactlyOnce(){
         for(reason in listOf(DesktopResult.ABORTED,DesktopResult.PERMISSION_REVOKED,DesktopResult.HOST_INACTIVE)){

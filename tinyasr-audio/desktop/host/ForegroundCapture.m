@@ -155,14 +155,35 @@ static double monotonic(void){
     startButton.title=@"Start 5-second test";startButton.enabled=YES;
     status.stringValue=@"Permission granted. Return to this window and click Start. No microphone capture has started.";
 }
+#ifdef TC_NATIVE_FOREGROUND
+- (NSString *)nativeFocusDetail {
+    switch(tc_host_focus_loss_stage(&admission)){
+        case TC_FOCUS_ARMED:return @"Foreground lost. Highest recorded progress marker: explicit Start armed.";
+        case TC_FOCUS_PREPARE_ADMITTED:return @"Foreground lost. Highest recorded progress marker: prepare admitted.";
+        case TC_FOCUS_START_ADMITTED:return @"Foreground lost. Highest recorded progress marker: physical start admitted.";
+        case TC_FOCUS_DRIVER_STARTED:return @"Foreground lost. Highest recorded progress marker: physical start returned.";
+        case TC_FOCUS_DRAIN_REQUESTED:return @"Foreground lost. Highest recorded progress marker: stop/drain requested.";
+        case TC_FOCUS_RELEASE_ENTERED:return @"Foreground lost. Highest recorded progress marker: release entered.";
+        case TC_FOCUS_RELEASE_SETTLED:return @"Foreground lost. Highest recorded progress marker: release attempt settled.";
+        default:return nil;
+    }
+}
+#endif
 - (void)acquire {
 #ifdef TC_NATIVE_FOREGROUND
     dispatch_async(dispatch_get_main_queue(),^{
         if(!tc_host_cancelled(&admission)){stopButton.enabled=YES;status.stringValue=@"Native preparing/capturing; up to 5 seconds after start.";}
     });
     NSString *result=tc_native_foreground_run(&admission,&stopRequested,granted_now);
-    dispatch_async(dispatch_get_main_queue(),^{[self finish:tc_host_cancelled(&admission) && [result hasPrefix:@"Released Native"]?
-        @"Capture released; cancellation/inactive result discarded.":result];});
+    dispatch_async(dispatch_get_main_queue(),^{
+        NSString *message=tc_host_cancelled(&admission) && [result hasPrefix:@"Released Native"]?
+            @"Capture released; cancellation/inactive result discarded.":result;
+        NSString *detail=[self nativeFocusDetail];
+        if(detail)message=[message stringByAppendingFormat:@" %@ Keep this window active; no automatic resume.",detail];
+        else if([message containsString:@"HostInactive"])
+            message=[message stringByAppendingString:@" No latched AppKit focus-loss event recorded; reason provenance unresolved."];
+        [self finish:message];
+    });
 #elif defined(TC_JVM_FOREGROUND)
     dispatch_async(dispatch_get_main_queue(),^{
         if(!tc_host_cancelled(&admission)){stopButton.enabled=YES;status.stringValue=@"JVM preparing/capturing; up to 5 seconds after start.";}

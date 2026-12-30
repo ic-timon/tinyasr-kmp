@@ -20,6 +20,7 @@ private fun runTask(output:CPointer<ByteVar>?,capacity:ULong){
             override fun observe()=tc_native_observe_signal()
             override fun admit(phase:Int)=tc_native_admit_signal(phase)
             override fun stop()=tc_native_stop_requested()!=0
+            override fun notePhase(phase:ForegroundPhase)=tc_native_note_phase(phase.hostCode)
         },macHarnessCalls(),"Native"){it.toString()}
     }catch(_:Throwable){"Native task failed; no successful capture."}
     writeResult(output,capacity,result)

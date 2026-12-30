@@ -26,6 +26,9 @@ int tc_native_admit_signal(int phase){
     return latch(tc_host_admit(active_gate,(unsigned)phase,active_permission,NULL));
 }
 int tc_native_stop_requested(void){return active_stop && atomic_load(active_stop);}
+void tc_native_note_phase(int phase){
+    if(active_gate)tc_host_note_phase(active_gate,(unsigned)phase);
+}
 NSString *tc_native_foreground_run(tc_host_gate *gate,atomic_bool *stop,tc_host_permission permission){
     if(!task)return @"Native task unavailable; no capture attempted.";
     active_gate=gate;active_stop=stop;active_permission=permission;atomic_init(&cached_fault,TC_OK);
