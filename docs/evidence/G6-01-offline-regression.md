@@ -97,7 +97,9 @@ Toolchain0.15.0/Kotlin2.5.0, existing isolated caches.
   `56637eb7785bbe79e38f97dc445ff47773f4f24ae1aa18bf379d1aec177962d5`
   mode also PASS, no actual inference. No native runtime loaded.
 - Actual commonTest on clean committed source at
-  `752cba1d6df0ab4765754ff7a35a228b2e98ac31`: **58/58**,
+  `752cba1d6df0ab4765754ff7a35a228b2e98ac31` and repeated after
+  alias-exclusion correction at
+  `ea25de39bcfcec9fb1c3016497f8cfb376690842`: **58/58** both,
   no skips/aborts/failures, existing exact isolated pinned bootstrap
   path forwarded to the wrapper and local browser GC disabled. Ran
   with macOS sandbox explicitly denying all network operations so
