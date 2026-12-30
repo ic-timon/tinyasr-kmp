@@ -30,6 +30,10 @@ Last confirmed checkpoint: 2026-12-30.
   reference and both Android ABI link checks in this increment
   ([evidence](evidence/G2-02.md)); no automatic runtime loader, public
   facade, Android runtime or package/consumer proof yet.
+- G2-04: macOS arm64 Native transport with actual same-mode C reference
+  parity and independent scratch KLIB internal friend consumer in this
+  increment ([evidence](evidence/G2-04.md)); normal public consumer #22
+  remains outstanding.
 - All ASR and audio capabilities remain P0; see [matrix](platform-matrix.md).
   Windows/Linux real cross-host producer/aggregate validation is deferred
   to the specific G4/G6 issues #37/#39/#40/#41, not silently passed.

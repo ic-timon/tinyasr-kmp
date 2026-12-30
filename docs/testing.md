@@ -53,7 +53,11 @@ Wasm test sources compile; actual Wasm unit runtime is not verified. None
 of these bootstrap tests are ASR runtime tests. G2-02 adds explicit
 [actual JNI bridge smoke](../native-build/jni/README.md) with verified
 local models and a manually linked scratch library; its native tests
-are opt-in, not automatically claimed in model-free host suites.
+are opt-in, not automatically claimed in model-free host suites. G2-04
+adds model-free Native boundary tests and an [internal independent Native
+artifact check](../spikes/g2-04-consumer/README.md): scratch-only local
+publication and compiler friend access to the actual KLIB, never a normal
+public SDK consumer claim.
 
 For an isolated clean run:
 
