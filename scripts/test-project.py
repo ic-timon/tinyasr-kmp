@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,23 +39,81 @@ def checked_directory(path):
     return path
 
 
+def login_home():
+    # POSIX HOME can intentionally be overridden for an isolated run.
+    # Also reject the account's conventional user cache, not just the
+    # effective environment's default. Windows remains host-unverified.
+    if os.name == "posix":
+        import pwd
+        return Path(pwd.getpwuid(os.getuid()).pw_dir)
+    return Path.home()
+
+
+def cache_realpath(path):
+    # Python 3.14's ALLOW_MISSING permits truly absent components but
+    # surfaces all other filesystem errors, including cycles and denial.
+    # Path.resolve(strict=False) can silently leave an unresolved loop.
+    try:
+        return Path(os.path.realpath(path, strict=os.path.ALLOW_MISSING))
+    except (AttributeError, OSError, RuntimeError) as error:
+        raise ValueError("cannot safely resolve bootstrap cache location (Python 3.14 required)") from error
+
+
+def cache_spelling(path):
+    # Darwin volumes may equate both case and canonical Unicode spellings.
+    # Normalize conservatively even when the volume distinguishes them.
+    if sys.platform == "darwin":
+        decomposed = unicodedata.normalize("NFD", str(path))
+        return Path(unicodedata.normalize("NFD", decomposed.casefold()))
+    return path
+
+
+def cache_identity(path):
+    try:
+        info = path.stat()
+        return info.st_dev, info.st_ino
+    except FileNotFoundError:
+        return None
+    except (OSError, RuntimeError) as error:
+        raise ValueError("cannot safely inspect bootstrap cache location") from error
+
+
+def cache_ancestry(path):
+    return {value for part in (path, *path.parents) if (value := cache_identity(part)) is not None}
+
+
 def reject_vendor_default(path, environ):
     # Even an explicit option must not select the wrapper's normal user
-    # bootstrap location or a parent/child of that location.
-    home = Path(environ.get("HOME") or Path.home()).resolve()
-    defaults = [home / "Library/Caches/JetBrains/Kotlin/cli",
-                home / ".cache/JetBrains/Kotlin/cli"]
+    # bootstrap location or a parent/child of that location. Compare both
+    # lexical candidates and resolved physical targets of user-cache links.
+    try:
+        account = login_home()
+    except (OSError, RuntimeError, KeyError) as error:
+        raise ValueError("cannot determine account home for bootstrap cache exclusion") from error
+    homes = {account, Path(environ.get("HOME") or account)}
+    defaults = [home / suffix for home in homes for suffix in
+                ("Library/Caches/JetBrains/Kotlin/cli", ".cache/JetBrains/Kotlin/cli")]
     local = environ.get("LOCALAPPDATA")
     if local:
-        defaults.append(Path(local).resolve() / "JetBrains/Kotlin/cli")
-    actual = path.resolve()
-    # Darwin volumes can be case-insensitive; reject case variants
-    # conservatively even on a case-sensitive volume.
-    if sys.platform == "darwin":
-        actual = Path(str(actual).casefold())
-        defaults = [Path(str(default).casefold()) for default in defaults]
-    if any(actual.is_relative_to(default) or default.is_relative_to(actual) for default in defaults):
+        defaults.append(Path(local) / "JetBrains/Kotlin/cli")
+    lexical_defaults = {Path(os.path.abspath(default)) for default in defaults}
+    physical_defaults = {cache_realpath(default) for default in lexical_defaults}
+    physical_path = cache_realpath(path)
+    actuals = {cache_spelling(p) for p in (Path(os.path.abspath(path)), physical_path)}
+    candidates = {cache_spelling(p) for p in lexical_defaults | physical_defaults}
+    if any(actual.is_relative_to(default) or default.is_relative_to(actual)
+           for actual in actuals for default in candidates):
         raise ValueError("explicit bootstrap cache must not select the user default cache")
+    # Existing directories may have additional filesystem aliases. Compare
+    # endpoint identity with the other path's ancestry, never merely their
+    # shared ancestors. Missing destinations are allowed.
+    actual_id = cache_identity(physical_path)
+    actual_ancestry = cache_ancestry(physical_path)
+    for default in physical_defaults:
+        default_id = cache_identity(default)
+        if ((default_id is not None and default_id in actual_ancestry)
+                or (actual_id is not None and actual_id in cache_ancestry(default))):
+            raise ValueError("explicit bootstrap cache must not select the user default cache")
 
 
 def test_environment(root, environ):

@@ -27,6 +27,14 @@ and do not recreate or delete prior cache contents. Reject relative
 or traversal paths, symlink/junction leaf or ancestry (except verified
 macOS system /tmp and /var aliases), non-directory existing paths,
 and conventional vendor-default cache location/ancestor/descendant.
+Independent review identified physical aliases of the default path and
+Darwin canonical Unicode spellings that bypassed the initial lexical
+check. The correction compares lexical and resolved default candidates
+(effective HOME and POSIX login account), NFD/casefold spelling on
+Darwin and existing endpoint/ancestor filesystem identities. Python
+3.14 realpath(ALLOW_MISSING) allows genuinely missing paths but fails
+closed on loops or resolution errors before any cache writes. Only
+relevant path metadata is checked; no cache contents are read.
 The explicit path is a caller's selection of a trusted isolated cache,
 not an arbitrary shared cache or user directory. This is an exclusive
 workspace/path check, not protection against another writer mutating
@@ -71,12 +79,15 @@ Toolchain0.15.0/Kotlin2.5.0, existing isolated caches.
 - Existing CI guard tests: **8/8**, including workflow pin,
   public-only guard, one standard Ubuntu lane, no artifacts/cache,
   both new exact offline commands and retained real commonTest.
-- Wrapper environment tests: **8/8**, including actual no-write local
+- Wrapper environment tests: **12/12**, including actual no-write local
   help subprocess with inert trap vendors and isolated fake HOME
   (no vendor invocation, no cache or changed tree), explicit cache
   preservation, bootstrap child env, absent/empty default, symlink
-  leaf/ancestry, conventional default parent/child rejection, no
-  external cache mutation, unchanged browser GC isolation.
+  leaf/ancestry, conventional default parent/child rejection, fake HOME leaf/ancestor/
+  dangling physical aliases, effective/account HOME override, actual
+  Darwin NFC/NFD and case aliases plus inode ancestry, cycle and
+  metadata denial before writes. All checks use fake account/default
+  paths; no external cache mutation, unchanged browser GC isolation.
 - Existing fixture tests: **8/8**; pinned PCM byte hashes verified.
 - Strict Android schedule/regression tests: **17/17**, includes
   synthetic-header-as-real and mutually exclusive flags.
