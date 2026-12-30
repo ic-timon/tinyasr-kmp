@@ -13,11 +13,14 @@ Last confirmed checkpoint: 2026-12-30.
   PCM fixtures, [evidence](evidence/G0-04.md).
 - G0-05: minimal main library/build plugin and build/test evidence in this
   increment, [evidence](evidence/G0-05.md), accepted; G0 completed.
-- G1-01: real upstream C reference smoke [evidence](evidence/G1-01.md), pending independent acceptance; no KMP API freeze.
+- G1-01: real upstream C reference smoke [evidence](evidence/G1-01.md), accepted; direct C evidence only.
+- G1-02: [core contract](api-contract.md) accepted by Timon on
+  2026-12-30 18:25 (UTC+08), [compile evidence](evidence/G1-02.md).
+  Production implementation and provisional model/capture details remain open.
 - All ASR and audio capabilities remain P0; see [matrix](platform-matrix.md).
   Windows/Linux real cross-host producer/aggregate validation is deferred
   to the specific G4/G6 issues #37/#39/#40/#41, not silently passed.
-- No public SDK API, SDK version, native runtime package or release date.
+- No shipped public SDK implementation, SDK version, native runtime package or release date.
 
 Live issues and milestones are the work tracker; update this file only at
 verified gate checkpoints. See [roadmap](../ROADMAP.md).

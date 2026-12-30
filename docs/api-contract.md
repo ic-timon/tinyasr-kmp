@@ -1,7 +1,9 @@
-# G1-02 · Task-oriented Kotlin API proposal
+# G1-02 · Accepted task-oriented Kotlin core contract
 
-**Proposed, not frozen.** Review the actual consumer source and approve
-the contract before implementing dependent work. The separately compiled
+**Accepted core contract.** On 2026-12-30 at 18:25 (UTC+08), Timon
+explicitly selected “认可，冻结核心契约（推荐）” after reviewing the
+refined proposal. This records the owner decision against reviewed
+commit 0b8c5e6033abb067daf73cc5df991199e0372f82. The separately compiled
 spike in [spikes/g1-02](../spikes/g1-02/README.md) is not an SDK or a
 recognizer; public facade and source factories deliberately fail if called.
 No production module imports the proposal. Source declarations are
@@ -240,24 +242,32 @@ error codes for model corruption/load vs missing, IO/cache/network and
 resource budget are refined with G1-03 onward rather than leaking C error
 strings or platform exceptions. No network permission by this API today.
 
-## Decisions requested from Timon
+## Owner-approved scope and remaining provisional details
 
-1. **Approve the facade and scope shape**: selected four tasks + optional
-   prewarm/close; no public Model/Session/Worker, and no low-level SDK
-   resource tree. Recommended approve.
-2. **Approve recognition semantics**: confirmed is revisable snapshot,
-   typed TimedText (not Word), explicit join, terminal completion,
-   single-use/replayable inputs. Recommended approve; directly evidenced
-   by TinyPar replace and Cantonese whole-sentence timed unit.
-3. **Approve Auto policy**: conservative configurable default .5,
-   uncertain surfaced, explicit fallback only, no default language
-   substitution; no-speech separate. Recommended approve policy, leave
-   threshold and detection horizon tunable until more measured samples.
-4. **Keep capture independent**: use AudioInput seam and normal stop/drain
-   vs cancel/close, no platform permission API frozen with core.
-   Recommended approve; detailed audio permissions in G8.
+Timon approved the recommended core contract on 2026-12-30 at 18:25
+(UTC+08), including:
 
-No API is frozen until owner review plus independent reviewer verification.
-Model provider shape/cache budgets and exact error subtypes remain candidate
-details for later gates. Samples are compile-only proof, not actual
-recognition or cancellation/resource correctness proof.
+1. Task-first facade and scoped/long-lived lifecycle shape: four tasks,
+   optional prewarm/close, no caller-owned Model/Session/Worker tree.
+2. Recognition semantics: revisable confirmed snapshots, TimedText as
+   actual timed units, explicit join, ordered EOU, terminal completion,
+   and single-use/replayable PCM input contracts. Bounded file delivery
+   differs from live historical snapshots.
+3. Auto policy: ordered candidates, deterministic script preference,
+   distinct typed uncertainty and full-input no-speech, no implicit
+   language substitution, fallback only when explicitly configured.
+   The proposed default .5 and exact detection horizon remain tunable
+   against additional measurements; not an empirically fixed threshold.
+4. Independent capture seam: AudioInput, normal stop/drain versus
+   cancel/close. Concrete microphone authorization and platform permission
+   APIs remain provisional until G8.
+
+**Not frozen:** ModelAsset(id, location), concrete model provider/config
+and cache-budget strategy, fine-grained error subtypes, numeric limits
+and detection horizon/threshold, and concrete microphone authorization.
+These remain later design/verification gates. Acceptance freezes the
+core caller shape and semantics, not a shipped SDK or tested production
+implementation. The compiled spike is historical proposal evidence;
+its facade intentionally fails if invoked. Dependent implementation
+still needs its own gate acceptance and tests, with changes to accepted
+core behavior requiring review.
