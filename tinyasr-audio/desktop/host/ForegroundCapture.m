@@ -158,13 +158,13 @@ static double monotonic(void){
 #ifdef TC_NATIVE_FOREGROUND
 - (NSString *)nativeFocusDetail {
     switch(tc_host_focus_loss_stage(&admission)){
-        case TC_FOCUS_ARMED:return @"Foreground lost. Last recorded milestone: explicit Start armed.";
-        case TC_FOCUS_PREPARE_ADMITTED:return @"Foreground lost. Last recorded milestone: prepare admitted.";
-        case TC_FOCUS_START_ADMITTED:return @"Foreground lost. Last recorded milestone: physical start admitted.";
-        case TC_FOCUS_DRIVER_STARTED:return @"Foreground lost. Last recorded milestone: physical start returned.";
-        case TC_FOCUS_DRAIN_REQUESTED:return @"Foreground lost. Last recorded milestone: stop/drain requested.";
-        case TC_FOCUS_RELEASE_ENTERED:return @"Foreground lost. Last recorded milestone: release entered.";
-        case TC_FOCUS_RELEASE_SETTLED:return @"Foreground lost. Last recorded milestone: release attempt settled.";
+        case TC_FOCUS_ARMED:return @"Foreground lost. Highest recorded progress marker: explicit Start armed.";
+        case TC_FOCUS_PREPARE_ADMITTED:return @"Foreground lost. Highest recorded progress marker: prepare admitted.";
+        case TC_FOCUS_START_ADMITTED:return @"Foreground lost. Highest recorded progress marker: physical start admitted.";
+        case TC_FOCUS_DRIVER_STARTED:return @"Foreground lost. Highest recorded progress marker: physical start returned.";
+        case TC_FOCUS_DRAIN_REQUESTED:return @"Foreground lost. Highest recorded progress marker: stop/drain requested.";
+        case TC_FOCUS_RELEASE_ENTERED:return @"Foreground lost. Highest recorded progress marker: release entered.";
+        case TC_FOCUS_RELEASE_SETTLED:return @"Foreground lost. Highest recorded progress marker: release attempt settled.";
         default:return nil;
     }
 }

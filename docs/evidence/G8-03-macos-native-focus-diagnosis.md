@@ -54,10 +54,13 @@ failure.
 The shared atomic admission gate retains optional coarse progress
 markers: armed, prepare admitted, start admitted, driver start return,
 stop/drain requested, release entered, release attempt settled. At
-first latched AppKit loss of foreground, freeze the **last recorded**
-milestone in the same atomic state as the existing cancellation cause.
+first latched AppKit loss of foreground, freeze the set of recorded
+progress flags in the same atomic state as the existing cancellation
+cause; report the **highest-ranked** progress marker.
 There is no new admission authority, auto-start/auto-resume, permission
-change or new OS query. A marker is not a precise timestamp or
+change or new OS query. Flags accumulate and are ranked by progress,
+not event order: a lower-ranked stop/drain marker may be recorded after release entry, but the displayed
+marker remains release entry. A marker is not a precise timestamp or
 hardware state guarantee; it may lag real execution if focus changes
 between actual event and recording the marker. In particular
 "physical start admitted" does not assert that physical start succeeded,
@@ -76,8 +79,9 @@ Optional marker callback errors cannot alter actual capture or release.
 JVM passes default no-op diagnostic callback; existing accepted public
 contract and JVM result format unchanged.
 
-Deterministic C gate tests cover all seven focus milestones, sticky
-after restore and after later release callbacks, genuine focus loss
+Deterministic C gate tests cover all seven focus milestones, out-of-order
+release-entry then stop/drain marker returning the higher-ranked release
+entry, sticky after restore and after later release callbacks, genuine focus loss
 before/after explicit start, pre-arm permission modal with no poisoned
 new Start, explicit cancellation not misidentified as focus loss.
 Shared task tests verify marker ordering and failure cannot prevent
@@ -122,3 +126,16 @@ task through distinct C worker, PASS. App executable SHA-256
 ce594d5091bbb45a05153d56253287d2498ccbe0fca6559c1bba7e7c4c26a181,
 arm64, Info.plist/local ad-hoc signature verified. GUI never launched;
 no permission query, mic/device action, or system settings/access.
+
+### Independent review wording correction
+
+Independent review confirmed flags are rank-ordered progress markers, not
+chronological events. UI now explicitly says Highest recorded progress
+marker. Deterministic out-of-order release-entry then drain marker test
+returns release entry; late settled marker after focus cannot change it.
+C actual normal/ASan/UBSan/TSan and previous inert owner/guard tests rerun
+PASS. Kotlin source/tests unchanged from 186/186 evidence. Actual Native
+app rebuilt with local plist/signature and separate exact unbundled CLI
+worker smoke PASS; updated executable SHA-256
+46caaddcc6365d4f62c8e6bb95660a406df662d4781decf615deacc5cc8c7a7c.
+Prior diagnostic preview superseded. No real app launch or permissions.

@@ -97,6 +97,18 @@ int main(void){
         assert(tc_host_focus_loss_stage(&g)==stage);
         assert(tc_host_check(&g,yes,NULL)==TC_HOST_INACTIVE);
     }
+    // Concurrent stop/drain marker can be recorded after a higher-ranked
+    // release entry. The diagnostic is highest progress, not event order.
+    tc_host_init(&g);tc_host_focus(&g,true);grant(&g);assert(tc_host_arm(&g));
+    assert(tc_host_admit(&g,TC_HOST_PREPARE,yes,NULL)==TC_OK);
+    assert(tc_host_admit(&g,TC_HOST_START,yes,NULL)==TC_OK);
+    tc_host_note_phase(&g,TC_HOST_DRIVER_STARTED);
+    tc_host_note_phase(&g,TC_HOST_RELEASE_ENTERED);
+    tc_host_note_phase(&g,TC_HOST_DRAIN_REQUESTED);
+    tc_host_focus(&g,false);tc_host_focus(&g,true);
+    tc_host_note_phase(&g,TC_HOST_RELEASE_SETTLED);
+    assert(tc_host_focus_loss_stage(&g)==TC_FOCUS_RELEASE_ENTERED);
+    assert(tc_host_check(&g,yes,NULL)==TC_HOST_INACTIVE);
     // Modal permission focus change is not a capture foreground fault.
     tc_host_init(&g);tc_host_focus(&g,true);assert(tc_host_begin_permission(&g));
     tc_host_focus(&g,false);assert(tc_host_finish_permission(&g,true));tc_host_focus(&g,true);

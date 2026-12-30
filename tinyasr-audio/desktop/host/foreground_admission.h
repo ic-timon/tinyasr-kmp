@@ -52,6 +52,8 @@ typedef enum tc_host_focus_stage {
     TC_FOCUS_NONE,TC_FOCUS_ARMED,TC_FOCUS_PREPARE_ADMITTED,TC_FOCUS_START_ADMITTED,
     TC_FOCUS_DRIVER_STARTED,TC_FOCUS_DRAIN_REQUESTED,TC_FOCUS_RELEASE_ENTERED,TC_FOCUS_RELEASE_SETTLED
 } tc_host_focus_stage;
+/* Rank the highest accumulated progress flag, not chronological last
+ * event: concurrent lower-ranked markers may be recorded later. */
 static inline tc_host_focus_stage tc_host_focus_loss_stage(const tc_host_gate *g){
     unsigned state=atomic_load(&g->state);
     if(!(state&TC_HOST_FOCUS_LOST))return TC_FOCUS_NONE;
