@@ -133,6 +133,32 @@ class OwnObjectTest(unittest.TestCase):
         with patch.object(o,"MAX_SECTIONS",2),self.assertRaises(ValueError):o.object_details(b)
         with patch.object(o,"MAX_OBJECT_BYTES",len(b)-1),self.assertRaises(ValueError):o.object_details(b)
 
+    def test_one_segment_and_metadata_outside_declared_extent(self):
+        # Distinct segments with disjoint actual file spans and identical
+        # virtual 0..4 ranges were accepted by the former per-segment check.
+        header_end = 32 + 2*(72+80) + 24
+        def segment(name, section, offset):
+            return (struct.pack("<II16sQQQQiiII",0x19,152,name,0,4,offset,4,7,7,1,0)
+                    + struct.pack("<16s16sQQIIIIIIII",section,name,0,4,offset,2,0,0,0,0,0,0))
+        two = (struct.pack("<8I",0xfeedfacf,0x0100000c,0,1,3,header_end-32,0,0)
+               + segment(b"__TEXT",b"__text",header_end)
+               + segment(b"__DATA",b"__data",header_end+4)
+               + struct.pack("<6I",2,24,header_end+8,1,header_end+24,8)
+               + b"abcdefgh" + struct.pack("<IBBHQ",1,0xe,1,0,0) + b"\0sym\0\0\0\0")
+        with self.assertRaises(ValueError):o.object_details(two)
+        original=own_object()
+        # Merely extending the segment descriptor into otherwise disjoint
+        # metadata never changes individual claimed section spans.
+        for size in (20,24,40,48): # relocation, linkedit, symbols, strings
+            candidate=changed(original,32+32,struct.pack("<Q",size))
+            candidate=changed(candidate,32+48,struct.pack("<Q",size))
+            with self.subTest(size=size),self.assertRaises(ValueError):o.object_details(candidate)
+        # Permit unclaimed padding inside the declared file extent.
+        padded=changed(original,32+72+80+40,struct.pack("<Q",2))
+        details=o.object_details(padded)
+        self.assertEqual(details["segments"][0]["file_size"],12)
+        self.assertEqual(details["unclaimed_bytes"],2)
+
     def test_unique_target_preserves_existing_reports(self):
         with tempfile.TemporaryDirectory() as tmp:
             work=Path(tmp)

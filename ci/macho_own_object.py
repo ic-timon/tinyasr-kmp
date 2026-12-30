@@ -8,7 +8,6 @@ MAX_OBJECT_BYTES = 16 * 1024 * 1024
 MAX_REPORT = 16 * 1024
 MAX_COMMANDS = 64
 MAX_SECTIONS = 64
-MAX_SEGMENTS = 8
 MAX_SYMBOLS = 100000
 MAX_U64 = (1 << 64) - 1
 LC_SEGMENT_64 = 0x19
@@ -74,10 +73,10 @@ def object_details(payload):
     header_end = bounded_end(32, sizeofcmds, len(raw))
     ranges = [(0, header_end)]
     segment_ranges = []
+    metadata_ranges = []
     segments = []
     sections = []
     commands = []
-    segment_names = set()
     section_names = set()
     seen_commands = set()
     symtab = None
@@ -85,31 +84,31 @@ def object_details(payload):
     linkedit = []
     cursor = 32
 
-    def file_span(offset, size):
+    def file_span(offset, size, *, section=False):
         if size == 0:
             require(offset == 0)
             return raw[0:0]
         end = bounded_end(offset, size, len(raw), header_end)
         ranges.append((offset, end))
+        if not section:
+            metadata_ranges.append((offset, end))
         return raw[offset:end]
 
     for _ in range(ncmds):
         require(cursor + 8 <= header_end)
         command, cmdsize = struct.unpack_from("<II", raw, cursor)
         require(cmdsize >= 8 and cmdsize % 8 == 0 and cursor + cmdsize <= header_end)
-        if command != LC_SEGMENT_64:
-            require(command not in seen_commands)
-            seen_commands.add(command)
+        require(command not in seen_commands)
+        seen_commands.add(command)
         cmd = raw[cursor:cursor + cmdsize]
         commands.append({"id": command, "size": cmdsize, "sha256": sha(cmd)})
         if command == LC_SEGMENT_64:
-            require(cmdsize >= 72 and len(segments) < MAX_SEGMENTS)
+            require(cmdsize >= 72)
             _, _, segfield, vmaddr, vmsize, fileoff, filesize, _, _, nsects, flags = struct.unpack_from(
                 "<II16sQQQQiiII", cmd)
             segname = name_field(segfield, empty=True)
-            require(segname not in segment_names and 0 < nsects <= MAX_SECTIONS-len(sections)
+            require(0 < nsects <= MAX_SECTIONS-len(sections)
                     and cmdsize == 72 + 80*nsects and filesize <= vmsize)
-            segment_names.add(segname)
             vmend = bounded_end(vmaddr, vmsize, MAX_U64)
             if filesize:
                 fileend = bounded_end(fileoff, filesize, len(raw), header_end)
@@ -141,7 +140,7 @@ def object_details(payload):
                     filebytes, contents = 0, None
                 elif size:
                     bounded_end(offset, size, fileend, fileoff)
-                    filebytes, contents = size, sha(file_span(offset, size))
+                    filebytes, contents = size, sha(file_span(offset, size, section=True))
                 else:
                     require(offset == 0 or fileoff <= offset <= fileend)
                     filebytes, contents = 0, sha(b"")
@@ -191,7 +190,10 @@ def object_details(payload):
             require(False)  # unsupported own-object command; no raw output
         cursor += cmdsize
     require(cursor == header_end and bool(segments) and bool(sections) and symtab is not None)
-    disjoint(segment_ranges)
+    # The pinned own-crate MH_OBJECT uses exactly one segment. Its
+    # declared file extent may contain section padding, but cannot
+    # claim disjoint relocation, symbol/string or linkedit metadata.
+    disjoint(segment_ranges + metadata_ranges)
     symoff,nsyms,stroff,strsize,symbols,strings = symtab
     for i in range(nsyms):
         strx, _, sect, _, _ = struct.unpack_from("<IBBHQ", symbols, i*16)

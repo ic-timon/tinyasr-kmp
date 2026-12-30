@@ -93,14 +93,16 @@ emit. Never emit member names or raw object bytes.
 The additional record `UNTRUSTED_OWN_CRATE_OBJECT_DETAIL_ONLY` is
 capped at **16 KiB** (old details ≤32 KiB combined plus old input
 report). Object size capped 16 MiB, up to 64 load commands, 64
-sections, 8 segments and 100,000 symbol entries. Validate essential
+sections, exactly one segment (the pinned object shape) and 100,000 symbol entries. Validate essential
 ARM64 MH_OBJECT header, command bounds and supported command shapes,
-segment virtual/file ranges and nonoverlap, unique section-name pairs
-and segment names, alignment exponent and virtual range bounds,
+segment virtual/file ranges, no duplicate load commands, unique
+section-name pairs, alignment exponent and virtual range bounds,
 section file offsets/lengths, relocation counts/ranges, symbol/string
 table range and reference bounds, dysymtab partitions (unsupported
 auxiliary tables fail), known linkedit ranges and all claimed file
-span overlap. NOBITS/zerofill virtual sizes are represented with no
+span overlap. The declared segment file extent allows unclaimed
+section padding, but is disjoint from relocation, symbol/string and
+linkedit metadata spans. NOBITS/zerofill virtual sizes are represented with no
 file contents or reloc bytes; no reading offset zero as data.
 Unknown commands and corrupted/unsupported ranges fail closed.
 This is bounded structure diagnostics, not complete Mach-O semantic,
@@ -143,7 +145,7 @@ Old local full input/probe reports remain byte-identical SHA
 `db6ac749ff8bd9fb8643e4d90eb6ecc4dc3f4e01e78d793aa8b9903249daa0b1` /
 `9da92bcfe40bb8456b5b84e37511afb3c129324aaad57b50591868e79c4529f0`.
 
-Actual local synthetic guard suite **27/27** (six new test methods):
+Initial local synthetic guard suite **27/27** (six new test methods):
 unique/duplicate/nonmatching target, valid code/data/NOBITS with no
 file bytes, section/relocation/symbol/command/gap mutations, unsafe
 overlapping/overflow/truncated offsets, alignment, duplicate pair/
@@ -163,3 +165,15 @@ Final local verification with network denied: CI guards 27/27, wrapper
 commonTest 58/58 (no skips/aborts/failures) on clean code commit
 `6aec95799824cee3f33e8a07deb97212217d06eb` with existing isolated pinned cache. Final
 evidence-only commit does not change code. No new native build.
+
+Independent review found that the original parser accepted two
+distinct segments with disjoint file spans but overlapping virtual
+ranges, and an enlarged declared segment extent overlapping a
+relocation table. The narrowed one-segment shape and metadata-vs-
+segment extent checks reject both, including enlarged extents into
+later metadata. Valid section padding still works. Corrected offline
+CI guard suite **28/28**; actual pre-existing A/B projected read-only
+reports remain exactly 10,543 characters, SHA256 including LF
+`2461e444c5d8f854d54783ecd242d1cf36661e2f67365209045c8b10fbae6e75`.
+Full-install candidate remains identical except key. No rebuild or
+execution, unchanged original failure/older report behavior.
