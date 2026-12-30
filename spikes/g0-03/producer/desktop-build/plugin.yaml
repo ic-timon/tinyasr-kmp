@@ -1,0 +1,9 @@
+tasks:
+  desktop:
+    action: !spike.buildResource
+      sourceDir: ${module.rootDir}/../native
+      mode: desktop
+      outputDir: ${taskOutputDir}/resources
+generated:
+  resources:
+    - directory: ${tasks.desktop.action.outputDir}

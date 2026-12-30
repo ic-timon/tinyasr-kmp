@@ -1,0 +1,29 @@
+tasks:
+  android:
+    action: !spike.buildResource
+      sourceDir: ${module.rootDir}/../native
+      mode: android
+      outputDir: ${taskOutputDir}/resources
+  wasm:
+    action: !spike.buildResource
+      sourceDir: ${module.rootDir}/../native
+      mode: wasm
+      outputDir: ${taskOutputDir}/resources
+  cinterop:
+    action: !spike.buildCinterop
+      sourceDir: ${module.rootDir}/../native
+      definition: ${taskOutputDir}/g0stub.def
+      libraryDir: ${taskOutputDir}/library
+
+generated:
+  resources:
+    - directory: ${tasks.android.action.outputDir}
+      fragment:
+        modifier: "@android"
+    - directory: ${tasks.wasm.action.outputDir}
+      fragment:
+        modifier: "@wasmJs"
+  cinteropDefinitions:
+    - defFile: ${tasks.cinterop.action.definition}
+      fragment:
+        modifier: "@macosArm64"

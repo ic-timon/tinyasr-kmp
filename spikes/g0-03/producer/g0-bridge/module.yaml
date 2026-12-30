@@ -1,0 +1,26 @@
+product:
+  type: kmp/lib
+  platforms: [jvm, android, macosArm64, wasmJs]
+plugins:
+  bridge-build: enabled
+repositories:
+  - url: mavenLocal
+    publish: true
+settings:
+  jvm:
+    jdk:
+      version: 21
+      selectionMode: javaHome
+    release: 21
+  kotlin:
+    version: 2.5.0
+  android:
+    namespace: org.tinyasr.g0spike.bridge
+    minSdk: 23
+    compileSdk: 36
+    targetSdk: 36
+    buildToolsVersion: "36.0.0"
+  publishing:
+    enabled: true
+    group: org.tinyasr.g0spike
+    version: 0.0.1

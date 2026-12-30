@@ -1,0 +1,18 @@
+product: jvm/lib
+plugins:
+  desktop-build: enabled
+repositories:
+  - url: mavenLocal
+    publish: true
+settings:
+  jvm:
+    jdk:
+      version: 21
+      selectionMode: javaHome
+    release: 21
+  kotlin:
+    version: 2.5.0
+  publishing:
+    enabled: true
+    group: org.tinyasr.g0spike
+    version: 0.0.1
