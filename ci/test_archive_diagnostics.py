@@ -169,7 +169,11 @@ class ArchiveDiagnosticTest(unittest.TestCase):
                 self.assertNotIn(str(work),log)
                 self.assertNotIn("/private/not-for-logs",log)
                 self.assertNotIn("PASS compile",log)
-                if valid:self.assertIn("UNTRUSTED_FAILURE_DIAGNOSTIC_ONLY",log)
+                if valid:
+                    self.assertIn("UNTRUSTED_FAILURE_DIAGNOSTIC_ONLY",log)
+                    self.assertIn("UNTRUSTED_PROBE_FILE_IDENTITIES_ONLY",log)
+                    self.assertIn("structure diagnostic UNAVAILABLE",log)
+                    self.assertNotIn("UNTRUSTED_ARCHIVE_STRUCTURE_ONLY",log)
                 else:self.assertIn("UNAVAILABLE (missing/invalid/unsafe)",log)
 
     def test_success_path_never_inspects_candidate(self):
@@ -177,7 +181,7 @@ class ArchiveDiagnosticTest(unittest.TestCase):
             work=Path(tmp)
             with patch.object(v,"preflight"),patch.object(v,"git_snapshot"),patch.object(v,"run"), \
                  patch.object(v,"stage_receipt",return_value={"stage":"compile"}), \
-                 patch.object(v,"summary"),patch.object(d,"inspect") as inspect:
+                 patch.object(v,"summary"),patch.object(d,"inspect_failure") as inspect:
                 v.compile_macos(work,{"KOTLIN_SHARED_CACHE_DIR":str(work/"cache")},work)
             inspect.assert_not_called()
             self.assertEqual(json.loads((work/"compile.json").read_text()),{"stage":"compile"})

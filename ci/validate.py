@@ -264,8 +264,13 @@ def compile_macos(work, env, source):
         # Diagnostics never turn an untrusted candidate into an attestation
         # or replace the failing compile. Invalid/missing data are not logged.
         try:
-            line = archive_diagnostics.inspect(work, NATIVE, UPSTREAM)
+            line, probe, structure = archive_diagnostics.inspect_failure(work, NATIVE, UPSTREAM)
             print("Native archive failure diagnostic: " + line, flush=True)
+            print("Native archive probe-file diagnostic: " + probe, flush=True)
+            if structure is None:
+                print("Native archive structure diagnostic UNAVAILABLE (unsupported/invalid)", flush=True)
+            else:
+                print("Native archive structure diagnostic: " + structure, flush=True)
         except Exception:
             try:
                 print("Native archive failure diagnostic UNAVAILABLE (missing/invalid/unsafe)", flush=True)

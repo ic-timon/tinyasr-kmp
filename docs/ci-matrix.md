@@ -32,7 +32,9 @@ repository boolean strictly (missing/null is not public) before allocation;
 the reusable lane also checks main ref, event and requested inference mode.
 On failed Mac compile, a bounded fixed-schema candidate fingerprint report
 may diagnose differing native key components; it is explicitly untrusted,
-never a receipt or relaxation of verify-only.
+never a receipt or relaxation of verify-only. The later actual hosted
+same-input/different-bytes failure and bounded separate probe-file/structural
+diagnostics are described in [G6-01 archive structure evidence](evidence/G6-01-hosted-archive-structure.md).
 No authorizations for private-repository billing; if visibility changes
 while an already admitted run is queued, cancel that run before allocation.
 It uses public pinned sources/fixtures, not external secrets. PR workflow has only read contents permission, no persisted
