@@ -118,7 +118,12 @@ recognition success signal. Capture phase is not a permission status. `Closed` m
 closed; `CaptureRelease` separately reports NotStarted/Releasing/Released/Failed.
 Do not equate an early Closed(Aborted) state with settled cleanup, or infer an
 OS privacy indicator is off (other host streams may exist). A failed release
-is retained and surfaced, not silently retried.
+is retained and surfaced, not silently retried. Shared cleanup failures are
+attached at most once per identical reference to a primary exception in the
+coordinator; coroutine stacktrace recovery may wrap exceptions or drop
+suppressed diagnostics across boundaries. The release state and memoized
+failure on repeated close are observable; identical diagnostic transport is
+not guaranteed across JVM and Native.
 
 - Stop: halt production, release producer as required, then deliver bounded
   tail in order and close the PCM stream normally. Stop returns without waiting
@@ -126,7 +131,13 @@ is retained and surfaced, not silently retried.
   only during draining, after actual release. Terminal delivery commits after release
   settlement, rechecking sticky fault and active owning/collector Jobs; explicit
   abort or cancellation/revocation observed before commit wins, with the first
-  recorded abort retained. The state gate is never held while releasing or awaiting
+  recorded abort retained. If an owning or collector Job is subsequently canceled
+  before that release settles, the capture state retains its first recorded
+  abort reason but the canceled coroutine observes its CancellationException,
+  not a synthesized CaptureException. A genuine downstream exception remains
+  primary. This distinction prevents a user's cancelled recording from failing
+  unrelated siblings in an ordinary structured scope. The state gate is never
+  held while releasing or awaiting
   stop settlement. The recognizer may subsequently
   finish its own tail or fail independently.
 - Cancel/close, revoke, lost device, host inactive, interruption, privacy mute,

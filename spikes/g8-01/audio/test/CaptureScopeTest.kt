@@ -413,4 +413,152 @@ class CaptureScopeTest {
         assertEquals(1,c.starts);assertEquals(1,c.releases)
     }
 
+    @Test fun ownerCancellationAfterRevocationDuringReleaseKeepsCancellationAndStickyFault() = runTest {
+        coroutineScope {
+            val b=FakeBackend(); val entered=CompletableDeferred<Unit>(); val proceed=CompletableDeferred<Unit>()
+            b.beforeRelease={entered.complete(Unit);proceed.await()}
+            var capture:Microphone?=null;var thrown:Throwable?=null
+            val siblingGo=CompletableDeferred<Unit>()
+            val other=FakeBackend()
+            // Separate recording in the very same non-supervisor scope.
+            val unrelated=async {
+                MicrophoneHost(other).ready { withMicrophone(it) { mic ->
+                    siblingGo.await()
+                    mic.stop();mic.chunks.collect{}
+                    mic.state.value.outcome
+                } }
+            }
+            val task=launch {
+                try {
+                    MicrophoneHost(b).ready { withMicrophone(it) { mic ->
+                        capture=mic; mic.stop();mic.chunks.collect{}
+                        error("aborted EOF returned")
+                    } }
+                } catch (failure:Throwable) { thrown=failure;throw failure }
+            }
+            entered.await()
+            b.session.faults.value=CaptureFault.PermissionRevoked;runCurrent()
+            assertEquals(CaptureOutcome.Aborted(CaptureFault.PermissionRevoked),capture!!.state.value.outcome)
+            task.cancel(CancellationException("owner user cancel"));proceed.complete(Unit);task.join()
+            assertIs<CancellationException>(thrown)
+            assertEquals(CaptureOutcome.Aborted(CaptureFault.PermissionRevoked),capture!!.state.value.outcome)
+            assertEquals(CaptureRelease.Released,capture!!.state.value.release)
+            assertEquals(1,b.releases)
+            assertTrue(currentCoroutineContext().isActive)
+            siblingGo.complete(Unit)
+            assertEquals(CaptureOutcome.Delivered(0),unrelated.await())
+            assertEquals(1,other.releases)
+        }
+    }
+
+    @Test fun ownerCancellationAfterExplicitCloseDuringReleaseKeepsCancellationAndStickyFault() = runTest {
+        val b=FakeBackend(); val entered=CompletableDeferred<Unit>(); val proceed=CompletableDeferred<Unit>()
+        b.beforeRelease={entered.complete(Unit);proceed.await()}
+        var capture:Microphone?=null;var thrown:Throwable?=null
+        val task=launch {
+            try {
+                MicrophoneHost(b).ready { withMicrophone(it) { mic ->
+                    capture=mic;mic.stop();mic.chunks.collect{}
+                    error("aborted EOF returned")
+                } }
+            } catch (failure:Throwable) { thrown=failure;throw failure }
+        }
+        entered.await()
+        val closer=launch(start=CoroutineStart.UNDISPATCHED){capture!!.close()}
+        assertEquals(CaptureOutcome.Aborted(CaptureFault.ClosedBeforeEof),capture!!.state.value.outcome)
+        task.cancel(CancellationException("owner user cancel"));proceed.complete(Unit)
+        task.join();closer.join()
+        assertIs<CancellationException>(thrown)
+        assertEquals(CaptureOutcome.Aborted(CaptureFault.ClosedBeforeEof),capture!!.state.value.outcome)
+        assertEquals(CaptureRelease.Released,capture!!.state.value.release)
+        assertEquals(1,b.releases)
+    }
+
+    @Test fun cancelledCollectorDoesNotFailNonSupervisorSiblingWhenAbortAlreadyWon() = runTest {
+        for (revoked in listOf(true,false)) {
+            val b=FakeBackend(); val entered=CompletableDeferred<Unit>(); val proceed=CompletableDeferred<Unit>()
+            b.beforeRelease={entered.complete(Unit);proceed.await()}
+            val original=if(revoked) CaptureFault.PermissionRevoked else CaptureFault.ClosedBeforeEof
+            var capture:Microphone?=null;var thrown:Throwable?=null
+            val siblingGo=CompletableDeferred<Unit>();var siblingCompleted=false
+            val failure=assertFailsWith<CaptureException> {
+                MicrophoneHost(b).ready { withMicrophone(it) { mic ->
+                    capture=mic
+                    coroutineScope {
+                        val sibling=launch { siblingGo.await(); ensureActive();siblingCompleted=true }
+                        mic.stop()
+                        val reader=launch {
+                            try { mic.chunks.collect{};error("aborted EOF returned") }
+                            catch (failure:Throwable) { thrown=failure;throw failure }
+                        }
+                        entered.await()
+                        val closer=if(revoked) {
+                            b.session.faults.value=original;runCurrent();null
+                        } else launch(start=CoroutineStart.UNDISPATCHED){mic.close()}
+                        assertEquals(CaptureOutcome.Aborted(original),mic.state.value.outcome)
+                        reader.cancel(CancellationException("collector user cancel"));proceed.complete(Unit)
+                        reader.join();closer?.join()
+                        assertIs<CancellationException>(thrown)
+                        assertTrue(currentCoroutineContext().isActive)
+                        siblingGo.complete(Unit);sibling.join()
+                        assertTrue(siblingCompleted)
+                    }
+                } }
+            }
+            assertEquals(original,failure.fault)
+            assertEquals(CaptureOutcome.Aborted(original),capture!!.state.value.outcome)
+            assertEquals(CaptureRelease.Released,capture!!.state.value.release)
+            assertEquals(1,b.releases)
+        }
+    }
+
+    @Test fun cancelledCollectorDuringFailedRevokedReleaseKeepsMemoizedFailure() = runTest {
+        val b=FakeBackend();val entered=CompletableDeferred<Unit>();val proceed=CompletableDeferred<Unit>()
+        val sentinel=IllegalStateException("sentinel release failure")
+        b.beforeRelease={entered.complete(Unit);proceed.await();throw sentinel}
+        var capture:Microphone?=null;var thrown:Throwable?=null
+        val task=launch {
+            try {
+                MicrophoneHost(b).ready { withMicrophone(it) { mic ->
+                    capture=mic;mic.stop();mic.chunks.collect{}
+                } }
+            } catch (failure:Throwable) { thrown=failure;throw failure }
+        }
+        entered.await();b.session.faults.value=CaptureFault.PermissionRevoked;runCurrent()
+        task.cancel(CancellationException("user cancel"));proceed.complete(Unit);task.join()
+        val cancelled=assertIs<CancellationException>(thrown)
+        // Recovery across coroutine boundaries may wrap exceptions and lose
+        // suppressed diagnostics. Never attach the identical reference twice.
+        val sameReferenceCount=cancelled.suppressedExceptions.count{it===sentinel}
+        assertTrue(sameReferenceCount<=1)
+        println("direct cancellation sentinel-reference count: " + sameReferenceCount)
+        assertEquals(CaptureOutcome.Aborted(CaptureFault.PermissionRevoked),capture!!.state.value.outcome)
+        assertEquals(CaptureRelease.Failed,capture!!.state.value.release)
+        assertEquals("sentinel release failure",assertFailsWith<IllegalStateException>{capture!!.close()}.message)
+        assertEquals(1,b.releases)
+    }
+
+    @Test fun downstreamExceptionStaysPrimaryWhenCollectorCancelledDuringCleanup() = runTest {
+        val b=FakeBackend();val entered=CompletableDeferred<Unit>();val proceed=CompletableDeferred<Unit>()
+        b.beforeRelease={entered.complete(Unit);proceed.await()}
+        val sentinel=IllegalArgumentException("downstream sentinel")
+        var thrown:Throwable?=null
+        assertEquals(CaptureFault.ConsumerFailed,assertFailsWith<CaptureException> {
+            MicrophoneHost(b).ready { withMicrophone(it) { mic ->
+                supervisorScope {
+                    b.session.emit(0,0f)
+                    val reader=async {
+                        try { mic.chunks.collect{throw sentinel} }
+                        catch (failure:Throwable) { thrown=failure;throw failure }
+                    }
+                    entered.await();reader.cancel();proceed.complete(Unit)
+                    runCatching { reader.await() }
+                    assertEquals("downstream sentinel",assertIs<IllegalArgumentException>(thrown).message)
+                    assertEquals(CaptureOutcome.Aborted(CaptureFault.ConsumerFailed),mic.state.value.outcome)
+                }
+            } }
+        }.fault)
+        assertEquals(1,b.releases)
+    }
+
 }
