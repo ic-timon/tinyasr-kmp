@@ -25,7 +25,7 @@ static double monotonic(void){
     NSButton *startButton,*stopButton,*cancelButton;
     tc_host_gate admission;
     atomic_bool stopRequested;
-    BOOL running,terminating;
+    BOOL running,terminating,permissionPending;
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)notice {
     (void)notice;
@@ -39,7 +39,7 @@ static double monotonic(void){
     stack.orientation=NSUserInterfaceLayoutOrientationVertical;stack.alignment=NSLayoutAttributeLeading;
     stack.spacing=14;
     NSTextField *explanation=[NSTextField wrappingLabelWithString:
-        @"Only Start requests microphone access. Maximum capture target: 5 seconds after start. No saved audio, transcription, upload or playback. Results are aggregate native frame count and RMS. You may Stop (drain) or Cancel (discard) at any time."];
+        @"Start checks microphone permission. If a system prompt appears, granting permission never starts capture; return and click Start again. No saved audio, transcription, upload or playback. Results are aggregate native frame count and RMS. You may Stop (drain) or Cancel (discard) at any time."];
     explanation.preferredMaxLayoutWidth=500;[stack addArrangedSubview:explanation];
     status=[NSTextField wrappingLabelWithString:@"Idle. No microphone action has occurred."];
     status.preferredMaxLayoutWidth=500;[stack addArrangedSubview:status];
@@ -77,33 +77,56 @@ static double monotonic(void){
 - (void)cancel:(id)sender {
     (void)sender;tc_host_cancel(&admission);
     stopButton.enabled=NO;cancelButton.enabled=NO;
-    status.stringValue=@"Cancelling; waiting for physical release…";
+    startButton.enabled=NO;
+    if(running)status.stringValue=@"Cancelling; waiting for permission or physical release…";
+    else [self finish:@"Cancelled. No capture attempted."];
 }
 - (void)finish:(NSString *)message {
     running=NO;stopButton.enabled=NO;cancelButton.enabled=NO;status.stringValue=message;
     /* One attempt per launch; no re-request or automatic retry. */
     if(terminating)[NSApp replyToApplicationShouldTerminate:YES];
 }
+- (void)startAuthorized {
+    if(!NSApp.isActive || !tc_host_arm(&admission))return;
+    startButton.enabled=NO;cancelButton.enabled=YES;running=YES;
+    status.stringValue=@"Preparing the selected native input; Cancel prevents a late start.";
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{[self acquire];});
+}
 - (void)begin:(id)sender {
     (void)sender;
     if(running || !startButton.enabled || !NSApp.isActive)return;
+    if(tc_host_ready(&admission)){
+        [self startAuthorized];return;
+    }
+    if(!tc_host_begin_permission(&admission))return;
+    permissionPending=YES;
     startButton.enabled=NO;cancelButton.enabled=YES;running=YES;
-    status.stringValue=@"Checking microphone permission for this explicit attempt…";
+    status.stringValue=@"Checking microphone permission. No capture will start.";
     AVAuthorizationStatus permission=[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
     if(permission==AVAuthorizationStatusNotDetermined){
         [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted){
             dispatch_async(dispatch_get_main_queue(),^{[self authorized:granted];});
         }];
-    } else if(permission==AVAuthorizationStatusAuthorized)[self authorized:YES];
-    else [self finish:permission==AVAuthorizationStatusRestricted?
-        @"Restricted. No capture attempted.":@"Denied. No capture attempted."];
+    } else {
+        [self authorized:permission==AVAuthorizationStatusAuthorized];
+        // This is the same explicit Start action, not an OS prompt callback.
+        // Already-granted permission needs no extra click if still active.
+        if(permission==AVAuthorizationStatusAuthorized && tc_host_ready(&admission))
+            [self startAuthorized];
+    }
 }
 - (void)authorized:(BOOL)granted {
-    if(!granted || !NSApp.isActive || !tc_host_arm(&admission)){
-        [self finish:granted?@"Cancelled/inactive. No capture attempted.":@"Permission denied. No capture attempted."];return;
+    // Ignore duplicate/late callbacks after this permission attempt settled.
+    if(!permissionPending)return;
+    permissionPending=NO;
+    if(!tc_host_finish_permission(&admission,granted)){
+        [self finish:@"Permission check cancelled. No capture attempted."];return;
     }
-    status.stringValue=@"Preparing the selected native input; Cancel prevents a late start.";
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{[self acquire];});
+    if(!granted){[self finish:@"Permission not granted. No capture attempted."];return;}
+    if(terminating){[self finish:@"Closed. No capture attempted."];return;}
+    running=NO;cancelButton.enabled=YES;
+    startButton.title=@"Start 5-second test";startButton.enabled=YES;
+    status.stringValue=@"Permission granted. Return to this window and click Start. No microphone capture has started.";
 }
 - (void)acquire {
     tc_handle h=0;tc_mac_format format={0,0};
