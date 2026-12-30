@@ -31,7 +31,15 @@ internal class MacForegroundPermission : MacHostAccess {
     fun permissionResult(permission:PermissionObservation):Boolean{
         if(stage!=Stage.Checking)return false
         stage=if(permission==PermissionObservation.Granted)Stage.Ready else Stage.Terminal
-        state.value=state.value.copy(permission=permission)
+        val reason=when(permission){
+            PermissionObservation.Granted -> null
+            PermissionObservation.Denied -> CaptureFault.PermissionDenied
+            PermissionObservation.Restricted -> CaptureFault.PermissionRestricted
+            PermissionObservation.NotDetermined -> CaptureFault.PermissionUndetermined
+            PermissionObservation.Unknown,PermissionObservation.NotApplicable -> CaptureFault.PermissionUnknown
+        }
+        val previous=state.value
+        state.value=previous.copy(permission=permission,terminal=previous.terminal?:reason)
         return stage==Stage.Ready
     }
     fun explicitStart():Boolean {

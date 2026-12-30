@@ -108,3 +108,27 @@ no new microphone permission query, prompt, device access, recording,
 system settings, release or browser runtime. Fresh actual unresolved
 permission test is not performed (would require separate owner-authorized
 fresh identity; do not reset existing TCC). #21 stays open.
+
+## Independent typed-rejection correction
+
+[Reviewer HOLD](https://github.com/ic-timon/tinyasr-kmp/pull/73#issuecomment-8229019577)
+found that permission result entries Denied, Restricted, Unknown and
+NotDetermined preserved the observed permission but incorrectly rejected
+as ScopeExpired. The host-policy seam now latches the corresponding
+PermissionDenied, PermissionRestricted, PermissionUnknown and
+PermissionUndetermined terminal reason at permission result, independent
+of temporary modal focus. NotApplicable is unsupported as a permission
+grant on macOS and conservatively maps to PermissionUnknown. The first
+terminal reason persists across later cancellation, revoke and duplicate
+grant callbacks; already granted without explicit Start still returns
+ScopeExpired when foreground. Tests exercise the actual
+MicrophoneHost.withAuthorization → MacCaptureBackend.prepare path for
+each outcome in inactive and restored foreground states, preserving
+both permission observation and typed reason, zero native prepare.
+Existing Cancel and genuine focus-loss behavior unchanged. AppKit/C/JNI
+source unchanged; exact prior application executable and JNI SHA
+reverified, local signature verified, no launch. No OS or user permission
+action.
+Fresh actual JVM/Native build and safe synthetic tests **175/175** (JVM
+84 audio +4 core; Native 83 audio +4 core), zero failures/skips/aborts.
+Prior foreground tests and the exact C gate rerun passed.
