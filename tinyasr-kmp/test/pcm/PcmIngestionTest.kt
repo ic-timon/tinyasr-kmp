@@ -3,6 +3,8 @@ package tinyasr.internal.pcm
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlin.random.Random
 import kotlin.test.*
 import kotlin.time.Duration.Companion.nanoseconds
@@ -11,6 +13,7 @@ import tinyasr.internal.events.*
 import tinyasr.internal.lifecycle.SessionOwner
 import tinyasr.internal.transport.*
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PcmIngestionTest {
     private val info = TransportInfo(10, listOf("en", "zh-Hans"), mapOf("en" to 5120, "zh-Hans" to 10240), 16000, true)
     private val request = TransportRequest(TransportMode.FILE, "en")
@@ -20,11 +23,13 @@ class PcmIngestionTest {
         val sessions = mutableListOf<Raw>()
         var failPush = false
         var failClose = false
+        var onNext: suspend () -> Unit = {}
+        var onClose: suspend () -> Unit = {}
         override suspend fun info() = error("unused")
         override suspend fun detectLanguage(pcm: FloatArray, candidates: List<String>): TransportLidResult = error("unused")
-        override suspend fun create(request: TransportRequest): TransportSession = Raw(request.mode, failPush, failClose).also(sessions::add)
+        override suspend fun create(request: TransportRequest): TransportSession = Raw(request.mode, failPush, failClose, onNext, onClose).also(sessions::add)
     }
-    private class Raw(override val mode: TransportMode, val failPush: Boolean, val failClose: Boolean) : TransportSession {
+    private class Raw(override val mode: TransportMode, val failPush: Boolean, val failClose: Boolean, val onNext: suspend () -> Unit, val onClose: suspend () -> Unit) : TransportSession {
         val calls = mutableListOf<String>()
         val submitted = mutableListOf<FloatArray>()
         private var pending: TransportRead? = null
@@ -46,6 +51,7 @@ class PcmIngestionTest {
         }
         override suspend fun next(): TransportRead {
             calls += "next"
+            onNext()
             return pending?.also { pending = null } ?: if (finished) TransportRead.Drained else TransportRead.AwaitingInput
         }
         override suspend fun finish() {
@@ -56,6 +62,7 @@ class PcmIngestionTest {
         }
         override suspend fun close() {
             calls += "close"
+            onClose()
             if (failClose) throw TransportFailure(TransportOperation.CLOSE, TransportFailureKind.BACKEND, "fake close failed")
         }
     }
@@ -277,6 +284,136 @@ class PcmIngestionTest {
             ingestPcm(SessionOwner(sinkFailure), request, info, sinkInput) { error("sink failed") }
         }
         assertEquals(listOf("push:1600", "next", "close"), sinkFailure.sessions.single().calls)
+    }
+
+    @Test fun malformedConcurrentEmitPoisonsAccumulatorEvenIfSwallowed() = runTest {
+        val inNext = CompletableDeferred<Unit>()
+        val releaseNext = CompletableDeferred<Unit>()
+        val fake = Fake().apply {
+            onNext = {
+                inNext.complete(Unit)
+                releaseNext.await()
+            }
+        }
+        val owner = SessionOwner(fake)
+        var conflict: Throwable? = null
+        // Deliberately bypass SafeCollector in this untrusted Flow. First
+        // emit is legal (structured coroutineScope), sibling is concurrent.
+        val broken = object : Flow<PcmChunk> {
+            override suspend fun collect(collector: FlowCollector<PcmChunk>) = coroutineScope {
+                val sibling = launch {
+                    inNext.await()
+                    // Old runner can suspend this second emit on the native
+                    // serial mutex, so a separate barrier releaser prevents
+                    // a hung mutation test even while Next is shielded.
+                    val attempt = async(start = CoroutineStart.UNDISPATCHED) {
+                        runCatching { collector.emit(PcmChunk.copyOf(0, signal(1))) }
+                    }
+                    releaseNext.complete(Unit)
+                    conflict = attempt.await().exceptionOrNull()
+                }
+                // Swallow both errors intentionally; runner must still fail.
+                runCatching { collector.emit(PcmChunk.copyOf(0, signal(1600))) }
+                sibling.join()
+            }
+        }
+        val failure = assertFailsWith<PcmFailure> {
+            ingestPcm(owner, request, info, PcmInput.singleUse(chunks = broken)) {}
+        }
+        assertEquals(PcmFailureKind.INVALID_FLOW, failure.kind)
+        assertIs<PcmFailure>(conflict)
+        assertEquals(PcmFailureKind.INVALID_FLOW, (conflict as PcmFailure).kind)
+        assertEquals(listOf("push:1600", "next", "close"), fake.sessions.single().calls)
+        assertEquals(1600, fake.sessions.single().submitted.single().size)
+        owner.close()
+    }
+
+    @Test fun replacementJobCannotEmitAfterOwnerCancellation() = runTest {
+        val fake = Fake()
+        val owner = SessionOwner(fake)
+        val replacementReady = CompletableDeferred<Unit>()
+        val releaseReplacement = CompletableDeferred<Unit>()
+        val attempted = CompletableDeferred<Result<Unit>>()
+        val broken = object : Flow<PcmChunk> {
+            override suspend fun collect(collector: FlowCollector<PcmChunk>) {
+                collector.emit(PcmChunk.copyOf(0, signal(1600)))
+                withContext(NonCancellable) {
+                    replacementReady.complete(Unit)
+                    releaseReplacement.await()
+                    attempted.complete(runCatching { collector.emit(PcmChunk.copyOf(1600, signal(1600))) })
+                }
+            }
+        }
+        val recognition = launch {
+            ingestPcm(owner, request, info, PcmInput.singleUse(chunks = broken)) {}
+            fail("cancelled owner must not report success")
+        }
+        replacementReady.await()
+        val close = launch(start = CoroutineStart.UNDISPATCHED) { owner.close() }
+        runCurrent()
+        assertFalse(close.isCompleted)
+        releaseReplacement.complete(Unit)
+        val second = attempted.await()
+        recognition.join(); close.join()
+        assertTrue(second.isFailure)
+        assertTrue(recognition.isCancelled)
+        assertEquals(listOf("push:1600", "next", "next", "close"), fake.sessions.single().calls)
+        assertEquals(1, fake.sessions.single().submitted.size)
+    }
+
+    @Test fun replacementContextViolationCannotBeSwallowedBeforeCancellation() = runTest {
+        val fake = Fake()
+        var emission: Throwable? = null
+        val broken = object : Flow<PcmChunk> {
+            override suspend fun collect(collector: FlowCollector<PcmChunk>) {
+                withContext(NonCancellable) {
+                    emission = runCatching { collector.emit(PcmChunk.copyOf(0, signal(1600))) }.exceptionOrNull()
+                }
+            }
+        }
+        assertFailsWith<IllegalStateException> {
+            ingestPcm(SessionOwner(fake), request, info, PcmInput.singleUse(chunks = broken)) {}
+        }
+        assertIs<IllegalStateException>(emission)
+        assertEquals(listOf("close"), fake.sessions.single().calls)
+    }
+
+    @Test fun escapedCollectorEmissionDuringReleasePreventsSuccess() = runTest {
+        val captured = CompletableDeferred<FlowCollector<PcmChunk>>()
+        val closing = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val fake = Fake().apply { onClose = { closing.complete(Unit); release.await() } }
+        val owner = SessionOwner(fake)
+        val broken = object : Flow<PcmChunk> {
+            override suspend fun collect(collector: FlowCollector<PcmChunk>) {
+                captured.complete(collector)
+                // Deliberately return while retaining the collector.
+            }
+        }
+        val recognition = async {
+            runCatching { ingestPcm(owner, request, info, PcmInput.singleUse(chunks = broken)) {} }
+        }
+        closing.await()
+        val emission = runCatching { captured.await().emit(PcmChunk.copyOf(0, signal(1))) }
+        release.complete(Unit) // release before assertions even on old runner
+        val result = recognition.await()
+        assertEquals(PcmFailureKind.INVALID_FLOW, assertIs<PcmFailure>(emission.exceptionOrNull()).kind)
+        assertEquals(PcmFailureKind.INVALID_FLOW, assertIs<PcmFailure>(result.exceptionOrNull()).kind)
+        assertEquals(listOf("finish", "next", "next", "close"), fake.sessions.single().calls)
+        owner.close()
+    }
+
+    @Test fun compliantChannelFlowFlowOnAndNestedScopePreserveCanonicalCalls() = runTest {
+        val pcm = signal(1601)
+        val first = PcmChunk.copyOf(0, pcm.copyOfRange(0, 1600))
+        val last = PcmChunk.copyOf(1600, pcm.copyOfRange(1600, pcm.size))
+        val plain = run(PcmInput.fromSamples(pcm))
+        val nested = flow { coroutineScope { emit(first); coroutineScope { emit(last) } } }
+        val channel = channelFlow { launch { send(first); send(last) } }
+        val switched = flow { emit(first); emit(last) }.flowOn(StandardTestDispatcher(testScheduler))
+        for (chunks in listOf(nested, channel, switched)) {
+            assertEquals(plain, run(PcmInput.singleUse(chunks = chunks)))
+        }
     }
 
     @Test fun replayableFactoryIndependentConcurrentAttempts() = runTest {

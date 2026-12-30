@@ -88,3 +88,35 @@ caller chunk partition. It does **not** make native FILE and LIVE
 outputs equivalent or assert exact real-model timestamps across
 backends: actual one-shot/chunks file comparison is later bridge gate.
 EOF tail test packets are fake, not ASR accuracy evidence.
+
+### Malformed custom Flow implementations
+
+The source accepts arbitrary `Flow` instances. A normal `flow`,
+`channelFlow` and `flowOn` already preserve downstream coroutine context
+and serialize emissions, but a custom `Flow.collect` can call the
+collector directly and violate those invariants. Do not treat source
+compliance as a safety boundary. The internal guarded flow checks
+atomic, non-waiting emission admission before accessing the standard
+`flow { emit(...) }` SafeCollector or the mutable assembly buffer.
+Concurrent/reentrant emission or collection ending mid-emission poisons
+the task permanently; do not queue/serialize a malformed emission.
+SafeCollector enforces original collection context, including permitted
+structured scopes, rather than allowing replacement Jobs/dispatchers to
+silently bypass lifecycle cancellation. Any downstream/context error
+is latched atomically even if the source catches it.
+
+Each block, push, next, packet delivery and EOF boundary checks failure
+and the captured scoped collector Job as well as the current emitter
+context activity. A native call that has passed its logical admission
+check can settle via G1-05; after poison/cancellation no subsequent call
+or terminal success is admitted. Seal the collector when source returns
+so any late custom emission cannot access the accumulator, including
+an emission from an improperly escaped coroutine. Terminal success is
+linearized atomically only after scoped release; any escaped emission
+while release is pending poisons the result, while a call after successful
+completion is rejected without retroactively changing the completed task.
+These checks do not
+add an internal queue or an independent scheduling coroutine; already
+admitted unsafe native calls are never forcibly interrupted. As with
+G1-05, a noncooperative source/transport that never returns cannot be
+made to finish by freeing its active resources.

@@ -19,7 +19,7 @@ internal data class PcmFormat(val sampleRate: Int = PCM_SAMPLE_RATE, val channel
     }
 }
 
-internal enum class PcmFailureKind { INVALID_FORMAT, INVALID_SAMPLE, INVALID_INDEX, EMPTY_CHUNK, LIMIT, CONSUMED }
+internal enum class PcmFailureKind { INVALID_FORMAT, INVALID_SAMPLE, INVALID_INDEX, EMPTY_CHUNK, LIMIT, CONSUMED, INVALID_FLOW }
 internal class PcmFailure(val kind: PcmFailureKind, message: String) : IllegalArgumentException(message)
 
 /** An immutable PCM snapshot, absolute sample-frame index relative to task start. */
