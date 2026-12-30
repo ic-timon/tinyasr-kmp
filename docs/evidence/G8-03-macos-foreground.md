@@ -144,8 +144,12 @@ export PLAYWRIGHT_BROWSERS_PATH="$work/browser" PLAYWRIGHT_SKIP_BROWSER_GC=1
   plist validated and local ad-hoc signature verified; no launch.
   Eight actual JNI exports exact, dependency closure: system
   CoreFoundation/CoreAudio/AudioToolbox/libSystem only; app adds AppKit,
-  AVFoundation, Foundation and libobjc. Actual app SHA and JVM artifact
-  are recorded after final build.
+  AVFoundation, Foundation and libobjc. Actual app executable SHA-256
+  `16b48542f72678bb6819d17c3b9dd6615c9f4537bea519cf352b7d6d06c8431f`;
+  real JNI SHA-256
+  `a2d3ee99cce9c61386d544f343e3e74ea0c1211d6fb71c6195fa6828723467f9`
+  (identical independent scratch rebuild); synthetic fake JNI SHA-256
+  `78dcd071b7e61fa7d7457418261aec262eb9fd88c29269ebda906d27c96bf34b`.
 - Actual isolated Kotlin real Mac projection plus synthetic suite: no
   real device API in tests. Real linked JNI/static adapter version and
   invalid owner tokens (read/start/status/seal/abort/close) safe without
