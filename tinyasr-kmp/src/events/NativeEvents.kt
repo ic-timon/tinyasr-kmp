@@ -36,15 +36,21 @@ internal data class EventLimits(
 
 /** Strict wire types. Unknown fields are ignored, unknown event kinds fail closed. */
 internal class NativeEventParser(private val limits: EventLimits = EventLimits()) {
-    fun parse(raw: String): List<NativeEvent> {
+    private fun parseArray(raw: String): JsonArray {
         if (raw.length > limits.jsonChars) fail("event JSON exceeds size limit")
         StrictJsonSyntax(raw, limits.depth).validate()
         val root = try { Json.parseToJsonElement(raw) }
         catch (_: SerializationException) { fail("invalid event JSON") }
-        val events = root as? JsonArray ?: fail("expected event array")
-        if (events.size > limits.events) fail("too many events")
-        var units = 0
-        var textChars = 0
+        return root as? JsonArray ?: fail("expected JSON array")
+    }
+
+    // C file_next returns timed-unit arrays, not live event envelopes.
+    fun parseFileUnits(raw: String): List<TimedUnit> =
+        UnitBudget().parseUnits(parseArray(raw))
+
+    private inner class UnitBudget {
+        private var units = 0
+        private var textChars = 0
         fun parseUnits(value: JsonElement?): List<TimedUnit> {
             val arr = value as? JsonArray ?: fail("expected timed unit array")
             if (arr.size > limits.units - units) fail("too many timed units")
@@ -67,13 +73,19 @@ internal class NativeEventParser(private val limits: EventLimits = EventLimits()
                 TimedUnit(text, start, end, join)
             }
         }
+    }
+
+    fun parse(raw: String): List<NativeEvent> {
+        val events = parseArray(raw)
+        if (events.size > limits.events) fail("too many events")
+        val budget = UnitBudget()
         // Validate the entire batch before the reducer sees any event.
         return events.map { value ->
             val obj = value as? JsonObject ?: fail("expected event object")
             when (obj.string("type")) {
-                "commit" -> NativeEvent.Commit(parseUnits(obj["words"]))
-                "replace" -> NativeEvent.Replace(parseUnits(obj["words"]))
-                "partial" -> NativeEvent.Partial(parseUnits(obj["open"]), parseUnits(obj["tail"]))
+                "commit" -> NativeEvent.Commit(budget.parseUnits(obj["words"]))
+                "replace" -> NativeEvent.Replace(budget.parseUnits(obj["words"]))
+                "partial" -> NativeEvent.Partial(budget.parseUnits(obj["open"]), budget.parseUnits(obj["tail"]))
                 "eou" -> {
                     val p = obj.number("p")
                     if (p !in 0.0..1.0) fail("invalid EOU probability")
