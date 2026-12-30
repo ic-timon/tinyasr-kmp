@@ -17,7 +17,7 @@ subprocess.run([sys.executable,str(ROOT/"spikes/g8-03/prepare.py"),str(a.output)
 for tree in ("src","src@jvm","src@macosArm64","test"):
     shutil.copytree(desktop/"mac"/tree,a.output/"audio"/tree/"mac")
 native=a.output/"native-fake"
-for name in ("mac_capture.c","mac_capture.h","mac_driver.h","mac_miniaudio.c"):
+for name in ("mac_capture.c","mac_capture.h","mac_driver.h","mac_miniaudio.c","mac_no_device_writes.h"):
     shutil.copy2(desktop/"c"/name,native/name)
 for name in ("verify-miniaudio.py","miniaudio-candidate.lock.json"):
     shutil.copy2(desktop/name,native/name)

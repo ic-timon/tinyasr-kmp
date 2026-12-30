@@ -15,6 +15,10 @@ class MacBackendTest {
     private class Calls(private val fake:DesktopCalls=desktopHarnessCalls()):MacCalls {
         val prepares=AtomicInt(0);val starts=AtomicInt(0);val closes=AtomicInt(0)
         val closed=CompletableDeferred<Unit>()
+        var startFailure:Throwable?=null
+        var abortFailure:Throwable?=null
+        var closeFailure:Throwable?=null
+        val aborts=AtomicInt(0)
         var acquiredBarrier:CompletableDeferred<Unit>?=null
         val acquired=CompletableDeferred<Unit>()
         override fun version()=fake.version()
@@ -26,6 +30,7 @@ class MacBackendTest {
         }
         override fun start(token:Long):Int {
             starts.incrementAndFetch()
+            startFailure?.let{throw it}
             val r=fake.start(token)
             check(r==DesktopResult.OK)
             check(fake.pushFake(token,0,FloatArray(480){.125f},480)==DesktopResult.OK)
@@ -34,10 +39,14 @@ class MacBackendTest {
         override fun read(token:Long,destination:FloatArray,metadata:LongArray)=fake.read(token,destination,metadata)
         override fun status(token:Long)=fake.status(token)
         override fun seal(token:Long)=fake.seal(token)
-        override fun abort(token:Long,reason:Int)=fake.abort(token,reason)
+        override fun abort(token:Long,reason:Int):Int{
+            aborts.incrementAndFetch();abortFailure?.let{throw it}
+            return fake.abort(token,reason)
+        }
         override fun close(token:Long,terminal:IntArray):Int {
             closes.incrementAndFetch()
-            return fake.close(token,terminal).also{closed.complete(Unit)}
+            val r=fake.close(token,terminal);closed.complete(Unit)
+            closeFailure?.let{throw it};return r
         }
     }
     @Test fun actualRealLinkedBindingRejectsUnknownTokensWithoutOpening() {
@@ -88,6 +97,43 @@ class MacBackendTest {
         withTimeout(5000){job.join();c.closed.await()}
         assertEquals(0,c.starts.load());assertEquals(1,c.closes.load())
     }
+
+    @Test fun cancelledLatePrepareAbortThrowStillClosesExactlyOnce()=runBlocking {
+        val h=Host();val c=Calls();val unblock=CompletableDeferred<Unit>();c.acquiredBarrier=unblock
+        c.abortFailure=IllegalStateException("abort-failed")
+        c.closeFailure=IllegalStateException("close-failed-after-release")
+        val job=launch{MacCaptureBackend(h,c).prepare(MicrophoneRequest())}
+        withTimeout(5000){c.acquired.await()}
+        job.cancel();unblock.complete(Unit)
+        withTimeout(5000){job.join();c.closed.await()}
+        assertTrue(job.isCancelled)
+        assertEquals(0,c.starts.load());assertEquals(1,c.aborts.load());assertEquals(1,c.closes.load())
+    }
+    @Test fun nativeStartFailureRetainsPrimaryAndBothCleanupFailures()=runBlocking {
+        val h=Host();val c=Calls()
+        c.startFailure=IllegalArgumentException("start-failed")
+        c.abortFailure=IllegalStateException("abort-failed")
+        c.closeFailure=IllegalStateException("close-failed-after-release")
+        val failure=assertFailsWith<IllegalArgumentException>{MacCaptureBackend(h,c).prepare(MicrophoneRequest())}
+        assertEquals("start-failed",failure.message)
+        val abort=failure.suppressedExceptions.single()
+        assertEquals("abort-failed",abort.message)
+        assertEquals("close-failed-after-release",abort.suppressedExceptions.single().message)
+        assertEquals(1,c.starts.load());assertEquals(1,c.aborts.load());assertEquals(1,c.closes.load())
+    }
+    @Test fun unclaimedDualFailureIsMemoizedAndCloseNotRepeated()=runBlocking {
+        val h=Host();val c=Calls()
+        c.abortFailure=IllegalStateException("abort-failed")
+        c.closeFailure=IllegalStateException("close-failed-after-release")
+        val permit=assertIs<Preparation.Prepared>(MacCaptureBackend(h,c).prepare(MicrophoneRequest())).permit
+        repeat(2){
+            val failure=assertFailsWith<IllegalStateException>{permit.abandon()}
+            assertEquals("abort-failed",failure.message)
+            assertEquals("close-failed-after-release",failure.suppressedExceptions.single().message)
+        }
+        assertEquals(1,c.aborts.load());assertEquals(1,c.closes.load())
+    }
+
     @Test fun unclaimedPermitExpiresAndClosesOnce()=runBlocking {
         val h=Host();val c=Calls()
         val prepared=assertIs<Preparation.Prepared>(MacCaptureBackend(h,c).prepare(MicrophoneRequest()))

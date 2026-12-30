@@ -44,6 +44,13 @@ def main():
         run(*cc,*sanitizer,c/"capture_bridge.c",c/"mac_capture.c",c/"test_mac_capture.c","-pthread","-o",out/name)
         subprocess.run([str(out/name)],timeout=30,check=True,
                        env=dict(os.environ,ASAN_OPTIONS="halt_on_error=1",UBSAN_OPTIONS="halt_on_error=1"))
+    # Exact host admission and private-context shim are tested without
+    # invoking any AppKit, AVFoundation, CoreAudio or miniaudio function.
+    run(*cc,"-I"+str(ROOT/"host"),ROOT/"host/test_foreground_admission.c",
+        "-pthread","-o",out/"test-admission")
+    subprocess.run([str(out/"test-admission")],timeout=30,check=True)
+    run(*cc,*FLAGS,"-I"+str(a.upstream),c/"test_mac_no_device_writes.c",*FRAMEWORKS,"-o",out/"test-no-device-writes")
+    subprocess.run([str(out/"test-no-device-writes")],timeout=30,check=True)
     jni=out/"libtinyasr-mac-capture.dylib"
     run(*cc,"-dynamiclib","-I"+str(jdk/"include"),"-I"+str(jdk/"include/darwin"),
         ROOT/"jni/mac_capture_jni.c",*objects,*FRAMEWORKS,

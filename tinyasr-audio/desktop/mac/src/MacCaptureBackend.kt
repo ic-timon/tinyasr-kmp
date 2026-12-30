@@ -35,6 +35,19 @@ internal interface MacCalls:DesktopCalls {
 }
 internal expect fun macHarnessCalls():MacCalls
 
+/** Physical release must be attempted even when abort signals throw.
+ * Retain abort as first cleanup failure and close as suppressed, without
+ * replacing caller cancellation/start failure or repeating native release. */
+private suspend fun settleRelease(abort:()->Unit,close:suspend ()->Unit):Result<Unit> {
+    var first:Throwable?=null
+    try { abort() } catch(failure:Throwable){first=failure}
+    try { close() } catch(failure:Throwable){
+        if(first==null)first=failure
+        else if(first!==failure && first.suppressedExceptions.none{it===failure})first.addSuppressed(failure)
+    }
+    return first?.let{Result.failure(it)}?:Result.success(Unit)
+}
+
 /** Real native open and start may block/prompt, so both happen in caller
  * authorization preparation (never NonCancellable). Cancellation during
  * synchronous OS calls cannot interrupt the driver; local token ownership
@@ -82,12 +95,14 @@ internal class MacCaptureBackend(
             if(!transferred){
                 val acquired=token.exchange(0)
                 if(acquired!=0L)withContext(NonCancellable+Dispatchers.Default){
-                    val cleanup=runCatching{
-                        native.abort(acquired,DesktopResult.ABORTED)
-                        val r=native.close(acquired,IntArray(1))
-                        if(r!=DesktopResult.OK)throw CaptureException(DesktopResult.fault(r)?:CaptureFault.BackendFailure)
-                    }.exceptionOrNull()
-                    cleanup?.let{if(primary!=null && primary!==it)primary!!.addSuppressed(it) else throw it}
+                    val cleanup=settleRelease(
+                        abort={native.abort(acquired,DesktopResult.ABORTED);Unit},
+                        close={
+                            val r=native.close(acquired,IntArray(1))
+                            if(r!=DesktopResult.OK)throw CaptureException(DesktopResult.fault(r)?:CaptureFault.BackendFailure)
+                        }
+                    ).exceptionOrNull()
+                    cleanup?.let{if(primary==null)throw it else if(primary!==it)primary!!.addSuppressed(it)}
                 }
             }
         }
@@ -122,10 +137,10 @@ private class MacPrepared(
         }
     }
     private suspend fun settleUnclaimed(reason:Int) = withContext(NonCancellable+Dispatchers.Default){
-        release.complete(runCatching {
-            try { input.signalFault(reason) } finally { input.closeInput(false) }
-            Unit
-        })
+        release.complete(settleRelease(
+            abort={input.signalFault(reason);Unit},
+            close={input.closeInput(false)}
+        ))
         Unit
     }
     override suspend fun start():CaptureBackendSession {

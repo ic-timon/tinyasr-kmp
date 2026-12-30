@@ -6,6 +6,12 @@
 #include <time.h>
 #include <unistd.h>
 #include "mac_capture.h"
+#include "foreground_admission.h"
+
+static bool granted_now(void *context){
+    (void)context;
+    return [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]==AVAuthorizationStatusAuthorized;
+}
 
 static double monotonic(void){
     struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);
@@ -17,12 +23,13 @@ static double monotonic(void){
     NSWindow *window;
     NSTextField *status;
     NSButton *startButton,*stopButton,*cancelButton;
-    atomic_bool cancelled,stopRequested,foreground,acquisitionStarted;
+    tc_host_gate admission;
+    atomic_bool stopRequested;
     BOOL running,terminating;
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)notice {
     (void)notice;
-    atomic_init(&cancelled,false);atomic_init(&stopRequested,false);atomic_init(&foreground,false);atomic_init(&acquisitionStarted,false);
+    tc_host_init(&admission);atomic_init(&stopRequested,false);
     window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,550,260)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable
         backing:NSBackingStoreBuffered defer:NO];
@@ -44,14 +51,13 @@ static double monotonic(void){
     [buttons addArrangedSubview:startButton];[buttons addArrangedSubview:stopButton];
     [buttons addArrangedSubview:cancelButton];[stack addArrangedSubview:buttons];
     [window.contentView addSubview:stack];[window center];[window makeKeyAndOrderFront:nil];
-    [NSApp activate];atomic_store(&foreground,NSApp.isActive);
+    [NSApp activate];tc_host_focus(&admission,NSApp.isActive);
 }
 - (void)applicationDidBecomeActive:(NSNotification *)notice {
-    (void)notice;atomic_store(&foreground,true);
+    (void)notice;tc_host_focus(&admission,true);
 }
 - (void)applicationDidResignActive:(NSNotification *)notice {
-    (void)notice;atomic_store(&foreground,false);
-    if(atomic_load(&acquisitionStarted))atomic_store(&cancelled,true);
+    (void)notice;tc_host_focus(&admission,false);
     /* Permission sheet itself may temporarily steal focus. Capture worker
      * always rechecks active status before opening and during capture. */
 }
@@ -60,7 +66,7 @@ static double monotonic(void){
 }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
     (void)sender;
-    if(running){terminating=YES;atomic_store(&cancelled,true);
+    if(running){terminating=YES;tc_host_cancel(&admission);
         status.stringValue=@"Cancelling; waiting for physical release…";return NSTerminateLater;}
     return NSTerminateNow;
 }
@@ -69,7 +75,7 @@ static double monotonic(void){
     status.stringValue=@"Stopping and draining (no raw audio retained)…";
 }
 - (void)cancel:(id)sender {
-    (void)sender;atomic_store(&cancelled,true);
+    (void)sender;tc_host_cancel(&admission);
     stopButton.enabled=NO;cancelButton.enabled=NO;
     status.stringValue=@"Cancelling; waiting for physical release…";
 }
@@ -93,45 +99,37 @@ static double monotonic(void){
         @"Restricted. No capture attempted.":@"Denied. No capture attempted."];
 }
 - (void)authorized:(BOOL)granted {
-    if(atomic_load(&cancelled) || !granted || !NSApp.isActive){
+    if(!granted || !NSApp.isActive || !tc_host_arm(&admission)){
         [self finish:granted?@"Cancelled/inactive. No capture attempted.":@"Permission denied. No capture attempted."];return;
     }
-    atomic_store(&acquisitionStarted,true);
     status.stringValue=@"Preparing the selected native input; Cancel prevents a late start.";
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{[self acquire];});
-}
-- (BOOL)allowed {
-    return !atomic_load(&cancelled) && atomic_load(&foreground) &&
-        [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]==AVAuthorizationStatusAuthorized;
 }
 - (void)acquire {
     tc_handle h=0;tc_mac_format format={0,0};
     tc_result r=TC_ABORTED,receipt=TC_STALE,release=TC_STALE;
     uint64_t count=0;double sum=0;BOOL normal=NO;
     float buffer[1024];tc_packet packet;
-    if([self allowed])r=tc_mac_prepare(&h,&format);
-    if(r==TC_OK && [self allowed])r=tc_mac_start(h);
-    else if(r==TC_OK)r=TC_ABORTED;
+    r=tc_host_admit(&admission,TC_HOST_PREPARE,granted_now,NULL);
+    if(r==TC_OK)r=tc_mac_prepare(&h,&format);
+    if(r==TC_OK){
+        r=tc_host_admit(&admission,TC_HOST_START,granted_now,NULL);
+        if(r==TC_OK)r=tc_mac_start(h);
+    }
     if(r==TC_OK){
         double until=monotonic()+5.0;
         dispatch_async(dispatch_get_main_queue(),^{
-            if(!atomic_load(&cancelled)){stopButton.enabled=YES;status.stringValue=@"Capturing (up to 5 seconds)…";}
+            if(!tc_host_cancelled(&admission)){stopButton.enabled=YES;status.stringValue=@"Capturing (up to 5 seconds)…";}
         });
         for(;;){
-            if(![self allowed]){
-                BOOL revoked=[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]!=AVAuthorizationStatusAuthorized;
-                r=tc_mac_abort(h,revoked?TC_PERMISSION_REVOKED:
-                    atomic_load(&foreground)?TC_ABORTED:TC_HOST_INACTIVE);break;
-            }
+            tc_result allowed=tc_host_check(&admission,granted_now,NULL);
+            if(allowed!=TC_OK){r=tc_mac_abort(h,allowed);break;}
             if(atomic_load(&stopRequested)||monotonic()>=until){
                 r=tc_mac_stop(h);
                 if(r!=TC_STOPPED && r!=TC_DRAINED)break;
                 for(;;){
-                    if(![self allowed]){
-                        BOOL revoked=[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]!=AVAuthorizationStatusAuthorized;
-                        r=tc_mac_abort(h,revoked?TC_PERMISSION_REVOKED:
-                            atomic_load(&foreground)?TC_ABORTED:TC_HOST_INACTIVE);break;
-                    }
+                    allowed=tc_host_check(&admission,granted_now,NULL);
+                    if(allowed!=TC_OK){r=tc_mac_abort(h,allowed);break;}
                     r=tc_mac_read(h,buffer,1024,&packet);
                     if(r==TC_DRAINED){normal=YES;break;}
                     if(r!=TC_OK)break;
@@ -152,27 +150,28 @@ static double monotonic(void){
         }
     }
     if(h){
-        if(normal && ![self allowed]){
-            BOOL revoked=[AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]!=AVAuthorizationStatusAuthorized;
-            r=tc_mac_abort(h,revoked?TC_PERMISSION_REVOKED:
-                atomic_load(&foreground)?TC_ABORTED:TC_HOST_INACTIVE);
-            normal=NO;
+        if(normal){
+            tc_result allowed=tc_host_check(&admission,granted_now,NULL);
+            if(allowed!=TC_OK){r=tc_mac_abort(h,allowed);normal=NO;}
         }
-        if(!normal)(void)tc_mac_abort(h,TC_ABORTED);
+        if(!normal){
+            tc_result reason=r==TC_PERMISSION_REVOKED||r==TC_HOST_INACTIVE?r:TC_ABORTED;
+            (void)tc_mac_abort(h,reason);
+        }
         release=tc_mac_close(h,&receipt);
     }
     /* Never persist/log raw samples or aborted aggregate; clear worker scratch. */
     for(volatile float *p=buffer;p<buffer+1024;p++)*p=0.0f;
     NSString *message;
     if(normal && count && release==TC_OK && receipt==TC_DRAINED &&
-       !atomic_load(&cancelled)){
+       !tc_host_cancelled(&admission)){
         message=[NSString stringWithFormat:@"Released. %llu native mono frames, %u Hz / %u source channels, RMS %.6f. No raw data stored.",
             (unsigned long long)count,format.rate,format.channels,sqrt(sum/count)];
     }else{
         message=[NSString stringWithFormat:@"No successful capture. Result %d, terminal %d, release %d. No aggregate retained.",
             r,receipt,release];
     }
-    dispatch_async(dispatch_get_main_queue(),^{[self finish:atomic_load(&cancelled)?
+    dispatch_async(dispatch_get_main_queue(),^{[self finish:tc_host_cancelled(&admission)?
         [NSString stringWithFormat:@"Cancelled. Aggregate discarded. Terminal %d, release %d.",receipt,release]:message];});
 }
 @end

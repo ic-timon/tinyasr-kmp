@@ -1,6 +1,7 @@
 /* Apache-2.0. Real CoreAudio driver. No functions called on load. */
 #include "mac_driver.h"
 #include "miniaudio.h"
+#include "mac_no_device_writes.h"
 #include <CoreAudio/CoreAudio.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <stdlib.h>
@@ -8,12 +9,14 @@
 #include <stdatomic.h>
 
 struct tc_mac_driver {
+    ma_context context;
     ma_device device;
     AudioObjectID selected;
     tc_mac_format format;
     _Atomic(tc_session *) session;
     _Atomic int pending;
     bool started;
+    UInt32 period;
 };
 static bool get_u32(AudioObjectID object,AudioObjectPropertySelector selector,
                     AudioObjectPropertyScope scope,AudioObjectPropertyElement element,UInt32 *out){
@@ -106,11 +109,21 @@ tc_result tc_driver_open(tc_mac_driver **out,tc_mac_format *format){
     c.coreaudio.allowNominalSampleRateChange=MA_FALSE;
     c.dataCallback=data;c.notificationCallback=notification;c.pUserData=d;
     ma_backend backend=ma_backend_coreaudio;
-    ma_result mr=ma_device_init_ex(&backend,1,NULL,&c,&d->device);
+    ma_result mr=ma_context_init(&backend,1,NULL,&d->context);
     if(mr!=MA_SUCCESS){free(d);return ma_error(mr);}
+    /* The pinned desktop context init only resolves APIs/registers device
+     * tracking; both device-wide setter call sites occur during device
+     * configuration. Replace the private context proc BEFORE device init.
+     * Pinned buffer setter ignores denied result and reads current period. */
+    if(!tc_guard_device_writes(&d->context)){
+        (void)ma_context_uninit(&d->context);free(d);return TC_UNSUPPORTED;
+    }
+    mr=ma_device_init(&d->context,&c,&d->device);
+    if(mr!=MA_SUCCESS){(void)ma_context_uninit(&d->context);free(d);return ma_error(mr);}
     d->format=(tc_mac_format){d->device.sampleRate,d->device.capture.channels};
     tc_result r=TC_OK;
-    if(d->device.pContext->backend!=ma_backend_coreaudio ||
+    if(d->device.pContext!=&d->context || d->device.isOwnerOfContext ||
+       !tc_device_writes_guarded(&d->context) ||
        d->device.coreaudio.isDefaultCaptureDevice ||
        d->device.coreaudio.deviceObjectIDCapture!=d->selected ||
        d->device.capture.format!=ma_format_f32 ||
@@ -118,8 +131,12 @@ tc_result tc_driver_open(tc_mac_driver **out,tc_mac_format *format){
        d->format.rate!=d->device.capture.internalSampleRate ||
        !(d->format.rate==16000 || d->format.rate==44100 || d->format.rate==48000) ||
        !d->format.channels || d->format.channels>TC_MAX_CHANNELS)r=TC_UNSUPPORTED;
+    if(r==TC_OK && (!get_u32(d->selected,kAudioDevicePropertyBufferFrameSize,
+            kAudioObjectPropertyScopeInput,kAudioObjectPropertyElementMain,&d->period) ||
+            !d->period || d->period>TC_MAX_CALLBACK ||
+            d->device.capture.internalPeriodSizeInFrames!=d->period))r=TC_UNSUPPORTED;
     if(r==TC_OK)r=tc_driver_observe(d);
-    if(r!=TC_OK){ma_device_uninit(&d->device);free(d);return r;}
+    if(r!=TC_OK){ma_device_uninit(&d->device);(void)ma_context_uninit(&d->context);free(d);return r;}
     *out=d;*format=d->format;return TC_OK;
 }
 tc_result tc_driver_start(tc_mac_driver *d,tc_session *s){
@@ -138,18 +155,26 @@ tc_result tc_driver_observe(tc_mac_driver *d){
     if(!default_input(&input) || input!=d->selected ||
        !get_u32(d->selected,kAudioDevicePropertyDeviceIsAlive,kAudioObjectPropertyScopeGlobal,
                 kAudioObjectPropertyElementMain,&alive) || !alive)return fault(d,TC_DEVICE_LOST);
+    UInt32 period=0;
+    if(!tc_device_writes_guarded(&d->context) ||
+       !get_u32(d->selected,kAudioDevicePropertyBufferFrameSize,kAudioObjectPropertyScopeInput,
+                kAudioObjectPropertyElementMain,&period) || period!=d->period)return fault(d,TC_DEVICE_LOST);
     tc_result mute=muted(d);
     if(mute!=TC_OK)return fault(d,mute);
     if(d->started && ma_device_get_state(&d->device)!=ma_device_state_started)
         return fault(d,TC_DEVICE_LOST);
     return TC_OK;
 }
-tc_result tc_driver_release(tc_mac_driver *d){
+tc_result tc_driver_release(tc_mac_driver *d,bool healthy_stop){
     tc_result r=TC_OK;
-    if(d->started && ma_device_stop(&d->device)!=MA_SUCCESS)r=TC_DRIVER_ERROR;
-    /* Upstream uninit stops and joins. Session lifetime lease remains held
-     * until this returns, including a failed stop/start. */
+    /* Pinned ma_device_uninit avoids explicit stop after backend desync
+     * (sleep/route/fault) because waiting stopEvent can deadlock. Only a
+     * normal, freshly observed healthy stop may attempt explicit stop.
+     * That observation is not a proof of later driver responsiveness. */
+    if(healthy_stop && d->started && tc_driver_observe(d)==TC_OK &&
+       ma_device_stop(&d->device)!=MA_SUCCESS)r=TC_DRIVER_ERROR;
     ma_device_uninit(&d->device);
+    if(ma_context_uninit(&d->context)!=MA_SUCCESS)r=TC_DRIVER_ERROR;
     atomic_store(&d->session,NULL);
     free(d);return r;
 }

@@ -17,9 +17,9 @@ static struct {
     bool started;
 } owner;
 static bool matches(tc_handle token){return token && token==owner.token;}
-static tc_result release_driver(void){
+static tc_result release_driver(bool healthy_stop){
     if(owner.driver){
-        owner.release=tc_driver_release(owner.driver);
+        owner.release=tc_driver_release(owner.driver,healthy_stop);
         owner.driver=NULL;
         if(owner.release!=TC_OK)(void)tc_abort(owner.ring,TC_DRIVER_ERROR);
     }
@@ -29,7 +29,7 @@ static tc_result release_driver(void){
 static void observe(void){
     if(owner.driver && owner.started){
         tc_result r=tc_driver_observe(owner.driver);
-        if(r!=TC_OK){(void)tc_abort(owner.ring,r);(void)release_driver();}
+        if(r!=TC_OK){(void)tc_abort(owner.ring,r);(void)release_driver(false);}
     }
 }
 TC_API tc_result tc_mac_prepare(tc_handle *out,tc_mac_format *format){
@@ -45,11 +45,11 @@ TC_API tc_result tc_mac_prepare(tc_handle *out,tc_mac_format *format){
     tc_handle ring=0;
     /* Bounded ring, roughly 5.46 s at 48 kHz; actual worker starts promptly. */
     r=tc_create_fake(actual.rate,actual.channels,TC_MAX_RING,&ring);
-    if(r!=TC_OK){(void)tc_driver_release(driver);goto done;}
+    if(r!=TC_OK){(void)tc_driver_release(driver,false);goto done;}
     tc_session *lease=tc_backend_lease(ring);
     if(!lease){
         tc_result ignored;(void)tc_close(ring,&ignored);
-        (void)tc_driver_release(driver);r=TC_DRIVER_ERROR;goto done;
+        (void)tc_driver_release(driver,false);r=TC_DRIVER_ERROR;goto done;
     }
     owner.token=next++;owner.ring=ring;owner.lease=lease;owner.driver=driver;
     owner.release=TC_OK;owner.started=false;
@@ -71,7 +71,7 @@ TC_API tc_result tc_mac_start(tc_handle token){
             }
             if(r!=TC_OK){(void)tc_abort(owner.ring,r==TC_PERMISSION_DENIED?TC_PERMISSION_REVOKED:
                     r==TC_DEVICE_LOST?TC_DEVICE_LOST:r==TC_PRIVACY_MUTED?TC_PRIVACY_MUTED:TC_DRIVER_ERROR);
-                (void)release_driver();}
+                (void)release_driver(false);}
         }
     }
     pthread_mutex_unlock(&control);return r;
@@ -95,7 +95,7 @@ TC_API tc_result tc_mac_stop(tc_handle token){
     if(matches(token)){
         observe();
         r=tc_seal(owner.ring);
-        (void)release_driver();
+        (void)release_driver(owner.started && (r==TC_STOPPED || r==TC_DRAINED));
         r=tc_status(owner.ring);
     }
     pthread_mutex_unlock(&control);return r;
@@ -105,7 +105,7 @@ TC_API tc_result tc_mac_abort(tc_handle token,tc_result reason){
     tc_result r=TC_STALE;
     if(matches(token)){
         r=tc_abort(owner.ring,reason);
-        if(r!=TC_INVALID_ARGUMENT)(void)release_driver();
+        if(r!=TC_INVALID_ARGUMENT)(void)release_driver(false);
     }
     pthread_mutex_unlock(&control);return r;
 }
@@ -118,7 +118,7 @@ TC_API tc_result tc_mac_close(tc_handle token,tc_result *receipt){
         /* Any remaining driver is not a settled normal stop. Disallow
          * DRAINED until actual device release completed. */
         if(owner.driver)(void)tc_abort(owner.ring,TC_ABORTED);
-        tc_result released=release_driver();
+        tc_result released=release_driver(false);
         r=tc_close(owner.ring,receipt);
         if(r==TC_OK && released!=TC_OK)r=released;
         owner.token=0;owner.ring=0;owner.started=false;

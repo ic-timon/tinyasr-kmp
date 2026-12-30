@@ -9,7 +9,7 @@
 #include <stdlib.h>
 
 struct tc_mac_driver {tc_session *s;};
-static unsigned opened,released,started;
+static unsigned opened,released,started,healthy_stops,disposals;
 static tc_result fail_open,fail_start,fail_observe,fail_release;
 static pthread_mutex_t gate=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond=PTHREAD_COND_INITIALIZER;
@@ -27,7 +27,8 @@ tc_result tc_driver_start(tc_mac_driver *d,tc_session *s){
     return TC_OK;
 }
 tc_result tc_driver_observe(tc_mac_driver *d){assert(d);return fail_observe;}
-tc_result tc_driver_release(tc_mac_driver *d){
+tc_result tc_driver_release(tc_mac_driver *d,bool healthy_stop){
+    if(healthy_stop)healthy_stops++;else disposals++;
     /* Receiver remains alive until simulated physical release finishes.
      * Stop/abort must already prevent new samples. */
     if(d->s){
@@ -91,37 +92,38 @@ int main(void){
     tc_handle other=1;
     assert(tc_mac_prepare(&other,&format)==TC_LIMIT && other==0);
     assert(tc_mac_close(h,&receipt)==TC_OK && receipt==TC_ABORTED);
-    assert(opened==released && started==0);
+    assert(opened==released && started==0 && healthy_stops==0 && disposals==1);
     h=prepare();
     assert(tc_mac_start(h)==TC_OK && tc_mac_start(h)==TC_BAD_STATE);
-    assert(tc_mac_stop(h)==TC_STOPPED && opened==released);
+    assert(tc_mac_stop(h)==TC_STOPPED && opened==released && healthy_stops==1);
     assert(tc_mac_read(h,out,2,&p)==TC_OK && p.frames==2 && p.first_frame==0);
     assert(out[0]==.25f && out[1]==-.5f && tc_mac_status(h)==TC_DRAINED);
     assert(tc_mac_close(h,&receipt)==TC_OK && receipt==TC_DRAINED);
     assert(tc_mac_close(h,&receipt)==TC_STALE);
     h=prepare();
     fail_start=TC_DRIVER_ERROR;
-    assert(tc_mac_start(h)==TC_DRIVER_ERROR && opened==released);
+    assert(tc_mac_start(h)==TC_DRIVER_ERROR && opened==released && healthy_stops==1);
     assert(tc_mac_close(h,&receipt)==TC_OK && receipt==TC_DRIVER_ERROR);
     fail_start=TC_OK;
     const tc_result faults[]={TC_DEVICE_LOST,TC_PRIVACY_MUTED,TC_INTERRUPTED,TC_PERMISSION_REVOKED};
     for(unsigned i=0;i<sizeof(faults)/sizeof(faults[0]);i++){
         h=prepare();assert(tc_mac_start(h)==TC_OK);fail_observe=faults[i];
-        assert(tc_mac_status(h)==faults[i] && opened==released);
+        assert(tc_mac_status(h)==faults[i] && opened==released && healthy_stops==1);
         assert(tc_mac_read(h,out,2,&p)==faults[i] && p.frames==0);
         assert(tc_mac_close(h,&receipt)==TC_OK && receipt==faults[i]);fail_observe=TC_OK;
     }
     h=prepare();assert(tc_mac_start(h)==TC_OK);
-    assert(tc_mac_abort(h,TC_PERMISSION_REVOKED)==TC_PERMISSION_REVOKED && opened==released);
+    assert(tc_mac_abort(h,TC_PERMISSION_REVOKED)==TC_PERMISSION_REVOKED && opened==released && healthy_stops==1);
     assert(tc_mac_close(h,&receipt)==TC_OK && receipt==TC_PERMISSION_REVOKED);
     h=prepare();assert(tc_mac_start(h)==TC_OK);fail_release=TC_DRIVER_ERROR;
-    assert(tc_mac_stop(h)==TC_DRIVER_ERROR && opened==released);
+    assert(tc_mac_stop(h)==TC_DRIVER_ERROR && opened==released && healthy_stops==2);
     assert(tc_mac_close(h,&receipt)==TC_DRIVER_ERROR && receipt==TC_DRIVER_ERROR);
     fail_release=TC_OK;
     h=prepare();assert(tc_mac_start(h)==TC_OK);
     assert(tc_mac_close(h,&receipt)==TC_OK && receipt==TC_ABORTED);
     assert(opened==released);
     stop_close_race();
+    assert(healthy_stops==3 && healthy_stops+disposals==released);
     puts("PASS actual foreground token owner with fake driver: prepare, late abandoned owner, start/stop, exact drain, release failure, abort/fault, no OS");
     return 0;
 }

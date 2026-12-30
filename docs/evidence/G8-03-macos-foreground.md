@@ -28,12 +28,15 @@ internal and callback rate/channels, no silent SRC/downmix/routing. No
 device name, UID or route information is printed or stored. Actual
 hardware rate and permission behavior untested.
 
-The driver allocates only during host preparation. The borrowed callback
+The custom driver ring allocates only during host preparation. The borrowed callback
 goes to the existing lock-free bounded native mono SPSC ring, with the
 same exact sample/index/range checks, overrun and sticky fault. Callback
 does not invoke Kotlin/JVM, allocate, lock, log, perform I/O or wait for
-downstream; the miniaudio library/OS scheduling behavior still needs
-physical evidence. Atomics for driver userdata/fault and ring checked
+downstream. This guarantee applies only to the custom bridge callback,
+not upstream miniaudio/OS: pinned CoreAudio capture code can realloc
+AudioBufferList and synthesize silence on mismatched buffer size. No
+end-to-end realtime/no-hidden-gap guarantee is made; physical evidence
+(and possibly additional upstream adaptation) remains necessary. Atomics for driver userdata/fault and ring checked
 lock-free on creation. A worker polls default-input route identity,
 device-alive, device-running and input mute properties only for an active
 authorized owner. Mute property is not universal; zero samples are not
@@ -48,9 +51,11 @@ One process-local exclusive foreground owner with positive monotonically
 increasing token in a separate namespace from ring handles. C worker/
 control calls serialize under one control mutex, **outside** callback.
 Preparation owns the private ring token and lifetime lease before start;
-explicit stop seals admission, physically stops/uninitializes miniaudio
-and waits for its callback lifetime to settle before releasing that
-lease. Only then does the wrapper permit external read/drain/status.
+explicit stop seals admission, disposes miniaudio device and its private
+context, and waits for its callback lifetime to settle before releasing
+that lease. Only a freshly observed healthy normal stop may call explicit
+stop before disposal; known fault, abort, abandonment and uncertain start
+go directly to upstream uninit. Only then does the wrapper permit external read/drain/status.
 Abort closes producer and retains sticky reason; close invalidates owner
 and frees once, returning separate terminal receipt and physical release
 result. Failure to stop is a typed release failure, not DRAINED.
@@ -87,8 +92,12 @@ local test bundle, sees an idle screen, and explicitly chooses **Start
 5-second test**. Only that action checks/request AVFoundation microphone
 authorization; no TCC edits, permission prompt automation or automatic
 retry. If granted/foreground, a worker opens and starts the exact
-driver; Cancel or focus loss wins before a late start, and host checks
-permission while running. A five-second target starts after successful
+driver; Cancel or focus loss wins against each native admission CAS; the host
+rechecks the latch after a potentially blocking permission query, then
+atomically admits prepare or start. Already-admitted native work may not
+be interruptible, and late resources are disposed on return. Host checks
+permission while running but initiates no more permission query after a
+known cancel/focus loss. A five-second target starts after successful
 physical start; Stop drains; Cancel discards. App termination waits for
 worker release; a blocked OS request or driver cannot be forcibly
 dismissed by the harness. No data destination/network/file/audio output,
@@ -144,7 +153,8 @@ export PLAYWRIGHT_BROWSERS_PATH="$work/browser" PLAYWRIGHT_SKIP_BROWSER_GC=1
   plist validated and local ad-hoc signature verified; no launch.
   Eight actual JNI exports exact, dependency closure: system
   CoreFoundation/CoreAudio/AudioToolbox/libSystem only; app adds AppKit,
-  AVFoundation, Foundation and libobjc. Actual app executable SHA-256
+  AVFoundation, Foundation and libobjc. **Initial pre-review artifacts are
+  superseded and must not be launched.** Initial app executable SHA-256
   `16b48542f72678bb6819d17c3b9dd6615c9f4537bea519cf352b7d6d06c8431f`;
   real JNI SHA-256
   `a2d3ee99cce9c61386d544f343e3e74ea0c1211d6fb71c6195fa6828723467f9`
@@ -167,6 +177,79 @@ export PLAYWRIGHT_BROWSERS_PATH="$work/browser" PLAYWRIGHT_SKIP_BROWSER_GC=1
   Native static objects byte-identical with the independently built
   C/JNI objects for capture_bridge, mac_capture, mac_miniaudio. No
   production module graph or public API changes.
+
+## Independent review HOLD fixes
+
+The reviewer reproduced four important defects on initial head in
+[PR #72 review](https://github.com/ic-timon/tinyasr-kmp/pull/72#issuecomment-8226521961).
+The initial app must not be launched. Corrections and actual safe evidence:
+
+- `foreground_admission.h` is the exact AppKit one-shot atomic arbiter
+  used by the synthetic test. Cancel/focus loss while a fake permission
+  query is held, then returns Authorized, prevents native admission of
+  **both** prepare and start; focus restoration cannot clear the sticky
+  cause. Four deterministic barriers pass, including pre-admission cancel,
+  positive phases and rejection of duplicate admission. No additional
+  permission query when already cancelled; no repeated AVFoundation
+  query merely to label a rejected check. CAS is the admission point;
+  cancellation after admitted blocking native work means cleanup after
+  return, not a guarantee of hard interruption or five-second teardown.
+- Kotlin late acquisition/start failure now independently attempts abort
+  and exactly-once physical close, irrespective of abort throwing. First
+  cleanup failure retained with second suppressed; original cancellation/
+  start exception remains primary. Unclaimed permit memoizes both cleanup
+  failures and repeat abandon observes without retry. Actual JVM/Native
+  tests added for cancellation + late token + abort/close errors, failed
+  start preserving distinct original/abort/close and dual unclaimed
+  failure. Fresh isolated build/test **155/155** (JVM 74 audio +4 core,
+  Native 73 audio +4 core), zero failures/skips/aborts.
+- Pinned source `ma_device_uninit` at 44290 explicitly avoids
+  `ma_device_stop` because backend desync after sleep can deadlock on
+  stopEvent. Fault/abort/abandoned/uncertain paths now skip explicit stop
+  and call device uninit plus owned context uninit while the native ring
+  lifetime lease is still held. Healthy explicit stop is attempted only
+  after normal seal and fresh driver observation, retaining typed stop
+  failure. No assertion that even apparently healthy hardware cannot
+  become stuck; physical driver responsiveness remains unverified. Inert
+  owner test distinguishes healthy stop from direct disposal for fault,
+  cancel, failed start and close, retaining exact release/terminal result.
+- **No device-wide property writes:** fixed miniaudio.h has two
+  `AudioObjectSetPropertyData` calls (34495 buffer size, 36079 nominal
+  rate), plus API pointer assignments in context init (36725/36771).
+  `ma_set_AudioObject_buffer_size_in_frames` unconditionally calls the
+  setter during device config (36203); setting the desired value to
+  current value would still write. Review of exact upstream source
+  shows context initialization resolves APIs and registers tracking, not
+  invokes either setter call site. Real adapter now owns explicit one-
+  backend `ma_context_init`, replaces only its private
+  `coreaudio.AudioObjectSetPropertyData` proc with
+  `tc_deny_device_property_write` **before** `ma_device_init`, and
+  verifies guard and context identity. No global hook, upstream source
+  mutation or device setter call through original pointer. It rejects
+  all property writes rather than nominal/buffer-only filtering. Exact
+  pinned buffer helper ignores denied setter then reads existing size;
+  actual backend requires read-only current period >0, <=4096 and equal
+  negotiated internal period, aborts on read failure or change. Per-unit
+  AudioUnitSetProperty remains own capture-unit configuration, not a
+  device-wide AudioObject setter. Original pinned source/hash unchanged.
+  The exact guard test creates only inert structs, not real contexts;
+  denies buffer/rate/mute, proves other context untouched, and invokes
+  the exact pinned `ma_set_AudioObject_buffer_size_in_frames` using fake
+  getter/proc: request 512, existing 256 remains unchanged, original
+  setter called zero times, read failure rejected. No OS/device query in
+  test. This is source + inert shim proof, not observed physical settings.
+- Normal, ASan/UBSan and TSan tests for exact host gate, inert C owner
+  and exact pinned helper/private context guard all pass, no device API
+  calls; bounded 30 s runs. Rebuilt JNI, static Native projection and
+  real AppKit app from fixed source, actual links/architecture/metadata
+  verified. Actual rebuilt app executable SHA-256
+  `83ba3f4aa6d83fc06276df2225bd5852ea8ce7468519ec098d897b4d2758763b`,
+  real JNI SHA-256
+  `5b69c9d2b779a998ee7d0c0a07a470fcaef91bf231c8145f170c8012bd4d58cb`;
+  both byte-identical across two independent scratch builds. Actual
+  registered Native static capture_bridge/mac_capture/mac_miniaudio objects
+  matched corresponding newly rebuilt C/JNI objects byte-for-byte. No app
+  launch or capture. New artifacts supersede all initial pre-review builds.
 
 ## Separate physical gates (not performed)
 
