@@ -1,10 +1,11 @@
 package sample
 
 import tinyasr.proposal.*
+import tinyasr.proposal.audio.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-private val zh = Language.Exact(LanguageCode("zh-Hans"))
+private val zh = Language.MandarinSimplified
 
 // 1. One shot; model lookup, session, native JSON are internal.
 suspend fun transcribeOnce(config: TinyAsrConfig, pcm: FloatArray): String =
@@ -14,9 +15,7 @@ suspend fun transcribeOnce(config: TinyAsrConfig, pcm: FloatArray): String =
 // The host supplies its Compose/ViewModel callback; no Compose dependency.
 suspend fun collectLive(config: TinyAsrConfig, input: AudioInput, render: (RecognitionUpdate) -> Unit) =
     withTinyAsr(config) { asr ->
-        val auto = Language.Auto(LanguageDetectionOptions(
-            candidates = setOf(LanguageCode("zh-Hans"), LanguageCode("en"), LanguageCode("yue"))))
-        asr.recognize(input, auto).collect { render(it) }
+        asr.recognize(input, Language.auto()).collect { render(it) }
     }
 
 // 3. Long-lived instance and shared model cache; separate concurrent tasks.
@@ -31,7 +30,7 @@ suspend fun transcribeTwo(config: TinyAsrConfig, a: FloatArray, b: FloatArray): 
             ).awaitAll()
         }
     } finally {
-        withContext(NonCancellable) { asr.close() }
+        asr.close()
     }
 }
 
@@ -55,6 +54,28 @@ suspend fun languageLabel(config: TinyAsrConfig, pcm: FloatArray): String =
         when (val result = asr.detectLanguage(PcmSource.fromSamples(pcm))) {
             is LanguageDetection.Detected -> result.language.value
             is LanguageDetection.Uncertain -> "Choose language"
-            LanguageDetection.NoSpeech -> "No speech"
+            is LanguageDetection.NoSpeech -> "No speech"
         }
+    }
+
+// Optional scoped capture: host obtains authorization before this call.
+// No actual permission/capture implementation in this proposal.
+suspend fun captureScoped(
+    config: TinyAsrConfig,
+    authorizedConfig: AuthorizedMicrophoneConfig,
+    render: (RecognitionUpdate) -> Unit,
+) = withMicrophone(authorizedConfig) { mic ->
+    withTinyAsr(config) { asr ->
+        asr.recognize(mic, Language.auto()).collect { render(it) }
+    }
+}
+
+// Optional explicit preferred spelling and fallback, only if host wants it.
+suspend fun preferTraditional(config: TinyAsrConfig, pcm: FloatArray): Transcript =
+    withTinyAsr(config) { asr ->
+        asr.transcribe(PcmSource.fromSamples(pcm), Language.auto(
+            detection = LanguageDetectionOptions(candidates = listOf(
+                LanguageCode("zh-Hant"), LanguageCode("zh-Hans"), LanguageCode("en"))),
+            fallback = LanguageCode("zh-Hant"),
+        ))
     }

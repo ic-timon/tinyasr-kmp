@@ -5,23 +5,53 @@ import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 import kotlin.jvm.JvmInline
 
-@JvmInline value class LanguageCode(val value: String)
+@JvmInline value class LanguageCode(val value: String) {
+    init { require(value.isNotBlank() && value.none { it == ',' || it.isWhitespace() }) }
+}
 
 sealed interface Language {
     data class Exact(val code: LanguageCode) : Language
-    data class Auto(val options: LanguageDetectionOptions = LanguageDetectionOptions()) : Language
+    data class Auto(
+        val detection: LanguageDetectionOptions = LanguageDetectionOptions(),
+        val fallback: LanguageCode? = null,
+    ) : Language
+    companion object {
+        val MandarinSimplified = exact("zh-Hans")
+        val MandarinTraditional = exact("zh-Hant")
+        val English = exact("en")
+        val Cantonese = exact("yue")
+        fun exact(code: String): Exact = Exact(LanguageCode(code))
+        fun auto(
+            detection: LanguageDetectionOptions = LanguageDetectionOptions(),
+            fallback: LanguageCode? = null,
+        ): Auto = Auto(detection, fallback)
+    }
 }
 
-data class LanguageDetectionOptions(
-    val candidates: Set<LanguageCode> = emptySet(),
+// Candidate order is semantic: native LID returns the first script variant.
+class LanguageDetectionOptions(
+    candidates: List<LanguageCode> = emptyList(),
     val minimumConfidence: Float = 0.5f,
-    val fallback: LanguageCode? = null,
-)
+) {
+    val candidates: List<LanguageCode> = candidates.toList()
+    init {
+        require(minimumConfidence.isFinite() && minimumConfidence in 0f..1f)
+        require(this.candidates.distinct().size == this.candidates.size)
+    }
+}
+
+enum class UncertaintyReason { LOW_CONFIDENCE, PREFIX_INCONCLUSIVE, NO_SUPPORTED_CANDIDATE }
 
 sealed interface LanguageDetection {
-    data class Detected(val language: LanguageCode, val confidence: Float) : LanguageDetection
-    data class Uncertain(val bestCandidate: LanguageCode?, val confidence: Float?) : LanguageDetection
-    data object NoSpeech : LanguageDetection
+    val examinedFrames: Long
+    data class Detected(val language: LanguageCode, val confidence: Float, override val examinedFrames: Long) : LanguageDetection
+    data class Uncertain(
+        val reason: UncertaintyReason,
+        val bestCandidate: LanguageCode?,
+        val confidence: Float?,
+        override val examinedFrames: Long,
+    ) : LanguageDetection
+    data class NoSpeech(override val examinedFrames: Long) : LanguageDetection
 }
 
 data class PcmFormat(val sampleRate: Int = 16_000, val channels: Int = 1)
@@ -35,9 +65,10 @@ class PcmChunk private constructor(
     companion object {
         fun copyOf(firstFrame: Long, samples: FloatArray): PcmChunk {
             require(firstFrame >= 0)
-            require(samples.isNotEmpty() && samples.all { it.isFinite() && it in -1f..1f })
-            require(firstFrame <= Long.MAX_VALUE - samples.size)
-            return PcmChunk(firstFrame, samples.copyOf())
+            val snapshot = samples.copyOf()
+            require(snapshot.isNotEmpty() && snapshot.all { it.isFinite() && it in -1f..1f })
+            require(firstFrame <= Long.MAX_VALUE - snapshot.size)
+            return PcmChunk(firstFrame, snapshot)
         }
     }
 }
@@ -102,7 +133,7 @@ interface RecognitionUpdate {
     val text: String
     val language: LanguageCode?
     val languageDetection: LanguageDetection?
-    val endOfUtterance: EndOfUtterance?
+    val endOfUtterances: List<EndOfUtterance>
     val completion: Completion? // null until successful finish+drain
 }
 
@@ -128,11 +159,5 @@ interface TinyAsr {
 
 suspend fun openTinyAsr(config: TinyAsrConfig): TinyAsr = proposed()
 suspend fun <T> withTinyAsr(config: TinyAsrConfig, block: suspend (TinyAsr) -> T): T = proposed()
-
-// Optional audio namespace shape only; no microphone implementation.
-interface CaptureInput : AudioInput {
-    suspend fun stop()
-    suspend fun close()
-}
 
 private fun proposed(): Nothing = error("G1-02 compile-only API proposal; recognition is not implemented")
