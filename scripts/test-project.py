@@ -128,12 +128,15 @@ def test_environment(root, environ):
     explicit = environ.get(BOOTSTRAP)
     if explicit:
         bootstrap = checked_directory(Path(explicit))
-        reject_vendor_default(bootstrap, environ)
         # Preserve an explicitly supplied prior isolated cache. Do not create
         # it here; the pinned wrapper owns its own bootstrap layout.
         result[BOOTSTRAP] = explicit
     else:
-        paths[BOOTSTRAP] = checked_directory(cache / "kotlin-bootstrap")
+        bootstrap = checked_directory(cache / "kotlin-bootstrap")
+        paths[BOOTSTRAP] = bootstrap
+    # Either selected path could be the physical target of a vendor-default
+    # alias, including a dangling alias to the not-yet-created project cache.
+    reject_vendor_default(bootstrap, environ)
     # No filesystem writes until every cache path passed validation.
     cache.mkdir(exist_ok=True)
     for variable, path in paths.items():

@@ -33,7 +33,11 @@ check. The correction compares lexical and resolved default candidates
 (effective HOME and POSIX login account), NFD/casefold spelling on
 Darwin and existing endpoint/ancestor filesystem identities. Python
 3.14 realpath(ALLOW_MISSING) allows genuinely missing paths but fails
-closed on loops or resolution errors before any cache writes. Only
+closed on loops or resolution errors before any cache writes. A second
+independent review found that implicit/empty project bootstrap selection
+also needed the default-alias exclusion (including a dangling alias to
+its target, parent or child). Both selected paths now use the same
+exclusion before creating any directory. Only
 relevant path metadata is checked; no cache contents are read.
 The explicit path is a caller's selection of a trusted isolated cache,
 not an arbitrary shared cache or user directory. This is an exclusive
@@ -79,14 +83,15 @@ Toolchain0.15.0/Kotlin2.5.0, existing isolated caches.
 - Existing CI guard tests: **8/8**, including workflow pin,
   public-only guard, one standard Ubuntu lane, no artifacts/cache,
   both new exact offline commands and retained real commonTest.
-- Wrapper environment tests: **12/12**, including actual no-write local
+- Wrapper environment tests: **13/13**, including actual no-write local
   help subprocess with inert trap vendors and isolated fake HOME
   (no vendor invocation, no cache or changed tree), explicit cache
   preservation, bootstrap child env, absent/empty default, symlink
   leaf/ancestry, conventional default parent/child rejection, fake HOME leaf/ancestor/
   dangling physical aliases, effective/account HOME override, actual
   Darwin NFC/NFD and case aliases plus inode ancestry, cycle and
-  metadata denial before writes. All checks use fake account/default
+  metadata denial before writes, implicit/empty selection and default
+  alias target/parent/child. All checks use fake account/default
   paths; no external cache mutation, unchanged browser GC isolation.
 - Existing fixture tests: **8/8**; pinned PCM byte hashes verified.
 - Strict Android schedule/regression tests: **17/17**, includes

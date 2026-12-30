@@ -40,6 +40,8 @@ class IsolatedTestEnvironment(unittest.TestCase):
             root = Path(temp)
             supplied = dict(os.environ)
             supplied.pop(entry.BOOTSTRAP, None)
+            supplied.pop("LOCALAPPDATA", None)
+            supplied["HOME"] = str(self.account)
             env = entry.test_environment(root, supplied)
             result = subprocess.check_output(
                 [sys.executable, "-c", "import os; print(os.environ['PLAYWRIGHT_BROWSERS_PATH']); print(os.environ['PLAYWRIGHT_SKIP_BROWSER_GC']); print(os.environ['KOTLIN_CLI_BOOTSTRAP_CACHE_DIR'])"],
@@ -155,6 +157,25 @@ class IsolatedTestEnvironment(unittest.TestCase):
                 result=entry.test_environment(project,{"HOME":str(home),entry.BOOTSTRAP:str(allowed)})
                 self.assertEqual(result[entry.BOOTSTRAP],str(allowed))
                 self.assertFalse(allowed.exists())
+
+    def test_implicit_and_empty_bootstrap_reject_default_alias_target_parent_child(self):
+        for position in ("same","parent","child"):
+            with self.subTest(position=position),tempfile.TemporaryDirectory() as temp:
+                root=Path(temp);project=root/"project";project.mkdir()
+                home=root/"home";home.mkdir()
+                selected=project/".test-cache/kotlin-bootstrap"
+                default=home/"Library/Caches/JetBrains/Kotlin/cli"
+                default.parent.mkdir(parents=True)
+                target={"same":selected,"parent":selected.parent,"child":selected/"child"}[position]
+                default.symlink_to(target,target_is_directory=True)
+                self.assertFalse(target.exists())
+                before=sorted(p.relative_to(root) for p in root.rglob("*"))
+                for env in ({"HOME":str(home)},{"HOME":str(home),entry.BOOTSTRAP:""}):
+                    with self.assertRaisesRegex(ValueError,"user default"):
+                        entry.test_environment(project,env)
+                    self.assertEqual(before,sorted(p.relative_to(root) for p in root.rglob("*")))
+                    self.assertFalse(target.exists())
+                    self.assertFalse((project/".test-cache").exists())
 
     def test_account_home_defaults_excluded_with_effective_home_override(self):
         with tempfile.TemporaryDirectory() as temp:

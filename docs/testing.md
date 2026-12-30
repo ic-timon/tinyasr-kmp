@@ -54,7 +54,9 @@ bytes and is preserved, never deleted. Cache paths/ancestors must not
 be symlink/junctions (macOS system /tmp and /var aliases excepted).
 Conventional user-default bootstrap locations (effective HOME and POSIX
 account home), their resolved physical aliases and parents/children are
-refused. On Darwin compare canonical Unicode and case spellings, plus
+refused for both implicit and explicit cache selection, including a
+dangling user-default alias to the not-yet-created project cache. On
+Darwin compare canonical Unicode and case spellings, plus
 existing filesystem identities; unresolved cycle or metadata errors fail
 closed. Explicit path resolution uses pinned Python 3.14. This checks paths within a trusted exclusive workspace,
 not malicious mutation or the contents of a supplied cache. The official wrapper
