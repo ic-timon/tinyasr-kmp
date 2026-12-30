@@ -6,8 +6,10 @@ The source of truth is [toolchain.lock.json](../toolchain.lock.json):
 Kotlin Toolchain 0.15.0 (official generated wrappers, pinned archive
 SHA-256), Kotlin 2.5.0, JDK 21 (actual Temurin 21.0.12), macOS arm64/Xcode
 27.2, Android SDK Platform 36/build-tools 36.0.0. Rust/Cargo, NDK, Node,
-and consumer tooling versions are the observed G0 pins for later native
-integration, not requirements that this scaffold pretends to exercise.
+and consumer tooling versions are the observed G0 pins. G2-01 now uses
+the actual pinned Rust/Cargo, Python, Xcode and NDK for native tasks.
+See [native build setup](../native-build/README.md), including explicit
+source preparation and target installation; no implicit network in native build.
 No dependency on a second library build system.
 
 Use existing installations, and resolve missing prerequisites explicitly;
@@ -25,7 +27,10 @@ by the same pinned version but has not been run on Windows.
     ./kotlin --version
     ./kotlin show modules
     ./kotlin do checkBootstrap -m tinyasr-kmp
+    python3 native-build/build.py prepare --source /path/to/pinned-checkout
     ./kotlin build
+    ./kotlin do nativeAndroidArm64 -m tinyasr-kmp
+    ./kotlin do nativeAndroidX64 -m tinyasr-kmp
     python3 scripts/test-project.py -p jvm -p macosArm64
 
 Use the repository test entry rather than a bare Toolchain test command.
@@ -39,14 +44,18 @@ remains unmodified. Windows entry is not yet host-tested.
     python3 -m unittest discover -s scripts -p 'test_test_project.py'
 
 The internal bootstrap test verifies shared code reaches the real target
-actual declaration. No recognition, native code, or resource distribution
-is implemented by it. Android host-only unit tests also passed using the mockable platform JAR.
+actual declaration. G2-01 macOS Native test also calls pinned C API
+`tinyasr_version()` through registered static cinterop (no model or
+recognition). Android host-only unit tests use the mockable platform JAR;
+the separately invoked native Android tasks build and link-check static
+archives, not an Android recognizer/runtime package.
 Wasm test sources compile; actual Wasm unit runtime is not verified. None
 of these are ASR runtime tests.
 
 For an isolated clean run:
 
     work="$(mktemp -d /tmp/tinyasr-build.XXXXXX)"
+    # Prepare .native-input/source in the checkout first (see native build setup).
     ./kotlin do checkBootstrap -m tinyasr-kmp --build-dir="$work/build"
     ./kotlin build --build-dir="$work/build"
     python3 scripts/test-project.py -p jvm -p macosArm64 --build-dir="$work/build"

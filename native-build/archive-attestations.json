@@ -1,0 +1,26 @@
+{
+  "archives": {
+    "23d35dd5e971ae01f400f6e3b84c430b46ffae456560a507e5692314669acef0": {
+      "archive": {
+        "sha256": "7f7d9f74b05ff68695161ea18c3b952f7c3989585ee3496fa80a43b974bd5c86",
+        "size": 28131518
+      },
+      "target": "android-arm64-v8a"
+    },
+    "3316e4de785e3a9a869ab163fcc07fd2037130f8028ea4f118a4dc2dfd5695f2": {
+      "archive": {
+        "sha256": "f7bcc1097f1c8a244bb9c65f360015695c1d01feae266977600048b75aee8583",
+        "size": 28751846
+      },
+      "target": "android-x86_64"
+    },
+    "4983302686c9ab909dc575eb02e161470801a9e4c30cb56c2f4c942f1c925999": {
+      "archive": {
+        "sha256": "bcff676bb9076582524c7a6eb0f85a7a6e47784d16552b9b89e4784fc8bb3e5f",
+        "size": 22095880
+      },
+      "target": "macos-arm64"
+    }
+  },
+  "schema": 1
+}

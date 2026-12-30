@@ -13,7 +13,9 @@ TinyASR source and runtime model inputs are separately identified in
 upstream.lock and docs/third-party/NOTICE.md. Their respective upstream
 license texts are under docs/third-party/licenses/. No model weights,
 compiled native assets, SDK release, or production distribution is included
-or approved by this repository baseline.
+or approved by this repository baseline. G2 native build copies the pinned
+upstream source LICENSE alongside each local static archive; future
+runtime packages must carry all applicable source/third-party notices.
 
 The small test speech samples under tests/fixtures/ are the public FLEURS
 recordings (CC BY 4.0); underlying FLORES-101 reference text is CC BY-SA 4.0,
