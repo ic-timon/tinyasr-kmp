@@ -11,6 +11,7 @@ import os
 import platform
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -153,25 +154,25 @@ def preflight(lane, env):
             f"Kotlin {LOCK['kotlin']}.")
 
 
-def common_graph(project):
+def common_graph(project, source):
     new_dir(project)
     module = new_dir(project / "common")
     for name in ("src", "test"):
-        shutil.copytree(ROOT / "tinyasr-kmp" / name, module / name)
+        shutil.copytree(source / "tinyasr-kmp" / name, module / name)
     # The only expect/actual common bootstrap seam uses the actual checked-in
     # JVM declaration, not a fabricated transport or copied JNI implementation.
     new_dir(module / "src@jvm")
-    shutil.copy2(ROOT / "tinyasr-kmp/src@jvm/BootstrapTarget.kt", module / "src@jvm")
-    original = (ROOT / "tinyasr-kmp/module.yaml").read_text()
+    shutil.copy2(source / "tinyasr-kmp/src@jvm/BootstrapTarget.kt", module / "src@jvm")
+    original = (source / "tinyasr-kmp/module.yaml").read_text()
     deps = re.search(r"^dependencies:\n(?:  .*\n)+test-dependencies:\n(?:  .*\n)+", original, re.M)
     need(deps, "common dependency schema changed: review projection")
     write_new(module / "module.yaml", "product:\n  type: kmp/lib\n  platforms: [jvm]\n"
               + deps.group() + "settings:\n  kotlin:\n    version: " + LOCK["kotlin"]
               + "\n  jvm:\n    jdk:\n      version: 21\n      selectionMode: javaHome\n    release: 21\n")
     write_new(project / "project.yaml", "modules:\n  - common\n")
-    shutil.copy2(ROOT / "kotlin", project / "kotlin")
+    shutil.copy2(source / "kotlin", project / "kotlin")
     new_dir(project / "scripts")
-    shutil.copy2(ROOT / "scripts/test-project.py", project / "scripts")
+    shutil.copy2(source / "scripts/test-project.py", project / "scripts")
 
 
 def test_counts(output):
@@ -188,13 +189,23 @@ def test_counts(output):
 
 def common_test(work, env):
     preflight("common-jvm", env)
+    source = work / "common-source"
+    git_snapshot(source)
     project = work / "common-project"
-    common_graph(project)
+    common_graph(project, source)
     output = run([sys.executable, "scripts/test-project.py", "-p", "jvm",
                   "--build-dir=" + str(work / "common-build")], cwd=project, env=env, capture=True)
     print(output)
     count = test_counts(output)
     summary(f"PASS commonTest: {count} actual common JVM tests; no native ASR, compile/artifact or inference claim.")
+
+
+def require_clean_checkout(root=ROOT):
+    # Reject relevant untracked and any tracked change; do not copy ignored
+    # worktree content either. All source/test snapshots use git archive HEAD.
+    status = run(["git", "status", "--porcelain=v1", "--untracked-files=all"],
+                 cwd=root, capture=True)
+    need(not status.strip(), "BLOCKED dirty checkout (tracked/untracked changes); commit or use clean checkout")
 
 
 def head_sha():
@@ -211,11 +222,19 @@ def stage_receipt(work, stage, *, artifact_sha=None):
     return receipt
 
 
+def unique_object(pairs):
+    obj = {}
+    for key, value in pairs:
+        need(key not in obj, "duplicate receipt field")
+        obj[key] = value
+    return obj
+
+
 def require_receipt(work, stage):
     path = work / (stage + ".json")
     need(path.is_file() and not path.is_symlink(), f"BLOCKED {stage} gate did not pass")
     expected = stage_receipt(work, stage)
-    need(json.loads(path.read_text()) == expected,
+    need(json.loads(path.read_text(), object_pairs_hook=unique_object) == expected,
          f"stale/damaged {stage} receipt or artifact; use fresh work root")
 
 
@@ -251,12 +270,14 @@ def inspect_jar(jar, resources, archive):
         paths = [i.filename for i in infos]
         need(len(paths) == len(set(paths)), "duplicate JAR entry")
         need(all(not i.flag_bits & 1 and not p.startswith("/") and "\\" not in p
-                 and ".." not in p.split("/") for p, i in zip(paths, infos)), "unsafe JAR entry")
+                 and ".." not in p.split("/") and not stat.S_ISLNK(i.external_attr >> 16)
+                 for p, i in zip(paths, infos)), "unsafe JAR entry")
         runtime = {p for p in paths if p.startswith("tinyasr/runtime/") and not p.endswith("/")}
         need(runtime == names, "wrong runtime resource set")
-        need(not any(p.lower().endswith((".tzf", ".onnx", ".tpar", ".bin", ".a", ".so", ".dll", ".gz"))
-                     or re.search(r"(?:^|/)[^/]*Test(?:\$[^/]*)?\.class$", p) for p in paths),
-             "unexpected weights/native/test payload in JAR")
+        need(not any((p.lower().endswith((".tzf", ".onnx", ".tpar", ".bin", ".a", ".so", ".dll", ".gz",
+                                         ".jnilib", ".dylib", ".weights", ".model")) and p not in names)
+                     or re.search(r"(?:^|/)(?:[^/]*Test|JniTestBindings)(?:\$[^/]*)?\.class$", p)
+                     for p in paths), "unexpected weights/native/test payload in JAR")
         for name in names:
             expect = resources / Path(name).name
             need(expect.is_file() and not expect.is_symlink() and z.getinfo(name).file_size == expect.stat().st_size
@@ -325,9 +346,11 @@ def inference(work, env, models):
               "<project><modelVersion>4.0.0</modelVersion><groupId>org.tinyasr.g2check</groupId>"
               "<artifactId>tinyasr-kmp</artifactId><version>0.0.1-g2-03</version>"
               "<packaging>jar</packaging></project>\n")
+    source = work / "inference-source"
+    git_snapshot(source)
     consumer = work / "consumer"
-    shutil.copytree(ROOT / "spikes/g2-03-consumer", consumer)
-    shutil.copy2(ROOT / "kotlin", consumer / "kotlin")
+    shutil.copytree(source / "spikes/g2-03-consumer", consumer)
+    shutil.copy2(source / "kotlin", consumer / "kotlin")
     module = consumer / "jvm-check/module.yaml"
     text = module.read_text()
     needle = f"    version: {LOCK['kotlin']}\n"
@@ -335,10 +358,10 @@ def inference(work, env, models):
     module.write_text(text.replace(needle, needle + "    freeCompilerArgs:\n      - " +
                                    json.dumps("-Xfriend-paths=" + str(local_jar)) + "\n"))
     run([sys.executable, "native-build/jni/prepare-smoke.py", "--models", str(models),
-         "--output", str(work / "smoke")], env=env)
+         "--output", str(work / "smoke")], cwd=source, env=env)
     reference = new_dir(work / "reference")
     for name in ("en", "zh", "yue", "silence", "en-repeat"):
-        original = ROOT / "spikes/g1-01/results" / (name + ".jsonl")
+        original = source / "spikes/g1-01/results" / (name + ".jsonl")
         shutil.copy2(original, reference)
         print("reference", name, digest(original))
     run([sys.executable, str(consumer / "prepare-negative-jars.py"), str(local_jar),
@@ -418,6 +441,7 @@ def main():
             lane = MATRIX["lanes"].get(a.target or "")
             need(lane is not None and lane["status"] != "enabled", "unknown/not pending target")
             raise ValueError(f"BLOCKED {a.target}: {lane['gate']} (no validated CI lane yet)")
+        require_clean_checkout()
         if a.stage == "fetch-source":
             fetch_source(a.work.resolve())
         elif a.stage == "fetch-models":

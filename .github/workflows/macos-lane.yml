@@ -9,6 +9,14 @@ permissions:
   contents: read
 jobs:
   macos-jvm:
+    if: >-
+      toJSON(github.event.repository.private) == 'false' &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && !inputs.integration) ||
+      (github.event_name == 'workflow_dispatch' &&
+      github.event.inputs.target == 'macos-jvm' &&
+      ((inputs.integration && github.event.inputs.inference == 'true') ||
+      (!inputs.integration && github.event.inputs.inference == 'false'))))
     name: Mac arm64 JVM compile and artifact (+ explicit inference if selected)
     runs-on: xcode-27
     timeout-minutes: 45

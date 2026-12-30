@@ -14,14 +14,19 @@ results; do not substitute one for another.
 | --- | --- | --- |
 | Common validation | pull_request and main push, standard ubuntu-24.04 | model-free Python guard/fixture tests; actual common Kotlin sources and tests projected unchanged into isolated JVM-only Amper graph, real checked-in JVM bootstrap actual, exact compiler/dependencies. No native runtime or Linux ASR claim. |
 | Trusted rolling platform / compile-artifact | main push; manual dispatch on main with Mac JVM selected and inference off | actual production `./kotlin build -m tinyasr-kmp -p jvm`, attested Rust archive, production JNI dylib, real JAR and resource/ABI/digest/exports/closure checks. Inference explicitly NOT RUN / NOT PASSED. |
-| Trusted rolling platform / real-inference | explicit manual main dispatch with Mac JVM + inference on; exact development validation branch initial push | fresh compile/artifact plus six verified official public models, five same-mode reference cases (English, Mandarin, Cantonese, silence, long replace/tail) through actual packaged JVM resource and the existing independent internal friend consumer; no model or fixture skip, no tolerance change. |
+| Trusted rolling platform / real-inference | explicit manual main dispatch with Mac JVM + inference on | fresh compile/artifact plus six verified official public models, five same-mode reference cases (English, Mandarin, Cantonese, silence, long replace/tail) through actual packaged JVM resource and the existing independent internal friend consumer; no model or fixture skip, no tolerance change. |
 | Pending/blocked target | manual main dispatch, other target or non-main ref | explicit failed BLOCKED status and reason, not scheduled on unsupported/paid runner. |
 
-Trusted workflow is not invoked by arbitrary PR code; its fixed bootstrap
-branch is only for the initial project-development remote validation.
-It uses public pinned sources/fixtures, not external secrets. After the
-initial gate, main is the regular trigger and actual inference is explicitly
-selected. PR workflow has only read contents permission, no persisted
+Trusted workflow is not invoked by arbitrary PR code. A development-only
+push trigger was used once on the initial review head for a real hosted
+validation request and removed from the final workflow. Main is the regular
+compile/artifact trigger; actual inference is explicitly selected by manual
+dispatch on main. Every job/caller/reusable lane checks the event's public
+repository boolean strictly (missing/null is not public) before allocation;
+the reusable lane also checks main ref, event and requested inference mode.
+No authorizations for private-repository billing; if visibility changes
+while an already admitted run is queued, cancel that run before allocation.
+It uses public pinned sources/fixtures, not external secrets. PR workflow has only read contents permission, no persisted
 checkout credentials, no `pull_request_target`, model pulls or publication.
 
 The official GitHub runner reference lists `ubuntu-24.04` and `xcode-27`
@@ -78,8 +83,11 @@ Run with actual pinned Temurin, Python, Xcode, `TINYASR_RUST_TOOLCHAIN_DIR`
 from developer setup. If an already isolated prior project scratch cache
 is available, each command accepts `--local-cache /tmp/.../Kotlin` with
 explicit isolated `KOTLIN_CLI_BOOTSTRAP_CACHE_DIR`; CI never uses this option.
-Fresh output/work root required after changing commit or inputs; no
-silently reused success. The common projection deliberately tests only
+Every positive gate rejects tracked or untracked dirty checkout changes;
+all common, producer and inference sources are copied from a committed
+`git archive HEAD` snapshot, never ignored working-tree content. Fresh
+output/work root required after changing commit or inputs; no silently
+reused success. The common projection deliberately tests only
 production shared code, not proposal or spike code. Inference copies the
 actual JAR into a disposable test-only Maven coordinate with a minimal
 synthetic locator POM, not a real publication or P5 proof. The existing

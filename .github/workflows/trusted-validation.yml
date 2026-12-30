@@ -3,8 +3,6 @@ on:
   push:
     branches:
       - main
-      # Explicit one-time development validation branch, not an arbitrary PR.
-      - ci/g6-01-validation-matrix
   workflow_dispatch:
     inputs:
       target:
@@ -35,24 +33,26 @@ jobs:
   compile-artifact:
     name: Mac JVM compile/artifact ONLY
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      toJSON(github.event.repository.private) == 'false' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      inputs.target == 'macos-jvm' && !inputs.inference)
+      inputs.target == 'macos-jvm' && !inputs.inference))
     uses: ./.github/workflows/macos-lane.yml
     with:
       integration: false
   real-inference:
     name: Mac JVM REAL inference (strict reference)
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/ci/g6-01-validation-matrix') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      inputs.target == 'macos-jvm' && inputs.inference)
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.target == 'macos-jvm' && inputs.inference
     uses: ./.github/workflows/macos-lane.yml
     with:
       integration: true
   pending:
     name: Pending or unauthorized target (fails closed)
     if: >-
+      toJSON(github.event.repository.private) == 'false' &&
       github.event_name == 'workflow_dispatch' &&
       (github.ref != 'refs/heads/main' || inputs.target != 'macos-jvm')
     runs-on: ubuntu-24.04
