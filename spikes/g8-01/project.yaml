@@ -1,0 +1,5 @@
+# Scratch-only: prepare.py copies the accepted G1-02 contract unchanged.
+modules:
+  - audio
+  - consumer
+  - core-contract
