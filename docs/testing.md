@@ -20,6 +20,11 @@ by the same pinned version but has not been run on Windows.
 
 ## Build and test
 
+For separate CI commonTest, compile, artifact checks and explicit actual
+inference, see [rolling CI matrix](ci-matrix.md). A hosted common-test pass
+or a local Mac artifact does not establish another host's actual inference.
+The hosted Mac integration gate is still blocked pending real allocation.
+
     export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
     export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
     export ANDROID_SDK_ROOT="$ANDROID_HOME"

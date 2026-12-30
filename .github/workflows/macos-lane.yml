@@ -1,0 +1,91 @@
+name: Mac JVM pinned validation lane
+on:
+  workflow_call:
+    inputs:
+      integration:
+        required: true
+        type: boolean
+permissions:
+  contents: read
+jobs:
+  macos-jvm:
+    if: >-
+      toJSON(github.event.repository.private) == 'false' &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && !inputs.integration) ||
+      (github.event_name == 'workflow_dispatch' &&
+      github.event.inputs.target == 'macos-jvm' &&
+      ((inputs.integration && github.event.inputs.inference == 'true') ||
+      (!inputs.integration && github.event.inputs.inference == 'false'))))
+    name: Mac arm64 JVM compile and artifact (+ explicit inference if selected)
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify runner admission and select exact installed Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Runner image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          sw_vers
+          df -h "$RUNNER_TEMP"
+          test "$(uname -m)" = arm64
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 27
+          test -d /Applications/Xcode_27.2.app/Contents/Developer
+          export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+          test "$(xcodebuild -version)" = "$(printf 'Xcode 27.2\nBuild version 27B52')"
+          printf 'DEVELOPER_DIR=%s\n' "$DEVELOPER_DIR" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.7'
+          check-latest: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21.0.12+8'
+          check-latest: false
+          overwrite-settings: false
+          settings-path: ${{ runner.temp }}/tinyasr-settings
+      - name: Provision exact Rust only in ephemeral runner scratch
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUSTUP_HOME="$RUNNER_TEMP/tinyasr-rustup"
+          export CARGO_HOME="$RUNNER_TEMP/tinyasr-cargo"
+          rustup toolchain install 1.98.0 --profile minimal --no-self-update
+          rustc_path="$(rustup which --toolchain 1.98.0 rustc)"
+          rust_dir="$(dirname "$(dirname "$rustc_path")")"
+          "$rustc_path" -Vv
+          "$rust_dir/bin/cargo" -V
+          printf 'RUSTUP_HOME=%s\nCARGO_HOME=%s\nTINYASR_RUST_TOOLCHAIN_DIR=%s\n' "$RUSTUP_HOME" "$CARGO_HOME" "$rust_dir" >> "$GITHUB_ENV"
+      - name: Acquire pinned public native source (no models)
+        shell: bash
+        run: python3 ci/validate.py fetch-source --work "$RUNNER_TEMP/tinyasr-source"
+      - name: Compile production Mac JVM with pinned Toolchain
+        shell: bash
+        run: python3 ci/validate.py compile --work "$RUNNER_TEMP/tinyasr-mac" --source "$RUNNER_TEMP/tinyasr-source"
+      - name: Check real production JAR / native ABI and attestation
+        shell: bash
+        run: python3 ci/validate.py artifact --work "$RUNNER_TEMP/tinyasr-mac"
+      - name: Obtain six exact public model inputs (ephemeral, no upload)
+        if: inputs.integration
+        shell: bash
+        run: python3 ci/validate.py fetch-models --work "$RUNNER_TEMP/tinyasr-models"
+      - name: Actual strict packaged JVM inference, no skips
+        if: inputs.integration
+        shell: bash
+        run: python3 ci/validate.py inference --work "$RUNNER_TEMP/tinyasr-mac" --models "$RUNNER_TEMP/tinyasr-models"
+      - name: Scope of result
+        if: always()
+        shell: bash
+        env:
+          INTEGRATION_SELECTED: ${{ inputs.integration }}
+        run: |
+          if [ "$INTEGRATION_SELECTED" = "true" ]; then
+            printf '%s\n' 'Inference was requested: only the explicit successful inference step is real-model evidence. Any failed/blocked earlier step is not a pass.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '%s\n' '**Real inference NOT RUN / NOT PASSED** (compile/artifact lane only).' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          printf '%s\n' 'No device/browser capture, Android runtime, cross-host publication, release or artifact upload.' >> "$GITHUB_STEP_SUMMARY"
