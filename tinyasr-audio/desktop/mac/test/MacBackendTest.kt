@@ -4,6 +4,10 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlin.test.*
 import kotlin.concurrent.atomics.*
+import kotlin.time.TimeSource
+import kotlin.time.TimeMark
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 
 @OptIn(ExperimentalAtomicApi::class)
 class MacBackendTest {
@@ -15,6 +19,9 @@ class MacBackendTest {
     private class Calls(private val fake:DesktopCalls=desktopHarnessCalls()):MacCalls {
         val prepares=AtomicInt(0);val starts=AtomicInt(0);val closes=AtomicInt(0)
         val closed=CompletableDeferred<Unit>()
+        val closeEntered=CompletableDeferred<Unit>()
+        var closeBarrier:CompletableDeferred<Unit>?=null
+        var closeNativeFault:Int?=null
         var startFailure:Throwable?=null
         var abortFailure:Throwable?=null
         var closeFailure:Throwable?=null
@@ -45,6 +52,9 @@ class MacBackendTest {
         }
         override fun close(token:Long,terminal:IntArray):Int {
             closes.incrementAndFetch()
+            closeNativeFault?.let{fake.abort(token,it)}
+            closeEntered.complete(Unit)
+            closeBarrier?.let{runBlocking{it.await()}}
             val r=fake.close(token,terminal);closed.complete(Unit)
             closeFailure?.let{throw it};return r
         }
@@ -132,6 +142,149 @@ class MacBackendTest {
             assertEquals("close-failed-after-release",failure.suppressedExceptions.single().message)
         }
         assertEquals(1,c.aborts.load());assertEquals(1,c.closes.load())
+    }
+
+
+    @Test fun lateLatchedHostFaultDuringPhysicalReleaseCannotDeliver()=runBlocking {
+        for(fault in listOf(CaptureFault.PermissionRevoked,CaptureFault.HostInactive)){
+            val h=Host();val c=Calls();val proceed=CompletableDeferred<Unit>();c.closeBarrier=proceed
+            var mic:Microphone?=null
+            val task=async {
+                assertFailsWith<CaptureException>{
+                    MicrophoneHost(MacCaptureBackend(h,c)).withMicrophone { m->
+                        mic=m;m.stop();m.chunks.collect()
+                    }
+                }.fault
+            }
+            try{
+                withTimeout(5000){c.closeEntered.await()}
+                assertEquals(CaptureRelease.Releasing,mic!!.state.value.release)
+                h.snapshot.value=MacAccess(PermissionObservation.Granted,true,fault)
+                proceed.complete(Unit)
+                assertEquals(fault,withTimeout(5000){task.await()})
+                assertEquals(CaptureOutcome.Aborted(fault),mic!!.state.value.outcome)
+                assertEquals(CaptureRelease.Released,mic!!.state.value.release)
+                assertEquals(1,c.closes.load());assertEquals(0,c.aborts.load())
+            }finally{proceed.complete(Unit);task.cancelAndJoin()}
+        }
+    }
+
+    @Test fun priorNativeFaultBeatsHostLatchDuringRelease()=runBlocking {
+        val h=Host();val c=Calls();val proceed=CompletableDeferred<Unit>();c.closeBarrier=proceed
+        c.closeNativeFault=DesktopResult.DEVICE_LOST
+        var mic:Microphone?=null
+        val task=async {
+            assertFailsWith<CaptureException>{
+                MicrophoneHost(MacCaptureBackend(h,c)).withMicrophone { m->
+                    mic=m;m.stop();m.chunks.collect()
+                }
+            }.fault
+        }
+        try{
+            withTimeout(5000){c.closeEntered.await()}
+            h.snapshot.value=MacAccess(PermissionObservation.Granted,true,CaptureFault.HostInactive)
+            proceed.complete(Unit)
+            assertEquals(CaptureFault.DeviceLost,withTimeout(5000){task.await()})
+            assertEquals(CaptureOutcome.Aborted(CaptureFault.DeviceLost),mic!!.state.value.outcome)
+            assertEquals(1,c.closes.load())
+        }finally{proceed.complete(Unit);task.cancelAndJoin()}
+    }
+
+    @Test fun hostLatchAfterReleaseSampleBeforeTerminalGateIsObserved()=runBlocking {
+        val c=Calls()
+        val grant=MacAccess(PermissionObservation.Granted,true)
+        val latched=MacAccess(PermissionObservation.Granted,true,CaptureFault.HostInactive)
+        val state=MutableStateFlow(grant)
+        val postCloseReads=AtomicInt(0)
+        val host=object:MacHostAccess{
+            override val snapshot:StateFlow<MacAccess> = object:StateFlow<MacAccess> by state {
+                override val value:MacAccess get() {
+                    // The first post-close sample is still Granted.
+                    // The next sample inside ScopedMicrophone terminal gate
+                    // sees the latched host change; no native handle remains.
+                    if(c.closed.isCompleted && postCloseReads.incrementAndFetch()>=2)return latched
+                    return grant
+                }
+            }
+            override suspend fun requestForUserAction()=grant
+        }
+        var mic:Microphone?=null
+        val failure=assertFailsWith<CaptureException>{
+            MicrophoneHost(MacCaptureBackend(host,c)).withMicrophone { m->
+                mic=m;m.stop();m.chunks.collect()
+            }
+        }
+        assertEquals(CaptureFault.HostInactive,failure.fault)
+        assertEquals(CaptureOutcome.Aborted(CaptureFault.HostInactive),mic!!.state.value.outcome)
+        assertTrue(postCloseReads.load()>=2)
+        assertEquals(1,c.closes.load());assertEquals(0,c.aborts.load())
+    }
+
+    private class FakeClock:TimeSource{
+        val nanos=AtomicLong(0)
+        override fun markNow():TimeMark {
+            val start=nanos.load()
+            return object:TimeMark{
+                override fun elapsedNow():Duration=(nanos.load()-start).nanoseconds
+            }
+        }
+    }
+    @Test fun exclusiveClaimRejectsElapsedDeadlineEvenWithHeldWatcher()=runBlocking {
+        for(revoke in listOf(false,true)){
+            val entered=CompletableDeferred<Unit>();val resume=CompletableDeferred<Unit>()
+            val clock=FakeClock();val observations=AtomicInt(0)
+            val grant=MacAccess(PermissionObservation.Granted,true)
+            val state=MutableStateFlow(grant)
+            val host=object:MacHostAccess{
+                override val snapshot:StateFlow<MacAccess> = object:StateFlow<MacAccess> by state{
+                    override val value:MacAccess get(){
+                        // Three prepare observations, then hold eager watcher.
+                        if(observations.incrementAndFetch()==4){entered.complete(Unit);runBlocking{resume.await()}}
+                        return state.value
+                    }
+                }
+                override suspend fun requestForUserAction()=grant
+            }
+            val c=Calls()
+            val permit=assertIs<Preparation.Prepared>(MacCaptureBackend(host,c,clock).prepare(MicrophoneRequest())).permit
+            try{
+                withTimeout(5000){entered.await()}
+                clock.nanos.store(1_150_000_000)
+                if(revoke)state.value=MacAccess(PermissionObservation.Denied,true,CaptureFault.PermissionRevoked)
+                val failure=withTimeout(5000){assertFailsWith<CaptureException>{permit.start()}}
+                assertEquals(if(revoke)CaptureFault.PermissionRevoked else CaptureFault.ScopeExpired,failure.fault)
+                assertEquals(1,c.closes.load());assertEquals(1,c.aborts.load())
+            }finally{
+                resume.complete(Unit);permit.abandon()
+            }
+            assertEquals(1,c.closes.load())
+        }
+    }
+
+
+    @Test fun cancelledOwningJobWinsOverElapsedPermitDeadline()=runBlocking {
+        val h=Host();val c=Calls();val clock=FakeClock()
+        val permitReady=CompletableDeferred<Unit>()
+        val verified=CompletableDeferred<Unit>()
+        val caller=launch {
+            val permit=assertIs<Preparation.Prepared>(
+                MacCaptureBackend(h,c,clock).prepare(MicrophoneRequest())).permit
+            try{
+                permitReady.complete(Unit)
+                awaitCancellation()
+            }finally{
+                withContext(NonCancellable){
+                    assertFailsWith<CancellationException>{permit.start()}
+                    permit.abandon()
+                    verified.complete(Unit)
+                }
+            }
+        }
+        withTimeout(5000){permitReady.await()}
+        clock.nanos.store(1_150_000_000)
+        caller.cancel()
+        withTimeout(5000){caller.join();verified.await()}
+        assertEquals(1,c.closes.load())
     }
 
     @Test fun unclaimedPermitExpiresAndClosesOnce()=runBlocking {

@@ -4,6 +4,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlin.concurrent.atomics.*
 import kotlin.time.TimeSource
+import kotlin.time.TimeMark
 import kotlin.time.Duration.Companion.seconds
 
 /** Internal host delegate; passive snapshots are host supplied, never
@@ -20,10 +21,18 @@ internal data class MacAccess(val permission:PermissionObservation,val foregroun
         permission==PermissionObservation.NotDetermined -> CaptureFault.PermissionUndetermined
         else -> CaptureFault.PermissionUnknown
     }
+    /** After initial grant, a later missing grant is a revocation rather
+     * than a new authorization attempt. Preserve explicit latched reason. */
+    fun captureFault():CaptureFault? = terminal ?: when {
+        !foreground -> CaptureFault.HostInactive
+        permission!=PermissionObservation.Granted -> CaptureFault.PermissionRevoked
+        else -> null
+    }
 }
 internal interface MacHostAccess {
-    /** The host must latch any revocation/focus loss as terminal until the
-     * next explicit request; a transient StateFlow update can be conflated. */
+    /** Cached synchronous, nonblocking and nonthrowing access only. The
+     * host must latch revocation/focus loss until next explicit request;
+     * transient StateFlow values can be conflated. No query or native call. */
     val snapshot:StateFlow<MacAccess>
     /** Called only inside the explicit user action. Must not return an unowned grant. */
     suspend fun requestForUserAction():MacAccess
@@ -56,6 +65,7 @@ private suspend fun settleRelease(abort:()->Unit,close:suspend ()->Unit):Result<
 internal class MacCaptureBackend(
     private val host:MacHostAccess,
     private val native:MacCalls=macHarnessCalls(),
+    private val permitClock:TimeSource=TimeSource.Monotonic,
 ):CaptureBackend {
     override val capabilities=CaptureCapabilities(CaptureSupport.Available,AuthorizationPath.PrepareStream)
     override suspend fun inspect()=AccessSnapshot(host.snapshot.value.permission)
@@ -69,7 +79,7 @@ internal class MacCaptureBackend(
         var primary:Throwable?=null
         val format=IntArray(2)
         try {
-            withContext(Dispatchers.Default) {
+            val startedAt=withContext(Dispatchers.Default) {
                 currentCoroutineContext().ensureActive()
                 host.snapshot.value.fault()?.let { throw CaptureException(it) }
                 check(native.version()==1)
@@ -80,12 +90,14 @@ internal class MacCaptureBackend(
                 host.snapshot.value.fault()?.let{throw CaptureException(it)}
                 val result=native.start(acquired)
                 if(result!=DesktopResult.OK)throw CaptureException(DesktopResult.fault(result)?:CaptureFault.BackendFailure)
+                val mark=permitClock.markNow()
                 currentCoroutineContext().ensureActive()
                 host.snapshot.value.fault()?.let{throw CaptureException(it)}
+                mark
             }
             currentCoroutineContext().ensureActive()
             val input=DesktopRingInput.adoptStarted(NativeAudioFormat(format[0],format[1]),native,token.load())
-            val permit=MacPrepared(host,scope,input)
+            val permit=MacPrepared(host,scope,input,startedAt)
             transferred=true
             return Preparation.Prepared(permit)
         }catch(failure:Throwable){
@@ -113,23 +125,26 @@ private class MacPrepared(
     private val host:MacHostAccess,
     private val scope:CoroutineScope,
     private val input:DesktopRingInput,
+    private val since:TimeMark,
 ):PreparedCapture {
-    private enum class Phase { Prepared, Transferred, Settled }
+    private enum class Phase { Prepared, Claiming, Transferred, Settled }
     private val phase=AtomicReference(Phase.Prepared)
     private val release=CompletableDeferred<Result<Unit>>()
-    private val since=TimeSource.Monotonic.markNow()
     private val watcher=scope.launch {
-        while(isActive){
-            val fault=host.snapshot.value.fault()
+        while(isActive && phase.load()!=Phase.Settled){
+            val fault=host.snapshot.value.captureFault()
             if(fault!=null){
                 val reason=if(fault==CaptureFault.HostInactive) DesktopResult.HOST_INACTIVE else DesktopResult.PERMISSION_REVOKED
                 if(phase.compareAndSet(Phase.Prepared,Phase.Settled)){
-                    settleUnclaimed(reason)
-                }else if(phase.load()==Phase.Transferred)input.signalFault(reason)
-                break
+                    settleUnclaimed(reason);break
+                }else if(phase.load()==Phase.Transferred){
+                    input.signalFault(reason);break
+                }
+                // Claiming owns the release/admission decision. Wait for
+                // it to settle rather than losing a latched host fault.
             }
-            // Bounded live preparation ownership; no unattended recording
-            // while a caller stores or delays claiming the scoped permit.
+            // Eager expiry is supplementary. Actual transfer rechecks the
+            // monotonic deadline while holding the exclusive claiming phase.
             if(since.elapsedNow()>=1.seconds && phase.compareAndSet(Phase.Prepared,Phase.Settled)){
                 settleUnclaimed(DesktopResult.ABORTED);break
             }
@@ -144,16 +159,36 @@ private class MacPrepared(
         Unit
     }
     override suspend fun start():CaptureBackendSession {
-        host.snapshot.value.fault()?.let { throw CaptureException(it) }
-        if(!phase.compareAndSet(Phase.Prepared,Phase.Transferred))throw CaptureException(CaptureFault.ScopeExpired)
+        // Check original structured owner as well as current context: the
+        // accepted coordinator may use NonCancellable solely for transfer.
+        if(!phase.compareAndSet(Phase.Prepared,Phase.Claiming)){
+            scope.coroutineContext.ensureActive()
+            currentCoroutineContext().ensureActive()
+            val fault=host.snapshot.value.captureFault()
+            scope.coroutineContext.ensureActive()
+            currentCoroutineContext().ensureActive()
+            throw CaptureException(fault?:CaptureFault.ScopeExpired)
+        }
         try {
-            // Transfer only. No permission request or driver start here.
-            val backend=BufferedCaptureSession(input,scope)
+            scope.coroutineContext.ensureActive()
+            currentCoroutineContext().ensureActive()
+            val fault=host.snapshot.value.captureFault()
+            scope.coroutineContext.ensureActive()
+            currentCoroutineContext().ensureActive()
+            fault?.let { throw CaptureException(it) }
+            // Exclusive admission owns this decision. Read time AFTER
+            // claiming and host observation, not in the expiry watcher.
+            // This monotonic reading is the deadline linearization point.
+            if(since.elapsedNow()>=1.seconds)throw CaptureException(CaptureFault.ScopeExpired)
+            val backend=BufferedCaptureSession(input,scope,postReleaseFault={host.snapshot.value.captureFault()})
+            check(phase.compareAndSet(Phase.Claiming,Phase.Transferred))
             return object:CaptureBackendSession {
                 // Rendezvous boundary: bounded worker on Default, no UI blocking
                 // by driver read/status/release and no extra PCM queue.
                 override val chunks=backend.chunks.flowOn(Dispatchers.Default).buffer(0)
                 override val faults=backend.faults
+                override fun terminalFault():CaptureFault? =
+                    backend.faults.value ?: host.snapshot.value.captureFault()?.let(backend::noteExternalFault)
                 override suspend fun stopProducer()=withContext(Dispatchers.Default){backend.stopProducer()}
                 override suspend fun close()=withContext(NonCancellable+Dispatchers.Default){
                     watcher.cancelAndJoin()
@@ -162,8 +197,16 @@ private class MacPrepared(
             }
         }catch(failure:Throwable){
             phase.store(Phase.Settled)
-            watcher.cancelAndJoin()
-            settleUnclaimed(DesktopResult.ABORTED)
+            // An expiry observer may be delayed. It has lost admission and
+            // cannot touch native resources once Settled; do not await it
+            // before settling the rejected claim.
+            watcher.cancel()
+            val reason=when((failure as? CaptureException)?.fault){
+                CaptureFault.HostInactive -> DesktopResult.HOST_INACTIVE
+                CaptureFault.PermissionRevoked -> DesktopResult.PERMISSION_REVOKED
+                else -> DesktopResult.ABORTED
+            }
+            settleUnclaimed(reason)
             release.await().exceptionOrNull()?.let{if(it!==failure)failure.addSuppressed(it)}
             throw failure
         }

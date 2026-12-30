@@ -27,6 +27,7 @@ internal class BufferedCaptureSession(
     private val chunkFrames: Int = 320,
     private val readFrames: Int = 480,
     private val pollMillis: Long = 2,
+    private val postReleaseFault: () -> CaptureFault? = { null },
 ) : CaptureBackendSession {
     init {
         require(chunkFrames in 1..1600 && readFrames in 1..4096 && pollMillis in 1..20)
@@ -41,8 +42,14 @@ internal class BufferedCaptureSession(
     override val faults: StateFlow<CaptureFault?> = mutableFault.asStateFlow()
     val saturatedFrames: Long get() = clipped.load()
 
+    /** Only cached host/terminal faults; no calls into native ownership. */
+    fun noteExternalFault(fault:CaptureFault):CaptureFault {
+        mutableFault.compareAndSet(null,fault)
+        return checkNotNull(mutableFault.value)
+    }
+
     private fun publishFault() {
-        input.fault?.let { mutableFault.compareAndSet(null, it) }
+        input.fault?.let(::noteExternalFault)
     }
 
     private val monitor = scope.launch {
@@ -127,6 +134,9 @@ internal class BufferedCaptureSession(
                 // A native close receipt can reveal a fault that won after
                 // worker EOF but before physical release settled.
                 settle { publishFault() }
+                // External host latch may change while physical release is
+                // pending; record it after native receipt and before settlement.
+                settle { postReleaseFault()?.let(::noteExternalFault) }
                 releaseSettled.complete(primary?.let { Result.failure(it) } ?: Result.success(Unit))
             }
             releaseSettled.await().getOrThrow()

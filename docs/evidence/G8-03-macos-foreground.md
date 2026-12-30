@@ -80,9 +80,12 @@ native prepare and physical start execute in caller's cancellable
 prepare; if cancellation happens during synchronous OS work, the local
 token remains owned and closes upon return, no start after cancellation
 between open and start. Actual start belongs in preparation rather than
-shielded scope claim. Claim is just nonprompt transfer. A launched,
-unclaimed preparation expires after a 1-second software budget (subject
-to scheduling/driver release); revoke/focus-loss aborts. No detached
+shielded scope claim. Claim is just nonprompt transfer. A launched, unclaimed preparation
+expires after a 1-second software budget measured from successful native
+start return, including dispatcher handoff. The actual exclusive claim
+checks this deadline after cached host/owner checks, independently of eager
+expiry watcher scheduling; physical release remains subject to driver
+responsiveness. Revoke/focus-loss aborts. No detached
 background work; the existing G8-01 coordinator retains cancellation,
 sticky outcome and independent release settlement.
 
@@ -250,6 +253,72 @@ The initial app must not be launched. Corrections and actual safe evidence:
   registered Native static capture_bridge/mac_capture/mac_miniaudio objects
   matched corresponding newly rebuilt C/JNI objects byte-for-byte. No app
   launch or capture. New artifacts supersede all initial pre-review builds.
+
+## Second independent HOLD: claim expiry and terminal publication
+
+Reviewer [second HOLD](https://github.com/ic-timon/tinyasr-kmp/pull/72#issuecomment-8226740239)
+reproduced two lifecycle violations on prior head, both JVM and Native:
+host HostInactive or PermissionRevoked latched while physical close
+was held (after the Mac watcher canceled) still published Delivered, and
+an already expired (>1.15 s) unclaimed permit could transfer while the
+expiry watcher was delayed.
+
+- Retain the current native close receipt and its first sticky fault,
+  then sample the cached host latch after physical close settles, prior
+  to memoized release result. Introduce a narrow **internal** default
+  CaptureBackendSession.terminalFault() observation seam; common
+  ScopedMicrophone samples this inside its existing terminal outcome
+  gate, not just before release or in a background observer. The default
+  returns actual faults.value. Mac override samples cached host state
+  and publishes a real sticky fault to the existing MutableStateFlow
+  only if no prior fault won; no synthetic StateFlow value override,
+  OS query, native call or freed-token access. Existing owner's
+  cancellation/consumer error priority and public API remain unchanged.
+- Deterministic held fake physical close, both host revocation and
+  foreground loss, yields typed Aborted, not Delivered, with actual
+  release already Released, one close and no extra native abort after
+  normal drain. A prior native DeviceLost receipt wins over the later
+  host reason. A distinct test makes the first post-release observation
+  still Granted and latches host fault before the terminal gate's second
+  observation: Aborted again. This closes the post-close sample to
+  terminal publication gap without relying on timed watcher execution.
+  The cached host latch sample in terminal gate is the terminal
+  observation point; no claim to atomically synchronize with OS state
+  outside the caller's delegated latch.
+- The exclusive Prepared → Claiming phase CAS owns transfer. Check
+  original owner and current Job, latched host fault, then monotonic
+  elapsed time within exclusive claim, before transfer. Deadline mark is
+  taken immediately on successful physical start return, not after
+  dispatcher handoff. The eager watcher can settle only Prepared; a
+  Claiming permit must decide itself. If expired, reject ScopeExpired,
+  settle unclaimed once and do not block waiting for a delayed observer
+  before cleanup. Cancellation and host latched reason retain priority
+  over expiration. Fake injected clock plus deterministic blocked
+  observer models delayed schedule (>1.15 s) without sleeping; expired
+  and revoked cases both reject, exactly one abort and close, repeated
+  abandon no duplicate. Another test cancels the actual owning Job with
+  elapsed deadline and checks CancellationException and single release.
+- Fresh isolated real Mac compile/link, actual JVM and Native test
+  suites: **165/165** (JVM 79 audio +4 core; Native 78 audio +4 core),
+  zero failures/skips/aborts. No actual valid hardware token operations;
+  valid ownership tests use inert injected driver. Common internal
+  contract/default seam and data-plane changes also compiled the isolated
+  four-target projection (JVM, Android, macosArm64, wasmJs). Actual safe
+  Android host tests **60/60** (56 audio +4 core), zero fail/skip;
+  no browser runtime. No new public API or project graph.
+- C/host/driver/guard sources and build script unchanged relative to
+  independent first-HOLD-reviewed head a464a238d60895a4c785fc55d5249bce6a637625.
+  Fresh C normal+ASan/UBSan owner/ring, exact host gate and private
+  context shim PASS; their unchanged prior compiled ASan/UBSan/TSan
+  owner/gate/exact helper probes re-executed PASS; current complete SPSC
+  ring/packet barrier TSan rebuilt and PASS, all bounded no diagnostics.
+  Actual app/JNI and fake JNI rebuilt byte-identically to corrected
+  first-HOLD artifacts; new exact app SHA-256
+  83ba3f4aa6d83fc06276df2225bd5852ea8ce7468519ec098d897b4d2758763b,
+  real JNI SHA-256
+  5b69c9d2b779a998ee7d0c0a07a470fcaef91bf231c8145f170c8012bd4d58cb.
+  No actual app launch, mic/permission/device access or release.
+  This remains a partial validation gate, not physical authorization.
 
 ## Separate physical gates (not performed)
 
