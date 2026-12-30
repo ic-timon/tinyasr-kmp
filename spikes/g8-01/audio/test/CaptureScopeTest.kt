@@ -22,6 +22,7 @@ private class FakeBackend : CaptureBackend {
     var startFault:CaptureFault?=null
     var beforeStart:suspend () -> Unit = {}
     var beforeStop:suspend () -> Unit = {}
+    var beforeRelease:suspend () -> Unit = {}
     val session=FakeSession()
     override suspend fun inspect(): AccessSnapshot { inspectCalls++; return observed }
     override suspend fun prepare(request: MicrophoneRequest): Preparation {
@@ -45,7 +46,7 @@ private class FakeBackend : CaptureBackend {
         fun emit(first:Long,vararg samples:Float) { check(queue.trySend(PcmChunk.copyOf(first,samples)).isSuccess) }
         fun eof() { queue.close() }
         override suspend fun stopProducer() { stops++; beforeStop(); queue.close() }
-        override suspend fun close() { releases++; queue.cancel() }
+        override suspend fun close() { releases++; queue.cancel(); beforeRelease() }
     }
 }
 
@@ -159,7 +160,7 @@ class CaptureScopeTest {
         assertEquals(1,b.prepareCalls); assertEquals(1,b.starts); assertEquals(1,b.abandons)
     }
 
-    @Test fun cancelledPendingWebLikePreparationDisposesLateResource() = runTest {
+    @Test fun cancelledPendingPromptingPreparationDisposesLateResource() = runTest {
         var late: (() -> Unit)?=null
         var calls=0
         var closed=0
@@ -249,4 +250,167 @@ class CaptureScopeTest {
             assertEquals(1,b.releases)
         }
     }
+    @Test fun revokeDuringReleaseWinsBeforeTerminalCommit() = runTest {
+        val b=FakeBackend(); val entered=CompletableDeferred<Unit>(); val proceed=CompletableDeferred<Unit>()
+        b.beforeRelease={entered.complete(Unit);proceed.await()}
+        var capture:Microphone?=null
+        val task=async {
+            assertFailsWith<CaptureException> {
+                MicrophoneHost(b).ready { withMicrophone(it) { mic ->
+                    capture=mic; mic.stop(); mic.chunks.collect{}
+                } }
+            }.fault
+        }
+        entered.await()
+        b.session.faults.value=CaptureFault.PermissionRevoked
+        runCurrent()
+        assertEquals(CaptureOutcome.Aborted(CaptureFault.PermissionRevoked),capture!!.state.value.outcome)
+        proceed.complete(Unit)
+        assertEquals(CaptureFault.PermissionRevoked,task.await())
+        assertEquals(1,b.releases)
+    }
+
+    @Test fun ownerCancellationDuringReleaseCannotDeliver() = runTest {
+        val b=FakeBackend(); val entered=CompletableDeferred<Unit>(); val proceed=CompletableDeferred<Unit>()
+        b.beforeRelease={entered.complete(Unit);proceed.await()}
+        var capture:Microphone?=null
+        val task=launch {
+            MicrophoneHost(b).ready { withMicrophone(it) { mic ->
+                capture=mic; mic.stop(); mic.chunks.collect{}
+                error("cancelled EOF returned")
+            } }
+        }
+        entered.await();task.cancel();proceed.complete(Unit);task.join()
+        assertTrue(task.isCancelled)
+        assertEquals(CaptureOutcome.Aborted(CaptureFault.Cancelled),capture!!.state.value.outcome)
+        assertEquals(1,b.releases)
+    }
+
+    @Test fun explicitCloseDuringReleaseWinsBeforeTerminalCommit() = runTest {
+        val b=FakeBackend(); val entered=CompletableDeferred<Unit>();val proceed=CompletableDeferred<Unit>()
+        b.beforeRelease={entered.complete(Unit);proceed.await()}
+        var capture:Microphone?=null
+        val task=async {
+            assertFailsWith<CaptureException> {
+                MicrophoneHost(b).ready { withMicrophone(it) { mic ->
+                    capture=mic; mic.stop(); mic.chunks.collect{}
+                } }
+            }.fault
+        }
+        entered.await()
+        val close=launch(start=CoroutineStart.UNDISPATCHED){capture!!.close()}
+        assertEquals(CaptureOutcome.Aborted(CaptureFault.ClosedBeforeEof),capture!!.state.value.outcome)
+        assertEquals(CaptureRelease.Releasing,capture!!.state.value.release)
+        assertFalse(close.isCompleted)
+        proceed.complete(Unit);close.join()
+        assertEquals(CaptureFault.ClosedBeforeEof,task.await())
+        assertEquals(CaptureRelease.Released,capture!!.state.value.release)
+        capture!!.close(); assertEquals(1,b.releases)
+    }
+
+    @Test fun copiedAuthorizationContextCannotBeClaimedByDetachedJobButChildCan() = runTest {
+        val b=FakeBackend()
+        MicrophoneHost(b).ready { config ->
+            val detached=SupervisorJob()
+            try {
+                val attempt=CoroutineScope(currentCoroutineContext().minusKey(Job)+detached).async {
+                    assertFailsWith<CaptureException>{withMicrophone(config){error("detached grant accepted")}}.fault
+                }
+                assertEquals(CaptureFault.ScopeExpired,attempt.await())
+                assertEquals(0,b.starts)
+            } finally { detached.cancelAndJoin() }
+            coroutineScope {
+                async { withMicrophone(config) { mic -> mic.stop();mic.chunks.collect{}
+                    assertEquals(CaptureOutcome.Delivered(0),mic.state.value.outcome)
+                } }.await()
+            }
+            assertEquals(CaptureFault.AlreadyConsumed,assertFailsWith<CaptureException>{withMicrophone(config){}}.fault)
+        }
+        assertEquals(1,b.starts);assertEquals(1,b.releases)
+    }
+
+    @Test fun failedReleaseCannotDeliverAndIsNotRetried() = runTest {
+        val b=FakeBackend(); var capture:Microphone?=null
+        b.beforeRelease={error("release failed")}
+        assertFailsWith<IllegalStateException> {
+            MicrophoneHost(b).ready { withMicrophone(it) { mic ->
+                capture=mic;mic.stop();mic.chunks.collect{}
+            } }
+        }
+        assertEquals(CaptureOutcome.Aborted(CaptureFault.BackendFailure),capture!!.state.value.outcome)
+        assertEquals(CaptureRelease.Failed,capture!!.state.value.release)
+        assertFailsWith<IllegalStateException>{capture!!.close()} // same failure, no retry
+        assertEquals(1,b.releases)
+    }
+
+    @Test fun convenienceActionHasSameAuthorizationAndLifecycle() = runTest {
+        val b=FakeBackend();val host=MicrophoneHost(b)
+        host.withMicrophone { mic ->
+            mic.stop();mic.chunks.collect{}
+            assertEquals(CaptureOutcome.Delivered(0),mic.state.value.outcome)
+        }
+        assertEquals(1,b.prepareCalls);assertEquals(1,b.starts);assertEquals(1,b.releases)
+        val denied=FakeBackend().apply { reject=CaptureFault.PermissionDenied }
+        assertEquals(CaptureFault.PermissionDenied,assertFailsWith<CaptureException> {
+            MicrophoneHost(denied).withMicrophone { error("denied capture entered") }
+        }.fault)
+        assertEquals(1,denied.prepareCalls);assertEquals(0,denied.starts)
+    }
+
+    @Test fun collectorOnlyCancellationDuringReleaseCannotDeliver() = runTest {
+        val b=FakeBackend();val entered=CompletableDeferred<Unit>();val proceed=CompletableDeferred<Unit>()
+        b.beforeRelease={entered.complete(Unit);proceed.await()}
+        assertEquals(CaptureFault.Cancelled,assertFailsWith<CaptureException> {
+            MicrophoneHost(b).ready { withMicrophone(it) { mic ->
+                mic.stop()
+                val reader=launch { mic.chunks.collect{} }
+                entered.await();reader.cancel();proceed.complete(Unit);reader.join()
+                assertTrue(currentCoroutineContext().isActive)
+                assertEquals(CaptureOutcome.Aborted(CaptureFault.Cancelled),mic.state.value.outcome)
+            } }
+        }.fault)
+        assertEquals(1,b.releases)
+    }
+
+    @Test fun revokedDuringFailingReleaseRetainsOriginalFault() = runTest {
+        val b=FakeBackend();val entered=CompletableDeferred<Unit>();val proceed=CompletableDeferred<Unit>()
+        b.beforeRelease={entered.complete(Unit);proceed.await();error("release failed")}
+        var capture:Microphone?=null
+        val task=async {
+            assertFailsWith<CaptureException> {
+                MicrophoneHost(b).ready { withMicrophone(it) { mic ->
+                    capture=mic;mic.stop();mic.chunks.collect{}
+                } }
+            }
+        }
+        entered.await();b.session.faults.value=CaptureFault.PermissionRevoked;runCurrent()
+        proceed.complete(Unit)
+        val failure=task.await()
+        assertEquals(CaptureFault.PermissionRevoked,failure.fault)
+        assertTrue(failure.suppressedExceptions.any{it.message=="release failed"})
+        assertEquals(CaptureOutcome.Aborted(CaptureFault.PermissionRevoked),capture!!.state.value.outcome)
+        assertEquals(1,b.releases)
+    }
+
+    @Test fun detachedOnlyAttemptAbandonsUnusedPermitAndWithContextChildIsValid() = runTest {
+        val b=FakeBackend()
+        MicrophoneHost(b).ready { config ->
+            val detached=SupervisorJob()
+            try {
+                val action=CoroutineScope(currentCoroutineContext().minusKey(Job)+detached).async {
+                    assertFailsWith<CaptureException> { withMicrophone(config){} }.fault
+                }
+                assertEquals(CaptureFault.ScopeExpired,action.await())
+            } finally { detached.cancelAndJoin() }
+        }
+        assertEquals(0,b.starts);assertEquals(1,b.abandons)
+        val c=FakeBackend()
+        MicrophoneHost(c).ready { config ->
+            withContext(CoroutineName("structured-child")) {
+                withMicrophone(config) { mic -> mic.stop();mic.chunks.collect{} }
+            }
+        }
+        assertEquals(1,c.starts);assertEquals(1,c.releases)
+    }
+
 }

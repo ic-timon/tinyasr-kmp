@@ -9,7 +9,7 @@ import tinyasr.audio.proposal.*
  * This compiles against the exact core contract; the recognizer is not run. */
 suspend fun atUserStart(
     micHost: MicrophoneHost,
-    asrConfig: TinyAsrConfig,
+    readyAsr: TinyAsr,
     controls: suspend (Microphone) -> Unit,
     render: (String) -> Unit,
     denied: (AuthorizationResult.Rejected) -> Unit,
@@ -23,9 +23,7 @@ suspend fun atUserStart(
                     // Cancel cancels this owning scope.
                     val actions = launch { controls(mic) }
                     try {
-                        withTinyAsr(asrConfig) { asr ->
-                            asr.recognize(mic, Language.auto()).collect { render(it.text) }
-                        }
+                        readyAsr.recognize(mic, Language.auto()).collect { render(it.text) }
                     } finally { actions.cancelAndJoin() }
                 }
             }
@@ -49,5 +47,22 @@ suspend fun pcmOnly(
                 finally { stopping.cancelAndJoin() }
             }
         }
+    }
+}
+
+
+// The host can open/prewarm its ASR before a user starts recording. The
+// convenient action path has the same scoped authorization semantics;
+// typed rejection/abort reaches the caller.
+suspend fun recognizeAtUserStart(
+    host: MicrophoneHost,
+    readyAsr: TinyAsr,
+    render: (String) -> Unit,
+    controls: suspend (Microphone) -> Unit,
+) = host.withMicrophone { mic ->
+    coroutineScope {
+        val stopping = launch { controls(mic) }
+        try { readyAsr.recognize(mic, Language.auto()).collect { render(it.text) } }
+        finally { stopping.cancelAndJoin() }
     }
 }

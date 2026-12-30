@@ -10,7 +10,7 @@ import tinyasr.proposal.PcmChunk
 enum class PermissionObservation { Granted, NotDetermined, Denied, Restricted, Unknown, NotApplicable }
 enum class DeviceObservation { Unknown, Available, Unavailable }
 enum class CaptureSupport { Available, Unsupported, Unknown }
-/** A prepared Web stream can already have live tracks during explicit authorization. */
+/** An expressly authorized prepare may prompt and acquire live resources on any backend. */
 enum class AuthorizationPath { HostPermission, ExplicitOpenAttempt, PrepareStream }
 data class CaptureCapabilities(
     val support: CaptureSupport,
@@ -45,7 +45,13 @@ sealed interface CaptureOutcome {
     data class Delivered(val frames: Long) : CaptureOutcome
     data class Aborted(val reason: CaptureFault) : CaptureOutcome
 }
-data class CaptureState(val phase: CapturePhase, val outcome: CaptureOutcome? = null)
+/** Independent resource settlement; Closed means logical admission has ended. */
+enum class CaptureRelease { NotStarted, Releasing, Released, Failed }
+data class CaptureState(
+    val phase: CapturePhase,
+    val outcome: CaptureOutcome? = null,
+    val release: CaptureRelease = CaptureRelease.NotStarted,
+)
 
 interface Microphone : AudioInput {
     val state: StateFlow<CaptureState>
@@ -60,7 +66,9 @@ interface Microphone : AudioInput {
  * inspect/capabilities must never prompt, enumerate or activate a device.
  * prepare is ONLY invoked by explicit host authorization action in caller
  * context. Backend owns every pending native/JS acquisition until returning
- * Prepared; cancellation/late completion must release acquired resources.
+ * Prepared; cancellation, revocation and late completion must release acquired resources.
+ * Every potentially prompting operation (including a device open or Web audio resume)
+ * belongs here, not in shielded start.
  */
 internal interface CaptureBackend {
     val capabilities: CaptureCapabilities
@@ -71,8 +79,8 @@ internal sealed interface Preparation {
     data class Prepared(val permit: PreparedCapture) : Preparation
     data class Rejected(val reason: CaptureFault, val observed: AccessSnapshot) : Preparation
 }
-/** Host/attempt-bound; start rechecks host/permission, never requests again.
- * start/abandon are bounded settlement operations; failure leaves permit
+/** Host/attempt-bound; start rechecks host/permission, must be proven nonprompt.
+ * start/abandon are short bounded settlement operations; failure leaves permit
  * responsible for any partially acquired resources. Success transfers
  * ownership to CaptureBackendSession. */
 internal interface PreparedCapture {

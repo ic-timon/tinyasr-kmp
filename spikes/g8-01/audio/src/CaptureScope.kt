@@ -13,6 +13,18 @@ import kotlin.coroutines.CoroutineContext
 private class AuthorizationScope(val config: AuthorizedMicrophoneConfig) :
     AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<AuthorizationScope>
+    lateinit var job: Job
+}
+
+private fun Job.owns(candidate: Job): Boolean {
+    val pending = ArrayDeque<Job>()
+    pending.add(this)
+    while (pending.isNotEmpty()) {
+        val next = pending.removeLast()
+        if (next === candidate) return true
+        next.children.forEach { pending.add(it) }
+    }
+    return false
 }
 
 /** Platform factory returns this host; no public constructor allowing forged grants. */
@@ -20,7 +32,18 @@ class MicrophoneHost internal constructor(private val backend: CaptureBackend) {
     val capabilities: CaptureCapabilities get() = backend.capabilities
     suspend fun inspect(): AccessSnapshot = backend.inspect()
 
-    /** Explicit user action only; may prompt or prepare live tracks (Web).
+    /** Convenience for an explicit user action when typed rejection is enough. */
+    suspend fun <T> withMicrophone(
+        request: MicrophoneRequest = MicrophoneRequest(),
+        block: suspend (Microphone) -> T,
+    ): T = withAuthorization(request) { authorization ->
+        when (authorization) {
+            is AuthorizationResult.Rejected -> throw CaptureException(authorization.reason)
+            is AuthorizationResult.Ready -> withMicrophone(authorization.config, block)
+        }
+    }
+
+    /** Explicit user action only; may prompt or prepare live resources (any backend).
      * No unscoped grant escapes: abandonment is shielded on scope exit. */
     suspend fun <T> withAuthorization(
         request: MicrophoneRequest = MicrophoneRequest(),
@@ -40,13 +63,17 @@ class MicrophoneHost internal constructor(private val backend: CaptureBackend) {
                     val owned = AuthorizedMicrophoneConfig(prepared.permit)
                     config = owned
                     currentCoroutineContext().ensureActive()
-                    withContext(AuthorizationScope(owned)) { block(AuthorizationResult.Ready(owned)) }
+                    val scope = AuthorizationScope(owned)
+                    withContext(scope) {
+                        scope.job = currentCoroutineContext().job
+                        block(AuthorizationResult.Ready(owned))
+                    }
                 } catch (failure: Throwable) {
                     primary = failure
                     throw failure
                 } finally {
                     runCatching { if (config != null) config.expire() else withContext(NonCancellable) { prepared.permit.abandon() } }.exceptionOrNull()?.let { cleanup ->
-                        if (primary != null) primary.addSuppressed(cleanup) else throw cleanup
+                        if (primary != null) { if (primary !== cleanup) primary.addSuppressed(cleanup) } else throw cleanup
                     }
                 }
             }
@@ -61,14 +88,22 @@ class AuthorizedMicrophoneConfig internal constructor(private val permit: Prepar
     private var expired = false
     private var capture: ScopedMicrophone? = null
 
-    internal suspend fun claim(): ScopedMicrophone {
-        if (currentCoroutineContext()[AuthorizationScope]?.config !== this)
+    internal fun requireOwner(context: CoroutineContext): Job {
+        val scope = context[AuthorizationScope]
+        val job = context.job
+        if (scope?.config !== this || !scope.job.owns(job))
             throw CaptureException(CaptureFault.ScopeExpired)
-        currentCoroutineContext().ensureActive()
+        context.ensureActive()
+        return job
+    }
+
+    internal suspend fun claim(owner: Job): ScopedMicrophone {
+        owner.ensureActive()
         // Shield only bounded non-prompt resource start/transfer, never
         // the pending platform authorization operation.
         return withContext(NonCancellable) {
             gate.withLock {
+                owner.ensureActive()
                 if (expired) throw CaptureException(CaptureFault.ScopeExpired)
                 if (claimed) throw CaptureException(CaptureFault.AlreadyConsumed)
                 claimed = true
@@ -76,10 +111,10 @@ class AuthorizedMicrophoneConfig internal constructor(private val permit: Prepar
                 try {
                     val session = permit.start()
                     acquired = session
-                    ScopedMicrophone(session).also { capture = it }
+                    ScopedMicrophone(session, owner).also { capture = it }
                 } catch (failure: Throwable) {
                     runCatching { if (acquired != null) acquired.close() else permit.abandon() }
-                        .exceptionOrNull()?.let(failure::addSuppressed)
+                        .exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
                     throw failure
                 }
             }
@@ -103,12 +138,12 @@ suspend fun <T> withMicrophone(
     block: suspend (Microphone) -> T,
 ): T = coroutineScope {
     // Assign in shield to avoid a successful start being lost at suspension
-    // return. claim checks identity in the inherited AuthorizationScope.
+    // return. Validate actual structured ancestry before replacing the caller Job.
     var capture: ScopedMicrophone? = null
     var primary: Throwable? = null
     try {
-        currentCoroutineContext().ensureActive()
-        withContext(NonCancellable) { capture = authorizedConfig.claim() }
+        val owner = authorizedConfig.requireOwner(currentCoroutineContext())
+        withContext(NonCancellable) { capture = authorizedConfig.claim(owner) }
         val mic = checkNotNull(capture)
         currentCoroutineContext().ensureActive()
         val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -128,16 +163,19 @@ suspend fun <T> withMicrophone(
             is CaptureException -> failure.fault
             else -> CaptureFault.ConsumerFailed
         }
-        runCatching { capture?.abortFromScope(reason) }.exceptionOrNull()?.let(failure::addSuppressed)
+        runCatching { capture?.abortFromScope(reason) }.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
         throw failure
     } finally {
         runCatching { capture?.close() }.exceptionOrNull()?.let { cleanup ->
-            if (primary != null) primary.addSuppressed(cleanup) else throw cleanup
+            if (primary != null) { if (primary !== cleanup) primary.addSuppressed(cleanup) } else throw cleanup
         }
     }
 }
 
-internal class ScopedMicrophone(private val backend: CaptureBackendSession) : Microphone {
+internal class ScopedMicrophone(
+    private val backend: CaptureBackendSession,
+    private val owner: Job,
+) : Microphone {
     private val gate = Mutex()
     private val mutableState = MutableStateFlow(CaptureState(CapturePhase.Recording))
     override val state: StateFlow<CaptureState> = mutableState.asStateFlow()
@@ -145,26 +183,50 @@ internal class ScopedMicrophone(private val backend: CaptureBackendSession) : Mi
     private var collected = false
     private var emitting = false
     private var frames = 0L
-    private var releaseAttempted = false
+    private var releasing: CompletableDeferred<Result<Unit>>? = null
+    private var stopping: CompletableDeferred<Result<Unit>>? = null
 
     private fun activeFailure(): CaptureException =
         CaptureException((state.value.outcome as? CaptureOutcome.Aborted)?.reason ?: CaptureFault.ScopeExpired)
 
-    private suspend fun releaseLocked() {
-        if (!releaseAttempted) {
-            releaseAttempted = true
-            backend.close()
+    /** Share exactly one release attempt; neither release nor its wait holds state gate. */
+    private suspend fun release() = withContext(NonCancellable) {
+        val (completion, first, pendingStop) = gate.withLock {
+            val existing = releasing
+            if (existing != null) Triple(existing, false, stopping)
+            else {
+                val created = CompletableDeferred<Result<Unit>>()
+                releasing = created
+                mutableState.value = state.value.copy(release = CaptureRelease.Releasing)
+                Triple(created, true, stopping)
+            }
         }
+        if (first) {
+            pendingStop?.await() // cancellation/close can mark outcome while stop settles
+            val result = runCatching { backend.close() }
+            gate.withLock {
+                mutableState.value = state.value.copy(release =
+                    if (result.isSuccess) CaptureRelease.Released else CaptureRelease.Failed)
+            }
+            completion.complete(result)
+        }
+        completion.await().getOrThrow()
     }
 
-    private suspend fun abortLocked(reason: CaptureFault) {
-        if (state.value.phase == CapturePhase.Closed) return
-        mutableState.value = CaptureState(CapturePhase.Closed, CaptureOutcome.Aborted(reason))
-        releaseLocked()
+    private fun markAbortLocked(reason: CaptureFault) {
+        if (state.value.phase != CapturePhase.Closed)
+            mutableState.value = state.value.copy(phase = CapturePhase.Closed, outcome = CaptureOutcome.Aborted(reason))
     }
 
     private suspend fun abort(reason: CaptureFault) = withContext(NonCancellable) {
-        gate.withLock { abortLocked(reason) }
+        val mustRelease = gate.withLock {
+            if (state.value.outcome is CaptureOutcome.Delivered) false
+            else {
+                markAbortLocked(backend.faults.value ?: if (!owner.isActive) CaptureFault.Cancelled else reason)
+                true
+            }
+        }
+        if (mustRelease) release()
     }
 
     internal suspend fun abortFromScope(reason: CaptureFault) = abort(reason)
@@ -172,7 +234,10 @@ internal class ScopedMicrophone(private val backend: CaptureBackendSession) : Mi
     internal suspend fun observeFault() {
         // Sticky fault wakes even if emitted before collector starts.
         val reason = backend.faults.filterNotNull().first()
-        abort(reason)
+        // The failed release, if any, is memoized and surfaced by collector/
+        // scope cleanup. It must not replace the original fault via a watcher
+        // child exception that cancels the parent.
+        runCatching { abort(reason) }
     }
 
     internal suspend fun requireUsable() = gate.withLock {
@@ -192,6 +257,7 @@ internal class ScopedMicrophone(private val backend: CaptureBackendSession) : Mi
             if (state.value.phase == CapturePhase.Closed) throw activeFailure()
             collected = true
         }
+        val collector = currentCoroutineContext().job
         try {
             backend.chunks.catch { failure ->
                 // Capture failure is typed, but caller/downstream
@@ -205,6 +271,8 @@ internal class ScopedMicrophone(private val backend: CaptureBackendSession) : Mi
             }.collect { chunk ->
                 gate.withLock {
                     if (state.value.phase == CapturePhase.Closed) throw activeFailure()
+                    owner.ensureActive()
+                    collector.ensureActive()
                     backend.faults.value?.let { throw CaptureException(it) }
                     if (emitting) throw CaptureException(CaptureFault.InvalidPcm)
                     if (chunk.firstFrame != frames || chunk.frameCount <= 0 ||
@@ -218,19 +286,54 @@ internal class ScopedMicrophone(private val backend: CaptureBackendSession) : Mi
                 try { emit(chunk) }
                 finally { withContext(NonCancellable) { gate.withLock { emitting = false } } }
             }
+            // EOF may race the producer's stop settlement. Wait outside gate.
+            val pending = gate.withLock { stopping }
+            pending?.await()?.getOrThrow()
+            gate.withLock {
+                if (state.value.phase == CapturePhase.Closed) throw activeFailure()
+                owner.ensureActive()
+                collector.ensureActive()
+                backend.faults.value?.let { throw CaptureException(it) }
+                if (state.value.phase != CapturePhase.Draining)
+                    throw CaptureException(CaptureFault.UnexpectedEnd)
+            }
             withContext(NonCancellable) {
+                try {
+                    release()
+                } catch (failure: Throwable) {
+                    val original = gate.withLock {
+                        markAbortLocked(backend.faults.value ?: if (!owner.isActive || !collector.isActive)
+                            CaptureFault.Cancelled else CaptureFault.BackendFailure)
+                        (state.value.outcome as CaptureOutcome.Aborted).reason
+                    }
+                    if (!owner.isActive || !collector.isActive) {
+                        try {
+                            owner.ensureActive()
+                            collector.ensureActive()
+                        } catch (cancelled: CancellationException) {
+                            if (cancelled !== failure) cancelled.addSuppressed(failure)
+                            throw cancelled
+                        }
+                    }
+                    if (original != CaptureFault.BackendFailure)
+                        throw CaptureException(original).also { it.addSuppressed(failure) }
+                    throw failure
+                }
+                // The terminal commit is AFTER resource settlement. A fault,
+                // canceled owner/collector or explicit abort can win until here.
                 gate.withLock {
                     if (state.value.phase == CapturePhase.Closed) throw activeFailure()
-                    backend.faults.value?.let { throw CaptureException(it) }
-                    if (state.value.phase != CapturePhase.Draining)
-                        throw CaptureException(CaptureFault.UnexpectedEnd)
-                    try {
-                        releaseLocked()
-                        mutableState.value = CaptureState(CapturePhase.Closed, CaptureOutcome.Delivered(frames))
-                    } catch (failure: Throwable) {
-                        mutableState.value = CaptureState(CapturePhase.Closed, CaptureOutcome.Aborted(CaptureFault.BackendFailure))
-                        throw failure
+                    val fault = backend.faults.value ?: if (!owner.isActive || !collector.isActive)
+                        CaptureFault.Cancelled else null
+                    if (fault != null) {
+                        markAbortLocked(fault)
+                        if (fault == CaptureFault.Cancelled) {
+                            owner.ensureActive()
+                            collector.ensureActive()
+                        }
+                        throw CaptureException(fault)
                     }
+                    mutableState.value = state.value.copy(phase = CapturePhase.Closed, outcome = CaptureOutcome.Delivered(frames))
                 }
             }
         } catch (failure: Throwable) {
@@ -239,21 +342,33 @@ internal class ScopedMicrophone(private val backend: CaptureBackendSession) : Mi
                 is CaptureException -> failure.fault
                 else -> CaptureFault.ConsumerFailed
             }
-            runCatching { abort(reason) }.exceptionOrNull()?.let(failure::addSuppressed)
+            runCatching { abort(reason) }.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
             throw failure
         }
     }
 
     override suspend fun stop() = withContext(NonCancellable) {
-        gate.withLock {
-            if (state.value.phase != CapturePhase.Recording) return@withLock
-            try {
-                backend.stopProducer()
-                mutableState.value = CaptureState(CapturePhase.Draining)
-            } catch (failure: Throwable) {
-                runCatching { abortLocked(CaptureFault.BackendFailure) }.exceptionOrNull()?.let(failure::addSuppressed)
-                throw failure
+        val (completion, first) = gate.withLock {
+            if (state.value.phase != CapturePhase.Recording) return@withContext
+            val existing = stopping
+            if (existing != null) existing to false
+            else CompletableDeferred<Result<Unit>>().also { stopping = it } to true
+        }
+        if (first) {
+            val result = runCatching { backend.stopProducer() }
+            gate.withLock {
+                if (result.isSuccess && state.value.phase == CapturePhase.Recording)
+                    mutableState.value = state.value.copy(phase = CapturePhase.Draining)
+                else if (result.isFailure)
+                    markAbortLocked(backend.faults.value ?: CaptureFault.BackendFailure)
             }
+            completion.complete(result)
+        }
+        try { completion.await().getOrThrow() }
+        catch (failure: Throwable) {
+            runCatching { abort(CaptureFault.BackendFailure) }.exceptionOrNull()
+                ?.takeIf { it !== failure }?.let(failure::addSuppressed)
+            throw failure
         }
     }
 

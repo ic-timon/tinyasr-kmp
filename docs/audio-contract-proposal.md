@@ -17,18 +17,23 @@ The proposed audio contract, currently under the experimental
 `tinyasr.audio.proposal` namespace, keeps the accepted task-first shape:
 
 ```kotlin
+// Open/prewarm ASR in the host's existing lifetime before the recording click.
 // Invoked by the host's explicit user action, NOT on app startup.
 micHost.withAuthorization { grant ->
     when (grant) {
         is AuthorizationResult.Rejected -> showUnavailable(grant)
         is AuthorizationResult.Ready -> withMicrophone(grant.config) { mic ->
-            withTinyAsr(asrConfig) { asr ->
-                asr.recognize(mic, Language.auto()).collect { render(it.text) }
-            }
+            readyAsr.recognize(mic, Language.auto()).collect { render(it.text) }
         }
     }
 }
 ```
+
+For the usual action, `micHost.withMicrophone { mic -> ... }` is proposed as
+a convenience over the identical scoped mechanism; rejected authorization throws
+a typed CaptureException. The advanced path above retains the actual rejection
+observation for UI. Prepare/load/prewarm ASR before requesting user capture so
+a microphone is not running while a model loads unnecessarily.
 
 A sibling UI/control coroutine calls `mic.stop()`; Cancel cancels the owning
 task. The complete separately compiled examples in
@@ -68,23 +73,28 @@ distinguish a restriction; denial alone does not imply permanent restriction.
 `withAuthorization` is an explicit foreground user-start action. It invokes
 the injected host's `prepare` once in caller context (no hidden dispatcher hop).
 A Ready token is opaque, single attempt, bound to its authorization coroutine
-scope and host/backend. Unused tokens expire with that scope, including on
+scope and host/backend. The caller must be an actual structured Job descendant
+of that scope; copying coroutine context to a detached Job does not confer access.
+Unused tokens expire with that scope, including on
 cancellation. `withMicrophone(config)` consumes the token, rechecks current
 authorization/host activity, opens the session without prompting again, and
 closes resources even when acquisition/caller cancellation races. It cannot
 be stashed for subsequent recordings. Each new recording requires another
 explicit user action. The first release candidate is foreground-only, default
-route, with no sink and no auto-restart. A Web prepare operation is the explicit
-exception to permission-before-open: it may already own active tracks while
-the user-authorized prepare is pending, not during passive inspection.
+route, with no sink and no auto-restart. Every potentially prompting open or activation operation belongs inside explicit,
+cancellable prepare, including Web getUserMedia/AudioContext resume and applicable
+Windows device access. A prepare may already own active resources while the
+user-authorized attempt is pending, never during passive inspection.
+The backend must dispose of late acquisitions after cancellation, revocation or
+expiry; only a proven short nonprompt start/transfer is shielded.
 
 The internal adapter has four responsibilities:
 
 1. capability/inspect (no sensitive acquisition);
 2. caller-context prepare (may request using host delegate, or open a prepared
-   Web stream); it owns pending resources until transfer, including cleanup of
+   stream/device where access may itself prompt); it owns pending resources until transfer, including cleanup of
    late callbacks after cancellation;
-3. bounded nonprompt start/abandon of the attempt; start rechecks permission and
+3. short bounded, proven nonprompt start/abandon of the attempt; start rechecks permission and
    host validity, failure cleans partially acquired resources; success transfers
    an owned session;
 4. session emits serialized PCM and a sticky first fault, stops its producer
@@ -104,12 +114,20 @@ or `Recording/Draining → Closed(Aborted(reason))`. Preparing is outside the
 capture state machine, returned as authorization result. There is one
 collector per capture attempt, no replay. The host observes a
 `StateFlow<CaptureState>`; this is capture/PCM outcome, **not** an ASR
-recognition success signal. Capture phase is not a permission status.
+recognition success signal. Capture phase is not a permission status. `Closed` means logical admission
+closed; `CaptureRelease` separately reports NotStarted/Releasing/Released/Failed.
+Do not equate an early Closed(Aborted) state with settled cleanup, or infer an
+OS privacy indicator is off (other host streams may exist). A failed release
+is retained and surfaced, not silently retried.
 
 - Stop: halt production, release producer as required, then deliver bounded
   tail in order and close the PCM stream normally. Stop returns without waiting
   for the collector, including calls made by that collector. EOF is a success
-  only during draining, after actual release. The recognizer may subsequently
+  only during draining, after actual release. Terminal delivery commits after release
+  settlement, rechecking sticky fault and active owning/collector Jobs; explicit
+  abort or cancellation/revocation observed before commit wins, with the first
+  recorded abort retained. The state gate is never held while releasing or awaiting
+  stop settlement. The recognizer may subsequently
   finish its own tail or fail independently.
 - Cancel/close, revoke, lost device, host inactive, interruption, privacy mute,
   overrun or backend error: abort, release, wake pending input and report typed
@@ -117,7 +135,8 @@ recognition success signal. Capture phase is not a permission status.
   may be in flight. No normal EOF/ASR-success inference from an aborted source;
   no resume automatically. Cancellation stays cancellation and downstream
   exceptions remain the caller's exceptions.
-- Repeated stop/close are idempotent; a duplicate collector is rejected without
+- Repeated stop/close do not repeat underlying stop/release (a failed release
+  remains observable to repeated close); a duplicate collector is rejected without
   stopping its predecessor. Scope exit without successful collection/drain
   is an abort, not a zero-frame successful recording. Release has one attempt;
   a release failure cannot mark normal EOF successful. Actual adapters must
@@ -150,9 +169,9 @@ proven for each target/architecture at its later gates.
 | Android phone/tablet, Activity/Compose | `AndroidMicrophoneHost(activity, runtimePermissionLauncher, foregroundState)`: host queries `checkSelfPermission(RECORD_AUDIO)`; user action host launcher handles rationale/request, then adapter starts AudioRecord only after current foreground/grant check. | Host manifest RECORD_AUDIO and runtime permission API23+. shouldShowRequestPermissionRationale false is not universal permanent-denial status (also first request). Runtime revoke, one-time permission, mic privacy toggle, lifecycle loss, busy/disconnect/silenced or AudioRecord read errors are explicit aborts where observable. Foreground-only default; no FGS or notification/storage permissions added. If host later needs microphone FGS, target34 service type microphone and FOREGROUND_SERVICE_MICROPHONE permissions plus while-in-use restrictions; Android target31+ FGS background start restrictions and target34 permission enforcement are host-owned separate design, not config switch. |
 | iOS/iPadOS | `AppleMobileMicrophoneHost(scene, permissionDelegate, audioSessionLease)`: AVAudioApplication permission API on iOS17+, AVAudioSession legacy path; explicit user request by host, AVAudioEngine tap only after authorization and session lease. | NSMicrophoneUsageDescription in host Info.plist; missing usage declaration is configuration error to detect before the OS request where possible. Scene foreground, actual route/session category/mode/activation chosen by host; release only session resources owned by capture; do not deactivate another host activity's shared AVAudioSession. Observe permission revocation, interruption/route loss; no automatic resume after call/device change. |
 | macOS JVM or Native desktop/tablet-like host | `MacMicrophoneHost(hostIdentity, permissionDelegate, foregroundState)`: AVCaptureDevice audio authorization status and host-bound request; actual backend CoreAudio/miniaudio later. | TCC attributed to actual signed/bundled/executing host, not a standalone JVM/native library grant. Usage description where required; App Sandbox microphone `com.apple.security.device.microphone` differs from Hardened Runtime audio input `com.apple.security.device.audio-input` where applicable. Signing/entitlements are host responsibility. A terminal test or JVM permission result cannot certify a signed app. Denial/restriction, unavailable input, route loss abort; do not edit TCC. |
-| Windows desktop/tablet | `WindowsMicrophoneHost(window, privacyDelegate, foregroundState)`: where no portable status query applies, Unknown + ExplicitOpenAttempt through WASAPI backend; packaged capabilities where required. | App model matters: packaged/AppContainer microphone capability versus unpackaged Win32 desktop privacy and organization policies (including newer Windows11 controls). No universal request dialog or permission flag. Report observable access-denied/policy only if distinguishable; device busy/absent/service unavailable independent. Do not enable system privacy/registry/group policy. |
+| Windows desktop/tablet | `WindowsMicrophoneHost(window, privacyDelegate, foregroundState)`: where no portable status query applies, Unknown + explicit authorized WASAPI access; use PrepareStream for policy/host paths where resource access can prompt, ExplicitOpenAttempt only if demonstrably nonprompt; packaged capabilities where required. | App model matters: packaged/AppContainer microphone capability versus unpackaged Win32 desktop privacy and organization policies (including newer Windows11 controls). Windows 11 24H2+ managed unpackaged Win32 controls can show a consent prompt on resource access; that access must run in cancellable prepare, never shielded start. No universal request dialog or permission flag. Report observable access-denied/policy only if distinguishable; device busy/absent/service unavailable independent. Do not enable system privacy/registry/group policy. |
 | Linux desktop/tablet | `LinuxMicrophoneHost(window, audioSessionDelegate, foregroundState)`: Unknown or NotApplicable only if genuinely supported by context; explicit session/open through PipeWire/PulseAudio/ALSA/miniaudio backend. | Session manager, permissions, Flatpak/container policy, service, device access are host/environment-specific. Flatpak exposes PulseAudio socket permissions; portals depend on actual application/session and no generic XDG microphone permission portal is assumed. Do not change groups, sudo/chmod/devices or sandbox permissions. Distinguish access denial from no audio server/device; no universal prompt. |
-| Web phone/tablet/desktop | `WebMicrophoneHost(document, userActionDelegate, contextLease)`: secure context + policy check; user click invokes getUserMedia (prepare may acquire tracks), AudioContext resume if required by browser gesture policy; transfer prepared stream only to scoped capture. | HTTPS/secure context and iframe Permissions Policy/delegation; permission query unsupported varies, Unknown is valid. User action required by SDK policy (not a blanket spec claim every getUserMedia needs activation). Prompt may never settle; cancellation must not block on browser promise, late success stops every owned track. Observe track ended/mute, visibility/navigation, context failure; release owned tracks/worklet/context without closing borrowed context; no automatic restart. Browser supports input independently of WASM ASR; no SharedArrayBuffer assumption. |
+| Web phone/tablet/desktop | `WebMicrophoneHost(document, userActionDelegate, contextLease)`: secure context + policy check; user click invokes getUserMedia (prepare may acquire tracks), AudioContext resume if required by browser gesture policy (all potentially prompting work in prepare); transfer prepared stream only to scoped capture. | HTTPS/secure context and iframe Permissions Policy/delegation; permission query unsupported varies, Unknown is valid. User action required by SDK policy (not a blanket spec claim every getUserMedia needs activation). Prompt may never settle; cancellation must not block on browser promise, late success stops every owned track. Observe track ended/mute, visibility/navigation, context failure; release owned tracks/worklet/context without closing borrowed context; no automatic restart. Browser supports input independently of WASM ASR; no SharedArrayBuffer assumption. |
 
 For example, the Android host binds its actual Activity Result launcher;
 iOS passes the owning scene and its AVAudioSession lease; desktop binds the
@@ -173,7 +192,8 @@ Primary platform references (policy details should be rechecked at implementatio
   [sandbox microphone entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.device.microphone),
   [hardened-runtime audio input entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.device.audio-input).
 - Microsoft [app capability declarations](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/app-capability-declarations),
-  [desktop app privacy access](https://learn.microsoft.com/en-us/windows/client-management/manage-desktop-app-privacy-access).
+  [desktop app privacy access](https://learn.microsoft.com/en-us/windows/client-management/manage-desktop-app-privacy-access),
+  [enable device capabilities](https://learn.microsoft.com/en-us/windows/apps/develop/devices-sensors/enable-device-capabilities).
 - [Flatpak sandbox permissions](https://docs.flatpak.org/en/latest/sandbox-permissions.html),
   [XDG Desktop Portal APIs](https://flatpak.github.io/xdg-desktop-portal/docs/).
 - W3C [Media Capture and Streams](https://www.w3.org/TR/mediacapture-streams/),
@@ -185,7 +205,8 @@ Primary platform references (policy details should be rechecked at implementatio
    separately, with identical task-first call shape and independent use.
 2. **Scoped host authorization** (recommended): explicit action with
    `withAuthorization` + `withMicrophone`, opaque one-attempt token, real
-   platform-specific host delegates; Web may prepare tracks during action.
+   platform-specific host delegates; any potentially prompting backend may prepare
+   live resources during action (not solely Web).
    Alternative unscoped cached grant makes stale permissions/resource leaks
    harder to prevent.
 3. **Orthogonal observations and typed failure** (recommended): do not expose
