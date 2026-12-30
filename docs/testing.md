@@ -60,9 +60,9 @@ publication and compiler friend access to the actual KLIB, never a normal
 public SDK consumer claim. G2-03 adds actual JVM macOS ARM64 packaged
 resource loading and [independent CLI artifact verification](../spikes/g2-03-consumer/README.md)
 using a test-only compiler friend path. Unit tests cover bounded manifest,
-extraction, digest/Mach-O, permission and concurrent isolated paths;
+extraction, digest/Mach-O, trusted POSIX ancestry, permission and concurrent isolated paths;
 the standalone app tests real packaged inference and LID, resource
-shadowing, corrupt artifacts, concurrent load and separate classloaders.
+shadowing, corrupt artifacts, unsafe temp ancestry, concurrent load and separate classloaders.
 Do not substitute a manual dylib path for this gate.
 
 For an isolated clean run:

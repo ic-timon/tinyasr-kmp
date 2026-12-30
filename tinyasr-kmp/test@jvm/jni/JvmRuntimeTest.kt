@@ -66,6 +66,40 @@ class JvmRuntimeTest {
         finally { Files.delete(symlink) }
     }
 
+    @Test fun rejectsNonstickyWritableRootAndAncestorWithoutOpeningInput() = privateRoot { root ->
+        val unsafe = Files.createDirectory(root.resolve("unsafe"))
+        val nested = Files.createDirectory(unsafe.resolve("private"),
+            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
+        Files.setAttribute(unsafe, "unix:mode", 0x1ff)
+        try {
+            for (candidate in listOf(unsafe, nested)) {
+                val source = object : java.io.InputStream() {
+                    override fun read(): Int = error("untrusted directory reached input")
+                }
+                assertFailsWith<IllegalArgumentException> { RuntimeExtraction.extract(candidate, manifest(), source) }
+                assertEquals(if (candidate == unsafe) 1L else 0L, Files.list(candidate).use { it.count() })
+            }
+        } finally {
+            Files.setAttribute(unsafe, "unix:mode", 0x1c0)
+            Files.delete(nested)
+            Files.delete(unsafe)
+        }
+    }
+
+    @Test fun acceptsTrustedStickyAndPrivateAncestry() = privateRoot { root ->
+        val sticky = Files.createDirectory(root.resolve("sticky"))
+        Files.setAttribute(sticky, "unix:mode", 0x3ff)
+        try {
+            RuntimeExtraction.extract(sticky, manifest(), header.inputStream()).use {
+                assertEquals(sticky, it.library.parent.parent)
+            }
+            // Actual root-owned sticky system temp, never alter its mode.
+            RuntimeExtraction.extract(Path.of("/private/tmp"), manifest(), header.inputStream()).use {
+                assertEquals(Path.of("/private/tmp"), it.library.parent.parent)
+            }
+        } finally { Files.delete(sticky) }
+    }
+
     @Test fun simultaneousExtractionNeverSharesOrOverwritesFiles() = privateRoot { root ->
         val pool = Executors.newFixedThreadPool(4)
         try {

@@ -87,15 +87,28 @@ production JVM entry.
   and bindings, not classpath lookup or a supplied path. Reject duplicate,
   missing or unexpected native entries. Strict length and SHA while
   streaming into an exclusive owner-only private directory under the
-  resolved JVM temporary root; reject a final symlinked root, never reuse
-  or overwrite an existing executable, or create a shared persistent
-  cache. The mapped macOS file is unlinked on success and failure,
+  resolved JVM temporary root. Reject a final symlinked root, and
+  validate every physical directory from filesystem root to the resolved
+  temp root with NOFOLLOW unix uid/mode: directory type, owner root or
+  effective UID (fixed macOS /usr/bin/id -u), and no group/world write
+  unless sticky and trusted-owner. A 0700 child of a 0777 nonsticky
+  ancestor is unsafe. Trusted root-owned sticky /private/tmp is valid.
+  Unknown attributes or identity are rejected. Do not reuse/overwrite an
+  existing executable or create a shared persistent cache. The mapped macOS file is unlinked on success and failure,
   after System.load returns. A single synchronized state per classloader
-  caches success or failure; never retry a partially loaded binary.
+  caches success or failure; latch attempted state before any loading,
+  including fatal JVM errors that propagate rather than being converted
+  to typed transport errors. Never retry a partially loaded binary.
+  Do not mix manual/raw/test native loading and automatic packaged
+  loading in the same classloader: JNI prebound methods cannot be
+  re-attributed by this loader, even when ABI versions match.
   Independently defined classloaders get independent extraction paths.
   Actual separate classloaders passed ABI resolution; no guarantee about
   hot reload, arbitrary classloader designs, classloader unloading,
-  fat JAR rewriting or malicious same-process/same-user interference.
+  fat JAR rewriting, setuid JVM deployments or malicious
+  same-process/same-user/root interference. This is a POSIX ancestry
+  check on a trusted host, not an ACL audit, mount-security or general
+  filesystem race guarantee; hostile ACLs/mounts/admin are out of scope.
 - Current link deployment minimum = macOS 27.2 from the validated Xcode
   SDK. Older macOS, Intel Mac, Windows/Linux, alternate JDKs and general
   distribution/signing remain unverified; do not infer target support.

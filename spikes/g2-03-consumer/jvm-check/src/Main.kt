@@ -239,8 +239,34 @@ private fun loadFromPackageConcurrently() {
         check(type.protectionDomain.codeSource.location != negativeDir.resolve("shadow.jar").toURI().toURL())
         type.getMethod("ensureLoaded").invoke(type.getField("INSTANCE").get(null))
     }
+    val testRoot = Files.createTempDirectory(temp.toRealPath(), "tinyasr-check-")
+    val unsafe = Files.createDirectory(testRoot.resolve("unsafe"))
+    val nested = Files.createDirectory(unsafe.resolve("private"),
+        java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")))
+    Files.setAttribute(unsafe, "unix:mode", 0x1ff)
+    val originalTemp = System.getProperty("java.io.tmpdir")
+    try {
+        for (candidate in listOf(unsafe, nested)) {
+            System.setProperty("java.io.tmpdir", candidate.toString())
+            URLClassLoader(urls, ClassLoader.getPlatformClassLoader()).use { child ->
+                val type = child.loadClass("tinyasr.internal.jni.JvmRuntime")
+                val instance = type.getField("INSTANCE").get(null)
+                repeat(2) {
+                    val failure = runCatching { type.getMethod("ensureLoaded").invoke(instance) }.exceptionOrNull()
+                    val cause = (failure as? java.lang.reflect.InvocationTargetException)?.cause
+                    check(cause?.javaClass?.name == "tinyasr.internal.transport.TransportFailure")
+                    check(cause.javaClass.getMethod("getKind").invoke(cause).toString() == "UNSUPPORTED")
+                }
+            }
+            check(Files.list(candidate).use { it.count() } == if (candidate == unsafe) 1L else 0L)
+        }
+    } finally {
+        System.setProperty("java.io.tmpdir", originalTemp)
+        Files.setAttribute(unsafe, "unix:mode", 0x1c0)
+        Files.delete(nested); Files.delete(unsafe); Files.delete(testRoot)
+    }
     check(pending() == before)
-    println("Two separate classloader loads, five malformed JARs/repeated failure, resource shadow rejection and cleanup passed")
+    println("Two separate classloader loads, five malformed JARs/repeated failure, resource shadow rejection, unsafe temp roots/ancestors and cleanup passed")
 }
 
 fun main() = runBlocking {

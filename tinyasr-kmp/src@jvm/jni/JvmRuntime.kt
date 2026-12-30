@@ -11,6 +11,7 @@ import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.util.jar.JarFile
+import java.util.concurrent.TimeUnit
 import tinyasr.internal.transport.TransportFailure
 import tinyasr.internal.transport.TransportFailureKind
 import tinyasr.internal.transport.TransportOperation
@@ -49,6 +50,43 @@ internal data class RuntimeManifest(val size: Int, val sha256: String) {
     }
 }
 
+/**
+ * POSIX pathname protection on trusted macOS hosts. Resolve system aliases
+ * (e.g. /var -> /private/var) once, then inspect every physical ancestor.
+ * A private child is not enough if another UID can rename its ancestor.
+ * This is not an ACL audit or protection against the same UID/root/JVM.
+ */
+private fun trustedTempRoot(root: Path): Path {
+    require(Files.isDirectory(root, NOFOLLOW_LINKS)) { "runtime temp root is not a real directory" }
+    val physical = root.toRealPath()
+    // macOS's fixed system id tool reports effective uid, unlike the JDK's
+    // UnixSystem#getUid (real uid). No shell or PATH search. Fail closed if
+    // unsupported/unavailable; an ordinary trusted JVM inherits its euid
+    // into the child. No setuid JVM deployment is supported.
+    val process = ProcessBuilder("/usr/bin/id", "-u").redirectError(ProcessBuilder.Redirect.DISCARD).start()
+    val uid = try {
+        require(process.waitFor(5, TimeUnit.SECONDS) && process.exitValue() == 0) { "cannot determine runtime uid" }
+        process.inputStream.use { stream ->
+            val value = stream.readNBytes(32).decodeToString().trim()
+            require(value.isNotEmpty() && value.all { it in '0'..'9' }) { "invalid runtime uid" }
+            requireNotNull(value.toLongOrNull()?.takeIf { it in 0..0xffff_ffffL }) { "invalid runtime uid" }
+        }
+    } finally {
+        if (process.isAlive) process.destroyForcibly()
+    }
+    for (directory in generateSequence(physical) { it.parent }.toList().asReversed()) {
+        val attributes = Files.readAttributes(directory, "unix:uid,mode", NOFOLLOW_LINKS)
+        val owner = (attributes["uid"] as? Int)?.toUInt()?.toLong()
+        val mode = attributes["mode"] as? Int
+        require(owner != null && mode != null && mode and 0xf000 == 0x4000) { "unknown runtime temp directory attributes" }
+        require(owner == 0L || owner == uid) { "untrusted runtime temp directory owner" }
+        // group/world write bits 0022; sticky bit 01000. Trusted sticky
+        // /private/tmp is allowed; nonsticky shared ancestors are not.
+        require(mode and 0x12 == 0 || mode and 0x200 != 0) { "unsafe writable runtime temp ancestor" }
+    }
+    return physical
+}
+
 /** One private, exclusive extraction per classloader; never search a user
  * cache or accept a caller-provided dylib. Same-user malicious processes
  * and attacker-controlled JARs/JVMs are outside this integrity boundary. */
@@ -60,11 +98,7 @@ internal class RuntimeExtraction private constructor(val library: Path, private 
 
     companion object {
         fun extract(root: Path, manifest: RuntimeManifest, source: InputStream): RuntimeExtraction {
-            // /var and other system temp aliases are resolved once. Refuse
-            // an explicitly symlinked root itself; create only a private
-            // child with atomically assigned owner-only permissions.
-            require(Files.isDirectory(root, NOFOLLOW_LINKS)) { "runtime temp root is not a real directory" }
-            val parent = root.toRealPath()
+            val parent = trustedTempRoot(root)
             val directory = Files.createTempDirectory(parent, "tinyasr-jni-", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
             val library = directory.resolve("libtinyasr-jni.dylib")
             val result = RuntimeExtraction(library, directory)
@@ -108,11 +142,16 @@ internal class RuntimeExtraction private constructor(val library: Path, private 
 internal object JvmRuntime {
     private val gate = Any()
     private var loaded = false
+    private var attempted = false
     private var failed: TransportFailure? = null
 
     fun ensureLoaded() = synchronized(gate) {
         if (loaded) return@synchronized
         failed?.let { throw it }
+        // Latch before native admission: even a fatal JVM Error that
+        // escapes this invocation cannot authorize a second load attempt.
+        if (attempted) throw runtimeFailure("packaged JNI runtime admission already attempted")
+        attempted = true
         try {
             val platform = jvmRuntimePlatform(System.getProperty("os.name", ""), System.getProperty("os.arch", ""))
             val code = JniBindings::class.java.protectionDomain.codeSource?.location
@@ -149,7 +188,7 @@ internal object JvmRuntime {
             // Cache failure: no repeated extraction/load after a partial
             // load or ABI failure. Keep filesystem paths out of diagnostics.
             throw runtimeFailure("invalid or unavailable packaged JNI runtime: ${failure::class.simpleName}").also { failed = it }
-        } catch (_: LinkageError) {
+        } catch (_: UnsatisfiedLinkError) {
             throw runtimeFailure("packaged JNI runtime could not be linked").also { failed = it }
         }
     }

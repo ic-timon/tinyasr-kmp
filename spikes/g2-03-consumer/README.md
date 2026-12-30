@@ -64,4 +64,10 @@ and `libtinyasr-jni.dylib` in that same directory. They originate from the
 actual registered attested static archive -> production JNI link ->
 JVM fragment resources -> JAR, not an added external runtime directory.
 No model weights or test-hook binary in the JAR. The normal public-facade
-consumer remains #22.
+consumer remains #22. Never manually preload a raw/test JNI library into
+a classloader that uses the packaged loader: JNI prebound methods
+cannot be re-attributed by this loader. Use a trusted POSIX temp
+ancestry (root/current effective UID owners; writable only if sticky).
+The independent check also tries explicitly unsafe 0777 and private
+0700-under-0777 test roots in disposable classloaders, with no native
+admission or residue.
