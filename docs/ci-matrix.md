@@ -21,12 +21,18 @@ Trusted workflow is not invoked by arbitrary PR code. A development-only
 push trigger was used once on the initial review head for a real hosted
 validation request and removed from the final workflow. That standard
 Mac job was queued without allocation and canceled after an eight-minute
-bound; initial hosted Mac validation remains blocked. Do not dispatch
-again until the next owner-approved opportunity. Main is the regular
+bound; initial hosted Mac validation was blocked. Subsequent automatic
+standard Mac main compile-only runs allocated a runner and failed the
+unattested archive input-key gate; see [failure diagnostics](evidence/G6-01-hosted-archive-diagnostic.md).
+The hosted Mac gate remains blocked; do not manually dispatch again
+until the next owner-approved opportunity. Main is the regular
 compile/artifact trigger; actual inference is explicitly selected by manual
 dispatch on main. Every job/caller/reusable lane checks the event's public
 repository boolean strictly (missing/null is not public) before allocation;
 the reusable lane also checks main ref, event and requested inference mode.
+On failed Mac compile, a bounded fixed-schema candidate fingerprint report
+may diagnose differing native key components; it is explicitly untrusted,
+never a receipt or relaxation of verify-only.
 No authorizations for private-repository billing; if visibility changes
 while an already admitted run is queued, cancel that run before allocation.
 It uses public pinned sources/fixtures, not external secrets. PR workflow has only read contents permission, no persisted
