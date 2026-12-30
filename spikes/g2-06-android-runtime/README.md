@@ -157,3 +157,64 @@ space. Only the direct C three rounds use its existing explicit
 single-thread setting and round2 TinyPar; equality is measured. Its Linux
 ru_maxrss value is KiB despite the historical peak_bytes key.
 No user data or separate physical device, no desktop result substituted.
+
+## Full call schedule (v2, offline preparation)
+
+See [strict-schedule evidence](../../docs/evidence/G2-06-strict-schedule.md).
+The original logs and comparator remain unchanged. Re-check the
+historical evidence offline (expected exit 2, incomplete):
+
+    python3 spikes/g2-06-android-runtime/strict_compare.py --historical
+
+Future authorized runtime runs additionally emit
+`raw-schedule-v2.jsonl`, with every actual FILE push/next/finish
+including void and drain-null results, every LIVE push/finish,
+call index, phase, start/count/end frame positions, and original JSON
+packet string. An interrupted retrieval must not be sealed. The old
+raw-event file is retained for comparison.
+
+For a future dedicated authorized device, substitute
+`spikes/g2-06-android-runtime/reference-v2.c` in the link command
+above, use the corresponding attested ABI-specific archive and
+compiler, and supply the hash of that actual executable. Add
+`--full-trace` to the existing explicitly scoped direct-C runner,
+with `--cases en zh yue silence en-repeat`. It writes one full trace
+per case. Concatenate in exactly this order, never mixing runs:
+
+    cat "$work/direct"/direct-v2-{en,zh,yue,silence,en-repeat}.jsonl > "$work/direct-v2.jsonl"
+
+A separate fresh Mac ARM64 direct-C reference must use the same v2 C
+source and attested Mac archive, fixed inputs, CLI model/VAD/LID/TinyPar/
+PCM/language/fixture arguments, and order. Do not retrofit legacy
+missing calls into a v2 trace. Preserve actual independent LID,
+repeatability, lifecycle and other runtime logs; this comparison
+does not replace those acceptance tests.
+
+For each actual trace, independently verify the actual run identity,
+device architecture/page size, successful retrieval, input/device
+hashes (including derived `pcm/en-repeat.f32le`), binary provenance,
+and retain the corresponding logs. Create an actual verified hash
+table JSON with the logical keys and values described by
+`strict_compare.INPUTS`; it must represent measured inputs, not a
+copy of the expected pins. Seal each trace offline (example JNI role):
+
+    spike=spikes/g2-06-android-runtime
+    python3 "$spike/seal-trace.py" --trace "$work/runtime/raw-schedule-v2.jsonl" --artifact "$apk" --role jni --run-id "$jni_run" --device-id "$device_id" --arch arm64-v8a --page-size 16384 --kind observed --verified-inputs "$work/jni-input-sha.json" --output "$work/jni-manifest.json"
+
+Repeat for direct (actual direct-C executable, same device identity and
+architecture/page size) and mac (actual Mac executable, distinct device
+identity, arm64, actual page size). These declarations bind local trace
+and artifact hashes, but are **not** cryptographic hardware or run
+attestation. An independent reviewer must verify the observations and
+the artifact actually used. Then:
+
+    python3 "$spike/strict_compare.py" --jni "$work/runtime/raw-schedule-v2.jsonl" "$work/jni-manifest.json" "$apk" --direct "$work/direct-v2.jsonl" "$work/direct-manifest.json" "$work/direct-c-android" --mac "$work/mac-v2.jsonl" "$work/mac-manifest.json" "$work/direct-c-mac" --receipt "$work/strict-receipt.json"
+
+Exit 0 means the comparison passed, 1 means a comparison mismatch,
+2 means invalid or incomplete evidence. Synthetic manifests are
+explicitly not runtime evidence. The receipt records every call's
+raw SHA256 plus full schedule digest and exact final units. Same-device
+checks complete schedule and exact parsed JSON packets, with lexical
+byte equality reported separately; cross-host final units remain
+strict (no increased tolerance), with full raw schedule equality
+diagnostic only. No comparison alone closes #19.

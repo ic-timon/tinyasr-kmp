@@ -125,10 +125,16 @@ private fun rawCapture(root: String, id: String, pack: String, language: String,
             val name=if(mode==JniBindings.FILE) "FILE" else "LIVE"
             val units=mutableListOf<TimedUnit>(); val events=mutableListOf<NativeEvent>()
             var callIndex=0
-            fun capture(kind:String,bytes:ByteArray?) {
+            fun capture(kind:String,phase:String,start:Int,count:Int,bytes:ByteArray?) {
                 val raw=bytes?.decodeToString(throwOnInvalidSequence=true)
+                val index=callIndex++
                 rawFile?.appendText(buildJsonObject {
-                    put("fixture",id); put("mode",name);put("kind",kind);put("call",callIndex++)
+                    put("fixture",id); put("mode",name);put("kind",kind);put("call",index)
+                    if(raw==null) put("raw",JsonNull) else put("raw",raw)
+                }.toString()+"\n")
+                scheduleFile?.appendText(buildJsonObject {
+                    put("schema",2);put("fixture",id);put("mode",name);put("kind",kind);put("call",index)
+                    put("phase",phase);put("frameStart",start);put("frameCount",count);put("frameEnd",start+count)
                     if(raw==null) put("raw",JsonNull) else put("raw",raw)
                 }.toString()+"\n")
                 if(raw!=null) {
@@ -136,10 +142,10 @@ private fun rawCapture(root: String, id: String, pack: String, language: String,
                     else events+=NativeEventParser().parse(raw)
                 }
             }
-            fun drain() {
+            fun drain(phase:String,end:Int) {
                 repeat(4096) {
                     val bytes=JniBindings.fileNext(session)
-                    capture("next",bytes)
+                    capture("next",phase,end,0,bytes)
                     if(bytes==null) return
                 }
                 error("raw FILE drain exceeded bound")
@@ -148,12 +154,12 @@ private fun rawCapture(root: String, id: String, pack: String, language: String,
                 var offset=0
                 while(offset<samples.size) {
                     val count=minOf(1600,samples.size-offset)
-                    capture("push",JniBindings.push(session,mode,samples,offset,count))
-                    if(mode==JniBindings.FILE) drain()
+                    capture("push","input",offset,count,JniBindings.push(session,mode,samples,offset,count))
                     offset+=count
+                    if(mode==JniBindings.FILE) drain("input",offset)
                 }
-                capture("finish",JniBindings.finish(session,mode))
-                if(mode==JniBindings.FILE) drain()
+                capture("finish","finish",offset,0,JniBindings.finish(session,mode))
+                if(mode==JniBindings.FILE) drain("finish",offset)
                 val actual=if(mode==JniBindings.FILE) units else confirmed(events)
                 val expected=if(mode==JniBindings.FILE) fileExpected else liveExpected
                 verify(actual==expected,"$id raw $name differs from same-device production transport")
@@ -314,6 +320,7 @@ private suspend fun ownershipAndCancellation(root: String) = coroutineScope {
 private const val TAG = "TinyASRRuntime"
 private var reportFile: File? = null
 private var rawFile: File? = null
+private var scheduleFile: File? = null
 private val reportGate = Any()
 private fun report(line: String) = synchronized(reportGate) {
     Log.i(TAG, line)
@@ -405,6 +412,7 @@ class RuntimeActivity : Activity() {
         setContentView(TextView(this).also { it.text="TinyASR Android runtime fixture; no microphone/network" })
         reportFile=File(filesDir,"runtime-report.txt").also { it.writeText("") }
         rawFile=File(filesDir,"raw-events.jsonl").also { it.writeText("") }
+        scheduleFile=File(filesDir,"raw-schedule-v2.jsonl").also { it.writeText("") }
         scope.launch {
             try {
                 val root=File(filesDir,"smoke")

@@ -22,6 +22,7 @@ p.add_argument("--binary-sha",required=True)
 p.add_argument("--smoke",required=True,type=Path)
 p.add_argument("--output",required=True,type=Path)
 p.add_argument("--cases",nargs="+",choices=FIXTURES,required=True)
+p.add_argument("--full-trace",action="store_true",help="explicit reference-v2 binary with fixture argument; no legacy trace substitution")
 args=p.parse_args()
 assert args.server_port!=5037 and args.emulator_port>=5554 and args.emulator_port%2==0
 assert args.avd_name.startswith("tinyasr_g2_06_")
@@ -69,8 +70,10 @@ actual=call("shell",cmd).stdout.decode()
 assert {name:sha for sha,name in (line.split() for line in actual.splitlines())}==hashes
 for name in args.cases:
     model,lang=FIXTURES[name]
-    cmd="cd "+shlex.quote(remote)+"; ./reference "+ " ".join(shlex.quote(x) for x in (model,"silero_vad.onnx","tinylid.bin","tinypar.tpar",name+".f32le",lang))
+    arguments=(model,"silero_vad.onnx","tinylid.bin","tinypar.tpar",name+".f32le",lang)
+    if args.full_trace:arguments+=(name,)
+    cmd="cd "+shlex.quote(remote)+"; ./reference "+ " ".join(shlex.quote(x) for x in arguments)
     result=call("shell",cmd,timeout=480)
-    (args.output/f"direct-c-{name}.jsonl").write_bytes(result.stdout)
+    (args.output/(f"direct-v2-{name}.jsonl" if args.full_trace else f"direct-c-{name}.jsonl")).write_bytes(result.stdout)
     (args.output/f"direct-c-{name}.stderr").write_bytes(result.stderr)
     print(f"Captured {name}: {len(result.stdout)} bytes",flush=True)
