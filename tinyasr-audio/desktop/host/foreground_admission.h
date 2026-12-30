@@ -13,6 +13,16 @@ enum { TC_HOST_FG=1,TC_HOST_ARMED=2,TC_HOST_PREPARE=4,TC_HOST_START=8,
 static inline void tc_host_init(tc_host_gate *g){atomic_init(&g->state,0);}
 static inline bool tc_host_cancelled(tc_host_gate *g){return (atomic_load(&g->state)&TC_HOST_CANCELLED)!=0;}
 static inline void tc_host_cancel(tc_host_gate *g){(void)atomic_fetch_or(&g->state,TC_HOST_CANCELLED);}
+/* Stop before physical start admission is a cancellation. Once start CAS
+ * won, Stop is a normal producer stop/drain request. */
+static inline bool tc_host_stop_before_start(tc_host_gate *g){
+    unsigned old=atomic_load(&g->state);
+    for(;;){
+        if(old&TC_HOST_START)return false;
+        if(old&TC_HOST_CANCELLED)return true;
+        if(atomic_compare_exchange_strong(&g->state,&old,old|TC_HOST_CANCELLED))return true;
+    }
+}
 static inline void tc_host_focus(tc_host_gate *g,bool active){
     unsigned old=atomic_load(&g->state),next;
     do {

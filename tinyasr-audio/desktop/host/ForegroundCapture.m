@@ -7,16 +7,21 @@
 #include <unistd.h>
 #include "mac_capture.h"
 #include "foreground_admission.h"
+#ifdef TC_JVM_FOREGROUND
+#include "jvm_foreground_host.h"
+#endif
 
 static bool granted_now(void *context){
     (void)context;
     return [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]==AVAuthorizationStatusAuthorized;
 }
 
+#ifndef TC_JVM_FOREGROUND
 static double monotonic(void){
     struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);
     return (double)t.tv_sec+(double)t.tv_nsec/1e9;
 }
+#endif
 @interface CaptureApp : NSObject<NSApplicationDelegate,NSWindowDelegate>
 @end
 @implementation CaptureApp {
@@ -33,13 +38,22 @@ static double monotonic(void){
     window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,550,260)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable
         backing:NSBackingStoreBuffered defer:NO];
+#ifdef TC_JVM_FOREGROUND
+    window.title=@"TinyASR JVM: foreground 16 kHz validation";
+#else
     window.title=@"TinyASR: foreground microphone validation (optional)";
+#endif
     window.delegate=self;
     NSStackView *stack=[[NSStackView alloc] initWithFrame:NSMakeRect(20,20,510,220)];
     stack.orientation=NSUserInterfaceLayoutOrientationVertical;stack.alignment=NSLayoutAttributeLeading;
     stack.spacing=14;
+#ifdef TC_JVM_FOREGROUND
+    NSTextField *explanation=[NSTextField wrappingLabelWithString:
+        @"Start checks microphone permission. If prompted, grant then return and click Start again. The JVM initializes before capture. Up to five seconds of foreground capture; only aggregate 16 kHz frames, input format, RMS and release status. No saved audio, transcription, upload or playback."];
+#else
     NSTextField *explanation=[NSTextField wrappingLabelWithString:
         @"Start checks microphone permission. If a system prompt appears, granting permission never starts capture; return and click Start again. No saved audio, transcription, upload or playback. Results are aggregate native frame count and RMS. You may Stop (drain) or Cancel (discard) at any time."];
+#endif
     explanation.preferredMaxLayoutWidth=500;[stack addArrangedSubview:explanation];
     status=[NSTextField wrappingLabelWithString:@"Idle. No microphone action has occurred."];
     status.preferredMaxLayoutWidth=500;[stack addArrangedSubview:status];
@@ -72,6 +86,9 @@ static double monotonic(void){
 }
 - (void)stop:(id)sender {
     (void)sender;atomic_store(&stopRequested,true);stopButton.enabled=NO;
+#ifdef TC_JVM_FOREGROUND
+    (void)tc_host_stop_before_start(&admission);
+#endif
     status.stringValue=@"Stopping and draining (no raw audio retained)…";
 }
 - (void)cancel:(id)sender {
@@ -129,6 +146,14 @@ static double monotonic(void){
     status.stringValue=@"Permission granted. Return to this window and click Start. No microphone capture has started.";
 }
 - (void)acquire {
+#ifdef TC_JVM_FOREGROUND
+    dispatch_async(dispatch_get_main_queue(),^{
+        if(!tc_host_cancelled(&admission)){stopButton.enabled=YES;status.stringValue=@"JVM preparing/capturing; up to 5 seconds after start.";}
+    });
+    NSString *result=tc_jvm_foreground_run(&admission,&stopRequested,granted_now);
+    dispatch_async(dispatch_get_main_queue(),^{[self finish:tc_host_cancelled(&admission) && [result hasPrefix:@"Released JVM"]?
+        @"Capture released; cancellation/inactive result discarded.":result];});
+#else
     tc_handle h=0;tc_mac_format format={0,0};
     tc_result r=TC_ABORTED,receipt=TC_STALE,release=TC_STALE;
     uint64_t count=0;double sum=0;BOOL normal=NO;
@@ -196,6 +221,7 @@ static double monotonic(void){
     }
     dispatch_async(dispatch_get_main_queue(),^{[self finish:tc_host_cancelled(&admission)?
         [NSString stringWithFormat:@"Cancelled. Aggregate discarded. Terminal %d, release %d.",receipt,release]:message];});
+#endif
 }
 @end
 int main(void){

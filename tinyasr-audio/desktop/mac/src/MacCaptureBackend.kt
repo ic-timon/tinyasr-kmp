@@ -34,6 +34,8 @@ internal interface MacHostAccess {
      * host must latch revocation/focus loss until next explicit request;
      * transient StateFlow values can be conflated. No query or native call. */
     val snapshot:StateFlow<MacAccess>
+    /** Cached host latch only, never system query or released native handle. */
+    fun captureFault():CaptureFault?=snapshot.value.captureFault()
     /** Called only inside the explicit user action. Must not return an unowned grant. */
     suspend fun requestForUserAction():MacAccess
 }
@@ -132,9 +134,13 @@ private class MacPrepared(
     private val release=CompletableDeferred<Result<Unit>>()
     private val watcher=scope.launch {
         while(isActive && phase.load()!=Phase.Settled){
-            val fault=host.snapshot.value.captureFault()
+            val fault=host.captureFault()
             if(fault!=null){
-                val reason=if(fault==CaptureFault.HostInactive) DesktopResult.HOST_INACTIVE else DesktopResult.PERMISSION_REVOKED
+                val reason=when(fault){
+                    CaptureFault.HostInactive -> DesktopResult.HOST_INACTIVE
+                    CaptureFault.Cancelled -> DesktopResult.ABORTED
+                    else -> DesktopResult.PERMISSION_REVOKED
+                }
                 if(phase.compareAndSet(Phase.Prepared,Phase.Settled)){
                     settleUnclaimed(reason);break
                 }else if(phase.load()==Phase.Transferred){
@@ -164,7 +170,7 @@ private class MacPrepared(
         if(!phase.compareAndSet(Phase.Prepared,Phase.Claiming)){
             scope.coroutineContext.ensureActive()
             currentCoroutineContext().ensureActive()
-            val fault=host.snapshot.value.captureFault()
+            val fault=host.captureFault()
             scope.coroutineContext.ensureActive()
             currentCoroutineContext().ensureActive()
             throw CaptureException(fault?:CaptureFault.ScopeExpired)
@@ -172,7 +178,7 @@ private class MacPrepared(
         try {
             scope.coroutineContext.ensureActive()
             currentCoroutineContext().ensureActive()
-            val fault=host.snapshot.value.captureFault()
+            val fault=host.captureFault()
             scope.coroutineContext.ensureActive()
             currentCoroutineContext().ensureActive()
             fault?.let { throw CaptureException(it) }
@@ -180,7 +186,7 @@ private class MacPrepared(
             // claiming and host observation, not in the expiry watcher.
             // This monotonic reading is the deadline linearization point.
             if(since.elapsedNow()>=1.seconds)throw CaptureException(CaptureFault.ScopeExpired)
-            val backend=BufferedCaptureSession(input,scope,postReleaseFault={host.snapshot.value.captureFault()})
+            val backend=BufferedCaptureSession(input,scope,postReleaseFault={host.captureFault()})
             check(phase.compareAndSet(Phase.Claiming,Phase.Transferred))
             return object:CaptureBackendSession {
                 // Rendezvous boundary: bounded worker on Default, no UI blocking
@@ -188,7 +194,7 @@ private class MacPrepared(
                 override val chunks=backend.chunks.flowOn(Dispatchers.Default).buffer(0)
                 override val faults=backend.faults
                 override fun terminalFault():CaptureFault? =
-                    backend.faults.value ?: host.snapshot.value.captureFault()?.let(backend::noteExternalFault)
+                    backend.faults.value ?: host.captureFault()?.let(backend::noteExternalFault)
                 override suspend fun stopProducer()=withContext(Dispatchers.Default){backend.stopProducer()}
                 override suspend fun close()=withContext(NonCancellable+Dispatchers.Default){
                     watcher.cancelAndJoin()

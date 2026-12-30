@@ -73,6 +73,14 @@ int main(void){
     tc_host_init(&g);tc_host_focus(&g,true);assert(tc_host_begin_permission(&g));
     assert(tc_host_finish_permission(&g,false));assert(!tc_host_arm(&g));
     assert(!tc_host_finish_permission(&g,true));assert(!tc_host_begin_permission(&g));
+    tc_host_init(&g);tc_host_focus(&g,true);grant(&g);assert(tc_host_arm(&g));
+    assert(tc_host_admit(&g,TC_HOST_PREPARE,yes,NULL)==TC_OK);
+    assert(tc_host_stop_before_start(&g));
+    assert(tc_host_admit(&g,TC_HOST_START,yes,NULL)==TC_ABORTED);
+    tc_host_init(&g);tc_host_focus(&g,true);grant(&g);assert(tc_host_arm(&g));
+    assert(tc_host_admit(&g,TC_HOST_PREPARE,yes,NULL)==TC_OK);
+    assert(tc_host_admit(&g,TC_HOST_START,yes,NULL)==TC_OK);
+    assert(!tc_host_stop_before_start(&g));assert(!tc_host_cancelled(&g));
     puts("PASS explicit permission then separate foreground start; no auto capture, cancel/deny sticky");
     puts("PASS exact host admission: blocked permission cancel/focus before prepare/start, no late native call");
     return 0;

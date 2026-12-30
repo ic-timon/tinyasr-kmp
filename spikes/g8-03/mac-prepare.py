@@ -14,7 +14,7 @@ a=p.parse_args()
 desktop=ROOT/"tinyasr-audio/desktop"
 subprocess.run([sys.executable,str(desktop/"verify-miniaudio.py"),str(a.upstream)],check=True)
 subprocess.run([sys.executable,str(ROOT/"spikes/g8-03/prepare.py"),str(a.output)],check=True)
-for tree in ("src","src@jvm","src@macosArm64","test"):
+for tree in ("src","src@jvm","src@macosArm64","test","test@jvm"):
     shutil.copytree(desktop/"mac"/tree,a.output/"audio"/tree/"mac")
 native=a.output/"native-fake"
 for name in ("mac_capture.c","mac_capture.h","mac_driver.h","mac_miniaudio.c","mac_no_device_writes.h"):
