@@ -50,7 +50,10 @@ recognition). Android host-only unit tests use the mockable platform JAR;
 the separately invoked native Android tasks build and link-check static
 archives, not an Android recognizer/runtime package.
 Wasm test sources compile; actual Wasm unit runtime is not verified. None
-of these are ASR runtime tests.
+of these bootstrap tests are ASR runtime tests. G2-02 adds explicit
+[actual JNI bridge smoke](../native-build/jni/README.md) with verified
+local models and a manually linked scratch library; its native tests
+are opt-in, not automatically claimed in model-free host suites.
 
 For an isolated clean run:
 

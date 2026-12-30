@@ -26,6 +26,10 @@ Last confirmed checkpoint: 2026-12-30.
 - G2-01 native static build and model-free Mac cinterop ABI proof in this
   increment ([evidence](evidence/G2-01.md)); Android static archive/link
   checks only, JNI bridge/runtime packaging remain separate gates.
+- G2-02: internal thin JNI transport, actual Mac JNI model/file/live/LID
+  reference and both Android ABI link checks in this increment
+  ([evidence](evidence/G2-02.md)); no automatic runtime loader, public
+  facade, Android runtime or package/consumer proof yet.
 - All ASR and audio capabilities remain P0; see [matrix](platform-matrix.md).
   Windows/Linux real cross-host producer/aggregate validation is deferred
   to the specific G4/G6 issues #37/#39/#40/#41, not silently passed.
