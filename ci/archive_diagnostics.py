@@ -4,7 +4,10 @@ import json
 import os
 import re
 import stat
+import struct
 from pathlib import Path
+
+import archive_structure
 
 MAX_MANIFEST = 128 * 1024
 MAX_ARCHIVE = 64 * 1024 * 1024
@@ -159,7 +162,7 @@ def open_regular(work, relative, limit):
         raise
 
 
-def inspect(work, native_dir, upstream):
+def read_candidate(work, native_dir, upstream, *, collect_bytes=False):
     directory = Path("producer-build") / native_dir
     stream, manifest_size = open_regular(work, directory / "manifest.json", MAX_MANIFEST)
     with stream:
@@ -171,15 +174,22 @@ def inspect(work, native_dir, upstream):
     stream, size = open_regular(work, directory / "libtinyasr.a", MAX_ARCHIVE)
     with stream:
         digest = hashlib.sha256()
+        collected = bytearray() if collect_bytes else None
         remaining = size
         while remaining:
             chunk = stream.read(min(remaining, 1024 * 1024))
             require(bool(chunk))
             digest.update(chunk)
+            if collected is not None:
+                collected.extend(chunk)
             remaining -= len(chunk)
         require(not stream.read(1))
     candidate = {"size": size, "sha256": digest.hexdigest()}
     require(candidate == manifest["files"]["libtinyasr.a"])
+    return manifest, candidate, collected
+
+
+def input_report(manifest, candidate):
     inputs = manifest["inputs"]
     rust = inputs["tool_identity"]
     # Fixed allowlisted field names only. Hash library names too; no path,
@@ -205,3 +215,29 @@ def inspect(work, native_dir, upstream):
     line = canonical(report).decode("ascii").rstrip("\n")
     require(len(line) <= MAX_REPORT)
     return line
+
+
+def inspect(work, native_dir, upstream):
+    manifest, candidate, _ = read_candidate(work, native_dir, upstream)
+    return input_report(manifest, candidate)
+
+
+def inspect_failure(work, native_dir, upstream):
+    # Separate backward-compatible diagnostics; only fixed allowlisted probe
+    # file labels and byte identities. No raw path, version or environment.
+    manifest, candidate, data = read_candidate(work, native_dir, upstream, collect_bytes=True)
+    original = input_report(manifest, candidate)
+    probe = manifest["probe_identity"]
+    probe_report = canonical({
+        "kind": "UNTRUSTED_PROBE_FILE_IDENTITIES_ONLY",
+        "candidate_input_key": manifest["input_key"],
+        "tools": probe["tools"],
+        "link_deps": probe["link_deps"],
+    }).decode("ascii").rstrip("\n")
+    require(len(probe_report) <= 4096)
+    try:
+        structure = archive_structure.structure_report(data, manifest["members"], candidate,
+                                                     manifest["input_key"])
+    except (ValueError, TypeError, OverflowError, IndexError, RecursionError, struct.error):
+        structure = None
+    return original, probe_report, structure
