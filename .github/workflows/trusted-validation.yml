@@ -1,0 +1,73 @@
+name: Trusted rolling platform validation
+on:
+  push:
+    branches:
+      - main
+      # Explicit one-time development validation branch, not an arbitrary PR.
+      - ci/g6-01-validation-matrix
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Validated lane or explicitly blocked pending target'
+        required: true
+        type: choice
+        default: macos-jvm
+        options:
+          - macos-jvm
+          - macos-native
+          - android-host
+          - android-device
+          - ios
+          - linux
+          - windows
+          - web
+      inference:
+        description: 'Request real-model Mac JVM inference (downloads locked public models into ephemeral runner)'
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: trusted-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compile-artifact:
+    name: Mac JVM compile/artifact ONLY
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.target == 'macos-jvm' && !inputs.inference)
+    uses: ./.github/workflows/macos-lane.yml
+    with:
+      integration: false
+  real-inference:
+    name: Mac JVM REAL inference (strict reference)
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/ci/g6-01-validation-matrix') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.target == 'macos-jvm' && inputs.inference)
+    uses: ./.github/workflows/macos-lane.yml
+    with:
+      integration: true
+  pending:
+    name: Pending or unauthorized target (fails closed)
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      (github.ref != 'refs/heads/main' || inputs.target != 'macos-jvm')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Explicit unavailable gate
+        shell: bash
+        env:
+          REQUESTED_TARGET: ${{ inputs.target }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo 'BLOCKED: explicit manual integration is allowed only on main' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          python3 ci/validate.py pending --work "$RUNNER_TEMP/tinyasr-pending" --target "$REQUESTED_TARGET"

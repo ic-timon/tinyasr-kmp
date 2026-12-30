@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "lanes": {
+    "common-jvm": {"runner": "ubuntu-24.04", "status": "enabled", "scope": "common JVM tests only, no native transport"},
+    "macos-jvm": {"runner": "xcode-27", "status": "enabled", "scope": "production JVM compile, attested packaged resource inspection, explicit strict real inference"},
+    "macos-native": {"runner": "xcode-27", "status": "pending", "gate": "#15/#22/#41"},
+    "android-host": {"runner": "xcode-27", "status": "pending", "gate": "#18/#22/#41 (final AAR/independent AGP consumer, D8/R8)"},
+    "android-device": {"runner": "ubuntu-24.04", "status": "blocked", "gate": "#19 physical arm64/x86 runtime and strict cross-host parity"},
+    "ios": {"runner": "xcode-27", "status": "pending", "gate": "G4 real Native target and device validation"},
+    "linux": {"runner": "ubuntu-24.04", "status": "pending", "gate": "G4/G6 actual Linux ASR/packaging"},
+    "windows": {"runner": "windows-2025", "status": "pending", "gate": "G4/G6 actual Windows ASR/packaging"},
+    "web": {"runner": "ubuntu-24.04", "status": "pending", "gate": "G5 isolated browser Worker/ASR and versioned assets"}
+  },
+  "actions": {
+    "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+    "actions/setup-java": "d1374f8ac74474200d16ef8ecee22c7ae7a51880",
+    "actions/setup-python": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
+  },
+  "jdk_distribution": "temurin",
+  "jdk_build": "21.0.12+8",
+  "python": "3.14.7",
+  "cache_policy": "job-local only; no cross-run actions/cache or artifact upload"
+}

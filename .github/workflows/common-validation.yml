@@ -1,0 +1,39 @@
+name: Common validation (no native runtime)
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: common-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  common-test:
+    name: Common JVM tests on Linux (not Linux ASR)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.7'
+          check-latest: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21.0.12+8'
+          check-latest: false
+          overwrite-settings: false
+          settings-path: ${{ runner.temp }}/tinyasr-settings
+      - name: Offline fixture and CI guard tests
+        shell: bash
+        run: |
+          python3 -m unittest discover -s ci -p 'test_*.py' -v
+          python3 -m unittest discover -s scripts -p 'test_test_project.py' -v
+          python3 -m unittest discover -s tests/fixtures -p 'test_*.py' -v
+      - name: Actual commonTest via exact common source projection
+        shell: bash
+        run: python3 ci/validate.py common-test --work "$RUNNER_TEMP/tinyasr-common"
