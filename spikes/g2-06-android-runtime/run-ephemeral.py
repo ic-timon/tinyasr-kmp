@@ -50,6 +50,15 @@ def call(*arguments,input=None,check=True,timeout=90):
     if check and result.returncode: raise RuntimeError(result.stderr.decode(errors="replace"))
     return result.stdout.decode(errors="replace")
 def shell(command,**kw): return call("shell","-T",command,**kw)
+def capture_trace_bytes(name):
+    # Preserve exact app-private UTF-8 bytes, not errors="replace" or newline
+    # rewriting; a failed retrieval remains visibly incomplete evidence.
+    os.kill(args.adb_pid,0); os.kill(args.emulator_pid,0)
+    result=subprocess.run([*base,"shell","-T","run-as "+package+" cat files/"+name],
+                          capture_output=True,timeout=90)
+    (args.output/name).write_bytes(result.stdout)
+    if result.returncode:
+        (args.output/(name+".retrieval-error")).write_bytes(result.stderr)
 def prop(name): return shell("getprop "+name).strip()
 assert call("get-state").strip()=="device"
 assert prop("sys.boot_completed")=="1" and prop("ro.kernel.qemu")=="1"
@@ -94,7 +103,8 @@ finally:
     # Only own package PID and explicit device/log tag; no system log dump.
     report_text=shell("run-as "+package+" cat files/runtime-report.txt",check=False)
     (args.output/"runtime-report.txt").write_text(report_text)
-    (args.output/"raw-events.jsonl").write_text(shell("run-as "+package+" cat files/raw-events.jsonl",check=False))
+    capture_trace_bytes("raw-events.jsonl")
+    capture_trace_bytes("raw-schedule-v2.jsonl")
     pid=shell("pidof "+package,check=False).strip()
     if pid.isdecimal():
         (args.output/"logcat.txt").write_text(call("logcat","-d","--pid="+pid,"-s","TinyASRRuntime:I",check=False))
