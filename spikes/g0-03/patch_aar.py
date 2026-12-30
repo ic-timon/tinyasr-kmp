@@ -45,7 +45,7 @@ def zip_bytes(entries):
 
 
 def check_elf(data, expected_machine):
-    require(data[:6] == b"\x7fELF\x02\x01", "expected little endian ELF64")
+    require(len(data) >= 64 and data[:6] == b"\x7fELF\x02\x01", "expected little endian ELF64")
     require(struct.unpack_from("<H", data, 16)[0] == 3, "expected ET_DYN")
     require(struct.unpack_from("<H", data, 18)[0] == expected_machine, "wrong ELF machine")
     phoff = struct.unpack_from("<Q", data, 32)[0]
@@ -56,6 +56,8 @@ def check_elf(data, expected_machine):
         at = phoff + i * entsize
         if struct.unpack_from("<I", data, at)[0] == 1:  # PT_LOAD
             offset, vaddr = struct.unpack_from("<QQ", data, at + 8)
+            filesz, memsz = struct.unpack_from("<QQ", data, at + 32)
+            require(filesz <= memsz and offset + filesz <= len(data), "ELF load segment bounds")
             align = struct.unpack_from("<Q", data, at + 48)[0]
             require(align >= 16384 and (align & (align - 1)) == 0, "LOAD alignment below 16 KiB")
             require(offset % align == vaddr % align, "ELF load segment congruence failure")

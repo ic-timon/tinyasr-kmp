@@ -39,7 +39,9 @@ def verify(repo):
         require(metadata["component"]["version"] == "0.0.1", "version mismatch")
         pom = path.with_suffix(".pom")
         data = ET.parse(pom).getroot()
-        require(data.findtext("m:artifactId", namespaces=NS) == module, "POM mismatch")
+        require(data.findtext("m:artifactId", namespaces=NS) == module and
+                data.findtext("m:groupId", namespaces=NS) == "org.tinyasr.g0spike" and
+                data.findtext("m:version", namespaces=NS) == "0.0.1", "POM coordinate mismatch")
         if module == "g0-bridge-android":
             require(data.findtext("m:packaging", namespaces=NS) == "aar", "Android POM packaging is not aar")
         for variant in metadata["variants"]:
