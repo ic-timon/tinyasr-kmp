@@ -19,7 +19,10 @@ results; do not substitute one for another.
 
 Trusted workflow is not invoked by arbitrary PR code. A development-only
 push trigger was used once on the initial review head for a real hosted
-validation request and removed from the final workflow. Main is the regular
+validation request and removed from the final workflow. That standard
+Mac job was queued without allocation and canceled after an eight-minute
+bound; initial hosted Mac validation remains blocked. Do not dispatch
+again until the next owner-approved opportunity. Main is the regular
 compile/artifact trigger; actual inference is explicitly selected by manual
 dispatch on main. Every job/caller/reusable lane checks the event's public
 repository boolean strictly (missing/null is not public) before allocation;

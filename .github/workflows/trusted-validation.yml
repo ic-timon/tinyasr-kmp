@@ -58,6 +58,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Reject non-main manual ref before checkout/setup
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo 'BLOCKED: explicit manual integration is allowed only on main' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -65,9 +72,4 @@ jobs:
         shell: bash
         env:
           REQUESTED_TARGET: ${{ inputs.target }}
-        run: |
-          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo 'BLOCKED: explicit manual integration is allowed only on main' | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          python3 ci/validate.py pending --work "$RUNNER_TEMP/tinyasr-pending" --target "$REQUESTED_TARGET"
+        run: python3 ci/validate.py pending --work "$RUNNER_TEMP/tinyasr-pending" --target "$REQUESTED_TARGET"
