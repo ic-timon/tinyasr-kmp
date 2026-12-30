@@ -12,7 +12,7 @@ results; do not substitute one for another.
 
 | Workflow / lane | Trigger | Actual proof |
 | --- | --- | --- |
-| Common validation | pull_request and main push, standard ubuntu-24.04 | model-free Python guard/fixture tests; actual common Kotlin sources and tests projected unchanged into isolated JVM-only Amper graph, real checked-in JVM bootstrap actual, exact compiler/dependencies. No native runtime or Linux ASR claim. |
+| Common validation | pull_request and main push, standard ubuntu-24.04 | model-free Python guard/fixture/strict Android trace validation, inert C trace-writer regression using preinstalled clang; actual common Kotlin sources and tests projected unchanged into isolated JVM-only Amper graph, real checked-in JVM bootstrap actual, exact compiler/dependencies. No native runtime or Linux ASR claim. |
 | Trusted rolling platform / compile-artifact | main push; manual dispatch on main with Mac JVM selected and inference off | actual production `./kotlin build -m tinyasr-kmp -p jvm`, attested Rust archive, production JNI dylib, real JAR and resource/ABI/digest/exports/closure checks. Inference explicitly NOT RUN / NOT PASSED. |
 | Trusted rolling platform / real-inference | explicit manual main dispatch with Mac JVM + inference on | fresh compile/artifact plus six verified official public models, five same-mode reference cases (English, Mandarin, Cantonese, silence, long replace/tail) through actual packaged JVM resource and the existing independent internal friend consumer; no model or fixture skip, no tolerance change. |
 | Pending/blocked target | manual main dispatch, other target or non-main ref | explicit failed BLOCKED status and reason, not scheduled on unsupported/paid runner. |
@@ -62,6 +62,14 @@ the fixed versions and fail if absent.
 
 Per-job local-only cache namespace includes exact lock/wrapper/build
 metadata, CI script/matrix, OS/architecture/image version, and lane.
+The existing public-only Linux common job runs the offline Android trace
+regressions against committed historical evidence and synthetic mutations.
+Its separate C trace writer test uses explicitly inert declarations/stub
+and preinstalled clang with ASan/UBSan. Missing compiler or sanitizer
+support fails rather than downloading a dependency. This mode is not
+a real pinned ABI or Linux native performance/runtime check; the separate
+`--header` test still verifies exact upstream bytes on authorized local
+inputs. No additional runner, setup action or upload.
 No Actions cache restore/save, shared artifact storage, or artifact trust
 from an earlier run. Compile/artifact receipts retain exact current commit,
 cache key, JAR SHA and stage; stale/missing or altered receipt/artifact is
@@ -76,6 +84,10 @@ root, no installs, browser, global MavenLocal or device:
 ```sh
 work="$(mktemp -d /tmp/tinyasr-ci.XXXXXX)"
 python3 -m unittest discover -s ci -p 'test_*.py' -v
+python3 -m unittest discover -s scripts -p 'test_test_project.py' -v
+python3 -m unittest discover -s tests/fixtures -p 'test_*.py' -v
+python3 -m unittest discover -s spikes/g2-06-android-runtime -p 'test_*.py' -v
+python3 spikes/g2-06-android-runtime/test-reference-v2.py --synthetic-header
 python3 ci/validate.py common-test --work "$work/common"
 python3 ci/validate.py compile --work "$work/mac" --source /path/to/pinned/source-checkout
 python3 ci/validate.py artifact --work "$work/mac"

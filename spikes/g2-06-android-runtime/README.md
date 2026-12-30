@@ -221,3 +221,14 @@ checks complete schedule and exact parsed JSON packets, with lexical
 byte equality reported separately; cross-host final units remain
 strict (no increased tolerance), with full raw schedule equality
 diagnostic only. No comparison alone closes #19.
+
+Offline C writer regression in the existing common CI lane:
+
+    python3 spikes/g2-06-android-runtime/test-reference-v2.py --synthetic-header
+
+This compiles the same trace producer with a deliberately minimal,
+test-only declaration fixture and inert stub, using preinstalled clang
+and ASan/UBSan; no models, upstream fetches or real ABI proof. For the
+separate authorized local exact-header test, use `--header
+/path/to/pinned/include/tinyasr.h`, which verifies the upstream SHA256.
+Never include the synthetic header or stub in production/native builds.

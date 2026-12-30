@@ -23,6 +23,16 @@ class ValidationEvidenceTest(unittest.TestCase):
             symlink=Path(tmp)/"link"; symlink.symlink_to(path)
             with self.assertRaises(ValueError): verified_bytes(symlink,expected)
 
+    def test_synthetic_header_cannot_be_used_as_verified_upstream_header(self):
+        header=ROOT/"synthetic-header/tinyasr.h"
+        command=[sys.executable, str(ROOT/"test-reference-v2.py")]
+        for flags,expected in ((["--header",str(header)],"pinned input digest mismatch"),
+                               (["--synthetic-header","--header",str(header)],"not allowed with argument")):
+            result=subprocess.run([*command,*flags],capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,2)
+            self.assertIn(expected,result.stderr)
+            self.assertNotIn("PASS actual v2 C trace writer",result.stdout)
+
     def test_recorded_same_device_exact_cross_host_strict_failure(self):
         results=ROOT/"results"
         cmd=[sys.executable,ROOT/"compare.py","--raw",results/"raw-events.jsonl","--direct",results,
