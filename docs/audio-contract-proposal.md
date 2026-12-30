@@ -134,8 +134,14 @@ not guaranteed across JVM and Native.
   recorded abort retained. If an owning or collector Job is subsequently canceled
   before that release settles, the capture state retains its first recorded
   abort reason but the canceled coroutine observes its CancellationException,
-  not a synthesized CaptureException. A genuine downstream exception remains
-  primary. This distinction prevents a user's cancelled recording from failing
+  not a synthesized CaptureException. A genuine downstream or caller
+  exception remains primary, even if it is a publicly constructed
+  CaptureException with the same type/fault as a device failure. The capture
+  records ConsumerFailed for that caller-origin exception, not the caller's
+  fault code (unless cancellation itself was the originating failure).
+  Private per-capture provenance and the actual emit failure identify
+  coordinator-generated outcomes rather than a public type test; no wrapper
+  replaces the downstream throwable. This distinction prevents a user's cancelled recording from failing
   unrelated siblings in an ordinary structured scope. The state gate is never
   held while releasing or awaiting
   stop settlement. The recognizer may subsequently

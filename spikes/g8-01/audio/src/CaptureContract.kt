@@ -32,7 +32,13 @@ enum class CaptureFault {
     Interrupted, PrivacyMuted, Overrun, InvalidPcm, UnexpectedEnd,
     BackendFailure, ConsumerFailed, Cancelled, ClosedBeforeEof, ScopeExpired, AlreadyConsumed,
 }
-class CaptureException(val fault: CaptureFault) : Exception(fault.name)
+class CaptureException internal constructor(
+    val fault: CaptureFault,
+    internal val coordinatorOrigin: Any?,
+) : Exception(fault.name) {
+    /** Publicly created exceptions belong to the caller, not capture state. */
+    constructor(fault: CaptureFault) : this(fault, null)
+}
 
 sealed interface AuthorizationResult {
     /** One scoped authorization to attempt capture, not a durable OS grant. */

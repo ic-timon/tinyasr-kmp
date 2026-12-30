@@ -182,13 +182,18 @@ suspend fun <T> withMicrophone(
             result
         } finally { withContext(NonCancellable) { watcher.cancelAndJoin() } }
     } catch (failure: Throwable) {
-        val reason = when (failure) {
-            is CancellationException -> CaptureFault.Cancelled
-            is CaptureException -> failure.fault
+        // Public exception type is not provenance. Before a capture is
+        // assigned no user block ran; after that only this capture's own
+        // outcome can yield to cancellation. A downstream throw is primary.
+        val coordinatorOutcome = failure is CaptureException &&
+            (capture?.isCoordinatorOutcome(failure) ?: true)
+        val reason = when {
+            failure is CancellationException -> CaptureFault.Cancelled
+            coordinatorOutcome -> (failure as CaptureException).fault
             else -> CaptureFault.ConsumerFailed
         }
         val cleanup = runCatching { capture?.abortFromScope(reason) }.exceptionOrNull()
-        val outgoing = if (failure is CaptureException) preferJobCancellation(failure, scopeJob) else failure
+        val outgoing = if (coordinatorOutcome) preferJobCancellation(failure, scopeJob) else failure
         cleanup?.let(outgoing::addCleanupOnce)
         primary = outgoing
         throw outgoing
@@ -212,9 +217,21 @@ internal class ScopedMicrophone(
     private var frames = 0L
     private var releasing: CompletableDeferred<Result<Unit>>? = null
     private var stopping: CompletableDeferred<Result<Unit>>? = null
+    private val outcomeOrigin = Any()
+    // One collector. Keep its actual thrown downstream exception across the
+    // scope boundary; even a rethrown coordinator exception is downstream
+    // if it arrived from emit. This is reference provenance, not a type test.
+    private var downstreamThrown: Throwable? = null
+
+    private fun captureFailure(reason: CaptureFault) = CaptureException(reason, outcomeOrigin)
+
+    internal suspend fun isCoordinatorOutcome(failure: CaptureException): Boolean =
+        withContext(NonCancellable) {
+            gate.withLock { failure.coordinatorOrigin === outcomeOrigin && failure !== downstreamThrown }
+        }
 
     private fun activeFailure(): CaptureException =
-        CaptureException((state.value.outcome as? CaptureOutcome.Aborted)?.reason ?: CaptureFault.ScopeExpired)
+        captureFailure((state.value.outcome as? CaptureOutcome.Aborted)?.reason ?: CaptureFault.ScopeExpired)
 
     /** Share exactly one release attempt; neither release nor its wait holds state gate. */
     private suspend fun release() = withContext(NonCancellable) {
@@ -275,7 +292,7 @@ internal class ScopedMicrophone(
     internal suspend fun requireDelivered() = gate.withLock {
         owner.ensureActive()
         if (state.value.outcome !is CaptureOutcome.Delivered)
-            throw CaptureException((state.value.outcome as? CaptureOutcome.Aborted)?.reason ?: CaptureFault.ClosedBeforeEof)
+            throw captureFailure((state.value.outcome as? CaptureOutcome.Aborted)?.reason ?: CaptureFault.ClosedBeforeEof)
     }
 
     override val chunks: Flow<PcmChunk> = flow {
@@ -285,7 +302,7 @@ internal class ScopedMicrophone(
         gate.withLock {
             collector.ensureActive()
             owner.ensureActive()
-            if (collected) throw CaptureException(CaptureFault.AlreadyConsumed)
+            if (collected) throw captureFailure(CaptureFault.AlreadyConsumed)
             if (state.value.phase == CapturePhase.Closed) throw activeFailure()
             collected = true
         }
@@ -300,24 +317,28 @@ internal class ScopedMicrophone(
                     ?: backend.faults.value
                     ?: (failure as? CaptureException)?.fault
                     ?: CaptureFault.BackendFailure
-                throw CaptureException(reason)
+                throw captureFailure(reason)
             }.collect { chunk ->
                 gate.withLock {
                     collector.ensureActive()
                     owner.ensureActive()
                     if (state.value.phase == CapturePhase.Closed) throw activeFailure()
-                    backend.faults.value?.let { throw CaptureException(it) }
-                    if (emitting) throw CaptureException(CaptureFault.InvalidPcm)
+                    backend.faults.value?.let { throw captureFailure(it) }
+                    if (emitting) throw captureFailure(CaptureFault.InvalidPcm)
                     if (chunk.firstFrame != frames || chunk.frameCount <= 0 ||
                         chunk.frameCount > Long.MAX_VALUE - frames)
-                        throw CaptureException(CaptureFault.InvalidPcm)
+                        throw captureFailure(CaptureFault.InvalidPcm)
                     frames += chunk.frameCount
                     emitting = true
                 }
                 // No gate held across downstream emit. At most this admitted
                 // chunk can already be in flight when a fault/close arrives.
                 try { emit(chunk) }
-                catch (failure: Throwable) { downstreamFailure = failure; throw failure }
+                catch (failure: Throwable) {
+                    downstreamFailure = failure
+                    withContext(NonCancellable) { gate.withLock { downstreamThrown = failure } }
+                    throw failure
+                }
                 finally { withContext(NonCancellable) { gate.withLock { emitting = false } } }
             }
             // EOF may race the producer's stop settlement. Wait outside gate.
@@ -327,9 +348,9 @@ internal class ScopedMicrophone(
                 collector.ensureActive()
                 owner.ensureActive()
                 if (state.value.phase == CapturePhase.Closed) throw activeFailure()
-                backend.faults.value?.let { throw CaptureException(it) }
+                backend.faults.value?.let { throw captureFailure(it) }
                 if (state.value.phase != CapturePhase.Draining)
-                    throw CaptureException(CaptureFault.UnexpectedEnd)
+                    throw captureFailure(CaptureFault.UnexpectedEnd)
             }
             withContext(NonCancellable) {
                 try {
@@ -343,7 +364,7 @@ internal class ScopedMicrophone(
                     val outgoing = preferJobCancellation(failure, collector, owner)
                     if (outgoing is CancellationException) throw outgoing
                     if (original != CaptureFault.BackendFailure)
-                        throw CaptureException(original).also { it.addCleanupOnce(failure) }
+                        throw captureFailure(original).also { it.addCleanupOnce(failure) }
                     throw failure
                 }
                 // The terminal commit is AFTER resource settlement. A fault,
@@ -363,9 +384,10 @@ internal class ScopedMicrophone(
                 }
             }
         } catch (failure: Throwable) {
-            val reason = when (failure) {
-                is CancellationException -> CaptureFault.Cancelled
-                is CaptureException -> failure.fault
+            val reason = when {
+                failure is CancellationException -> CaptureFault.Cancelled
+                failure === downstreamFailure -> CaptureFault.ConsumerFailed
+                failure is CaptureException && isCoordinatorOutcome(failure) -> failure.fault
                 else -> CaptureFault.ConsumerFailed
             }
             val cleanup = runCatching { abort(reason) }.exceptionOrNull()
