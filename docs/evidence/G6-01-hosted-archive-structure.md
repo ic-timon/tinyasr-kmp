@@ -151,3 +151,9 @@ offsets, corrupt object header/load commands, member/archive/report
 bounds, candidate byte mismatch, missing/symlink/FIFO/oversize;
 first report identical, generic fallback, same failed exit,
 no compile receipt or unsafe raw log. No test archive is executed.
+
+Final local Mac ARM64 network-denied run: 21/21 CI guards, 13/13 wrapper,
+8/8 fixture, 17/17 strict trace tests, inert C ASan/UBSan PASS; actual
+commonTest 58/58 (0 skips, aborts or failures) on clean code commit
+`845fe28aa8a51bb223074092f4372cacc74e937f` using existing pinned isolated cache. Final
+evidence-only commit changes no code. No native build or inference ran.
