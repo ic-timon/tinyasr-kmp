@@ -45,6 +45,14 @@ Last confirmed checkpoint: 2026-12-30.
   Actual device #19, normal Kotlin/public consumer #22 and minified
   compatibility/release #41 remain outstanding; AGP9.2.1 D8 reports Kotlin
   2.5 metadata rewrite warnings despite debug APK build success.
+- G2-06: [partial Android actual runtime evidence](evidence/G2-06.md).
+  Real isolated ARM64 16 KiB emulator, all same-device direct C vs
+  packaged JNI packets/final units exact, cancellation/close and
+  three Activity stop/start cycles verified. Strict same-mode Mac C
+  parity fails in four cases (three 40ms timing differences by
+  fixture/mode and one Cantonese LIVE text difference); direct Android
+  C reproduces them. Required physical arm64 and x86_64 emulator
+  missing, #19 stays open pending real target access and contract review.
 - All ASR and audio capabilities remain P0; see [matrix](platform-matrix.md).
   Windows/Linux real cross-host producer/aggregate validation is deferred
   to the specific G4/G6 issues #37/#39/#40/#41, not silently passed.
