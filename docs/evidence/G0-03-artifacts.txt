@@ -1,0 +1,87 @@
+Original versus clean same-host publication (including independently built Web sidecar)
+PASS: 7 module/POM pairs, 4 distinct redirects, 8 declared file records
+1f0ed1de598c1c6cf7ed7083a5508fc7eb5c63c34a816ec8723f85cbdae566f0  g0-bridge/0.0.1/g0-bridge-0.0.1.jar
+4477911d259eb9eac668a0cb2122ea94881f1f49a66c4dece6bd341b12227d3e  g0-bridge-android/0.0.1/g0-bridge-android-0.0.1.aar
+61413bd28c371cc6c9b0ed4d7a9c300ff90798fa625ab22f706b348b7aa44de6  g0-bridge-jvm/0.0.1/g0-bridge-jvm-0.0.1.jar
+13849da0581e2a39de01f5a455291cb6aa1024af3d571a1b9f279360be365bd2  g0-bridge-macosarm64/0.0.1/g0-bridge-macosarm64-0.0.1-cinterop-g0stub.klib
+8cda467fc9893a1fe8ecb897baacfabe10c2cdb0e4e35471458d1956ace14d02  g0-bridge-macosarm64/0.0.1/g0-bridge-macosarm64-0.0.1.klib
+f55663985ee4660a978b39a4a3fdd8f632a203f7628bb5248dfb0d11a3f90856  g0-bridge-wasm-js/0.0.1/g0-bridge-wasm-js-0.0.1.klib
+60a04d6ff48b7969faa9f5aa40f94ce1e7b064e3ef176c4cc774be697727db2e  g0-desktop-runtime/0.0.1/g0-desktop-runtime-0.0.1.jar
+f4c045226af2dbb9f4036737e4fb817966285e8284667e5515fc8b7901829a83  g0-web-assets/0.0.1/g0-web-assets-0.0.1.jar
+PASS: 7 module/POM pairs, 4 distinct redirects, 8 declared file records
+1f0ed1de598c1c6cf7ed7083a5508fc7eb5c63c34a816ec8723f85cbdae566f0  g0-bridge/0.0.1/g0-bridge-0.0.1.jar
+4477911d259eb9eac668a0cb2122ea94881f1f49a66c4dece6bd341b12227d3e  g0-bridge-android/0.0.1/g0-bridge-android-0.0.1.aar
+61413bd28c371cc6c9b0ed4d7a9c300ff90798fa625ab22f706b348b7aa44de6  g0-bridge-jvm/0.0.1/g0-bridge-jvm-0.0.1.jar
+93b2a4b5ab605d96a782ca720e8f2ad872d9435bf7640ac728cd5864c8d853ad  g0-bridge-macosarm64/0.0.1/g0-bridge-macosarm64-0.0.1-cinterop-g0stub.klib
+fb40d39d334f67145fac1e767481c2c592ba97b362bbfef2804359e2273f46b8  g0-bridge-macosarm64/0.0.1/g0-bridge-macosarm64-0.0.1.klib
+b9e009052a629ec0f5a182e30067694d1cc0160f293d7f551525caa082a0204f  g0-bridge-wasm-js/0.0.1/g0-bridge-wasm-js-0.0.1.klib
+6250c76c509855e7aa392f4abb6628b847812dbbd2b6c77ed7cc04ff46deee82  g0-desktop-runtime/0.0.1/g0-desktop-runtime-0.0.1.jar
+f4c045226af2dbb9f4036737e4fb817966285e8284667e5515fc8b7901829a83  g0-web-assets/0.0.1/g0-web-assets-0.0.1.jar
+DIFF g0-bridge-macosarm64/0.0.1/g0-bridge-macosarm64-0.0.1-cinterop-g0stub.klib
+  first  13849da0581e2a39de01f5a455291cb6aa1024af3d571a1b9f279360be365bd2
+  second 93b2a4b5ab605d96a782ca720e8f2ad872d9435bf7640ac728cd5864c8d853ad
+DIFF g0-bridge-macosarm64/0.0.1/g0-bridge-macosarm64-0.0.1.klib
+  first  8cda467fc9893a1fe8ecb897baacfabe10c2cdb0e4e35471458d1956ace14d02
+  second fb40d39d334f67145fac1e767481c2c592ba97b362bbfef2804359e2273f46b8
+DIFF g0-bridge-macosarm64/0.0.1/g0-bridge-macosarm64-0.0.1.module
+  first  d2b804efa657fa1736ebed9deeae3ab6e273005fb4db3a635eba8b70c064e421
+  second 4494e0acd6835326b3ff2ebb4558d9b37c6134c891f40098a05a1f1197ff74dc
+DIFF g0-bridge-wasm-js/0.0.1/g0-bridge-wasm-js-0.0.1.klib
+  first  f55663985ee4660a978b39a4a3fdd8f632a203f7628bb5248dfb0d11a3f90856
+  second b9e009052a629ec0f5a182e30067694d1cc0160f293d7f551525caa082a0204f
+DIFF g0-bridge-wasm-js/0.0.1/g0-bridge-wasm-js-0.0.1.module
+  first  0edf221f7e5cb8137b073129c970f89a629b0e5cae61723c886371144d925b15
+  second 2e76b58e237c16d4533a7a98bc643dd5a2752c0d93b05bcfd087109c80c8b409
+DIFF g0-desktop-runtime/0.0.1/g0-desktop-runtime-0.0.1.jar
+  first  60a04d6ff48b7969faa9f5aa40f94ce1e7b064e3ef176c4cc774be697727db2e
+  second 6250c76c509855e7aa392f4abb6628b847812dbbd2b6c77ed7cc04ff46deee82
+DIFF g0-desktop-runtime/0.0.1/g0-desktop-runtime-0.0.1.module
+  first  ab3ffa66f2f5dff7235f1f6f08a560330f0ee683a7eed2c773f5171d62f3a047
+  second a69056a8c4ee6625dc3403df6ad88f996360350bab6ed319e1ac23a70f421e09
+Same host repeat: 22 identical files, 7 different files
+NOT BIT-REPRODUCIBLE: never blindly overwrite duplicates or merge host outputs
+
+Android patched-copy publication verification
+PASS: 7 module/POM pairs, 4 distinct redirects, 8 declared file records
+1f0ed1de598c1c6cf7ed7083a5508fc7eb5c63c34a816ec8723f85cbdae566f0  g0-bridge/0.0.1/g0-bridge-0.0.1.jar
+4477911d259eb9eac668a0cb2122ea94881f1f49a66c4dece6bd341b12227d3e  g0-bridge-android/0.0.1/g0-bridge-android-0.0.1.aar
+61413bd28c371cc6c9b0ed4d7a9c300ff90798fa625ab22f706b348b7aa44de6  g0-bridge-jvm/0.0.1/g0-bridge-jvm-0.0.1.jar
+13849da0581e2a39de01f5a455291cb6aa1024af3d571a1b9f279360be365bd2  g0-bridge-macosarm64/0.0.1/g0-bridge-macosarm64-0.0.1-cinterop-g0stub.klib
+8cda467fc9893a1fe8ecb897baacfabe10c2cdb0e4e35471458d1956ace14d02  g0-bridge-macosarm64/0.0.1/g0-bridge-macosarm64-0.0.1.klib
+f55663985ee4660a978b39a4a3fdd8f632a203f7628bb5248dfb0d11a3f90856  g0-bridge-wasm-js/0.0.1/g0-bridge-wasm-js-0.0.1.klib
+60a04d6ff48b7969faa9f5aa40f94ce1e7b064e3ef176c4cc774be697727db2e  g0-desktop-runtime/0.0.1/g0-desktop-runtime-0.0.1.jar
+f4c045226af2dbb9f4036737e4fb817966285e8284667e5515fc8b7901829a83  g0-web-assets/0.0.1/g0-web-assets-0.0.1.jar
+PASS: 7 module/POM pairs, 4 distinct redirects, 8 declared file records
+1f0ed1de598c1c6cf7ed7083a5508fc7eb5c63c34a816ec8723f85cbdae566f0  g0-bridge/0.0.1/g0-bridge-0.0.1.jar
+af9df62105b15ebcc1e7aec4b050bd74f5b77dbcfc74fa1ba04c854fd11c0905  g0-bridge-android/0.0.1/g0-bridge-android-0.0.1.aar
+61413bd28c371cc6c9b0ed4d7a9c300ff90798fa625ab22f706b348b7aa44de6  g0-bridge-jvm/0.0.1/g0-bridge-jvm-0.0.1.jar
+13849da0581e2a39de01f5a455291cb6aa1024af3d571a1b9f279360be365bd2  g0-bridge-macosarm64/0.0.1/g0-bridge-macosarm64-0.0.1-cinterop-g0stub.klib
+8cda467fc9893a1fe8ecb897baacfabe10c2cdb0e4e35471458d1956ace14d02  g0-bridge-macosarm64/0.0.1/g0-bridge-macosarm64-0.0.1.klib
+f55663985ee4660a978b39a4a3fdd8f632a203f7628bb5248dfb0d11a3f90856  g0-bridge-wasm-js/0.0.1/g0-bridge-wasm-js-0.0.1.klib
+60a04d6ff48b7969faa9f5aa40f94ce1e7b064e3ef176c4cc774be697727db2e  g0-desktop-runtime/0.0.1/g0-desktop-runtime-0.0.1.jar
+f4c045226af2dbb9f4036737e4fb817966285e8284667e5515fc8b7901829a83  g0-web-assets/0.0.1/g0-web-assets-0.0.1.jar
+{
+  "candidate_aar_sha256": "af9df62105b15ebcc1e7aec4b050bd74f5b77dbcfc74fa1ba04c854fd11c0905",
+  "updated_metadata_references": 2,
+  "jni": {
+    "jni/arm64-v8a/libg0stub.so": {
+      "size": 5464,
+      "sha256": "0e04b24f2220204b5af40fb93efc1e407815803fa399ccdf4dc908199fa4e3e4",
+      "p_align": [
+        16384,
+        16384,
+        16384
+      ]
+    },
+    "jni/x86_64/libg0stub.so": {
+      "size": 5064,
+      "sha256": "4a025a0b339744bde699109132beecb60f2ef9fbebf650b6644d5740b56fa62a",
+      "p_align": [
+        16384,
+        16384,
+        16384
+      ]
+    }
+  }
+}
+PASS: candidate metadata verifies; Android POM and root metadata unchanged; generated SHA256SUMS

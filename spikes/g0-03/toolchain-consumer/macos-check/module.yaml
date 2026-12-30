@@ -1,0 +1,13 @@
+product: macos/app
+repositories:
+  - url: mavenLocal
+dependencies:
+  - org.tinyasr.g0spike:g0-bridge:0.0.1
+settings:
+  jvm:
+    jdk:
+      version: 21
+      selectionMode: javaHome
+    release: 21
+  kotlin:
+    version: 2.5.0

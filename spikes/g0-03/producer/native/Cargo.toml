@@ -1,0 +1,8 @@
+[package]
+name = "g0stub"
+version = "0.0.1"
+edition = "2024"
+[lib]
+crate-type = ["staticlib", "cdylib"]
+[profile.release]
+panic = "abort"

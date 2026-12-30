@@ -1,0 +1,7 @@
+product: jvm/amper-plugin
+settings:
+  jvm:
+    jdk:
+      version: 21
+      selectionMode: javaHome
+    release: 21

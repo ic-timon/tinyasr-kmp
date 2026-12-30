@@ -1,0 +1,8 @@
+modules:
+  - bridge-build
+  - desktop-build
+  - g0-bridge
+  - g0-desktop-runtime
+plugins:
+  - ./bridge-build
+  - ./desktop-build
