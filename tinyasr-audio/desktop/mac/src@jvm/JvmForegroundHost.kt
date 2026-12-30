@@ -35,7 +35,9 @@ internal object JvmForegroundHost {
         override fun admit(phase:Int)=admitSignal(phase)
         override fun stop()=stopRequested()
     },MacJni)
+    private enum class PreparationRelease { NoResource, Unestablished, Acquired, Released, Failed }
     internal fun runTask(signals:JvmForegroundSignals,native:MacCalls):String {
+        val preparationRelease=java.util.concurrent.atomic.AtomicReference(PreparationRelease.NoResource)
         var microphone:Microphone?=null
         var count=0L
         var sum=0.0
@@ -54,17 +56,33 @@ internal object JvmForegroundHost {
         val gated=object:MacCalls by native {
             override fun prepare(output:IntArray):Long {
                 val result=signals.admit(4)
+                if(result==DesktopResult.ABORTED)throw CancellationException("Explicit host cancel before prepare")
                 if(result!=DesktopResult.OK)return -result.toLong()
+                preparationRelease.set(PreparationRelease.Unestablished)
                 val token=native.prepare(output)
-                if(token>0)output.copyInto(format)
+                if(token>0){
+                    preparationRelease.set(PreparationRelease.Acquired)
+                    output.copyInto(format)
+                }
                 return token
             }
             override fun start(token:Long):Int {
                 val result=signals.admit(8)
+                if(result==DesktopResult.ABORTED)throw CancellationException("Explicit host cancel before start")
                 if(result!=DesktopResult.OK)return result
                 val started=native.start(token)
                 if(started==DesktopResult.OK)startedAt.set(kotlin.time.TimeSource.Monotonic.markNow())
                 return started
+            }
+            override fun close(token:Long,terminal:IntArray):Int {
+                return try {
+                    val result=native.close(token,terminal)
+                    preparationRelease.set(if(result==DesktopResult.OK)PreparationRelease.Released else PreparationRelease.Failed)
+                    result
+                }catch(failure:Throwable){
+                    preparationRelease.set(PreparationRelease.Failed)
+                    throw failure
+                }
             }
         }
         return try {
@@ -104,7 +122,18 @@ internal object JvmForegroundHost {
             "Released JVM. $count 16 kHz mono frames, input ${format[0]} Hz / ${format[1]} channels, RMS %.6f. No raw data stored.".format(java.util.Locale.ROOT,sqrt(sum/count))
         }catch(failure:Throwable){
             val result=microphone?.state?.value
-            "JVM no successful capture. Terminal ${result?.outcome ?: (failure as? CaptureException)?.fault ?: "Failed"}, release ${result?.release ?: "not established"}. Aggregate discarded."
+            val terminal=result?.outcome ?: when(failure){
+                is CancellationException -> CaptureFault.Cancelled
+                is CaptureException -> failure.fault
+                else -> "Failed"
+            }
+            val release=result?.release?.toString() ?: when(preparationRelease.get()){
+                PreparationRelease.NoResource -> "no resource acquired"
+                PreparationRelease.Released -> "Released"
+                PreparationRelease.Failed -> "Failed"
+                else -> "not established"
+            }
+            "JVM no successful capture. Terminal $terminal, release $release. Aggregate discarded."
         }
     }
 }

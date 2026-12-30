@@ -3,6 +3,11 @@
 #include <jni.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dlfcn.h>
+#include <limits.h>
+#ifndef TC_EXPECTED_JVM_PATH
+#error "Host build must pin the local libjvm path"
+#endif
 static tc_host_gate *active_gate;
 static atomic_bool *active_stop;
 static tc_host_permission active_permission;
@@ -30,7 +35,21 @@ static jint admit(JNIEnv *env,jclass cls,jint phase){
 static jboolean stop_requested(JNIEnv *env,jclass cls){
     (void)env;(void)cls;return active_stop && atomic_load(active_stop)?JNI_TRUE:JNI_FALSE;
 }
+NSString *tc_jvm_preflight(void){
+    /* Presence, including empty value, is rejected. Do not print contents,
+     * modify user's environment or let Invocation parse ambient VM options. */
+    if(getenv("JAVA_TOOL_OPTIONS") || getenv("_JAVA_OPTIONS") || getenv("JDK_JAVA_OPTIONS"))
+        return @"Ambient JVM options present; JVM not created. No capture attempted.";
+    Dl_info info;char actual[PATH_MAX];char expected[PATH_MAX];
+    if(!dladdr((const void*)JNI_CreateJavaVM,&info) || !info.dli_fname ||
+       !realpath(info.dli_fname,actual) || !realpath(TC_EXPECTED_JVM_PATH,expected) ||
+       strcmp(actual,expected)!=0)
+        return @"Local JVM identity mismatch; JVM not created. No capture attempted.";
+    return nil;
+}
 static NSString *run_vm(NSString *resources,BOOL smoke){
+    NSString *preflight=tc_jvm_preflight();
+    if(preflight)return preflight;
     NSString *native=[resources stringByAppendingPathComponent:@"libtinyasr-mac-capture.dylib"];
     NSString *digest=[[NSString stringWithContentsOfFile:[resources stringByAppendingPathComponent:@"native.sha256"]
         encoding:NSUTF8StringEncoding error:NULL] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];

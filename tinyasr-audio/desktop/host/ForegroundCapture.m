@@ -112,6 +112,10 @@ static double monotonic(void){
 - (void)begin:(id)sender {
     (void)sender;
     if(running || !startButton.enabled || !NSApp.isActive)return;
+#ifdef TC_JVM_FOREGROUND
+    NSString *preflight=tc_jvm_preflight();
+    if(preflight){startButton.enabled=NO;[self finish:preflight];return;}
+#endif
     if(tc_host_ready(&admission)){
         [self startAuthorized];return;
     }

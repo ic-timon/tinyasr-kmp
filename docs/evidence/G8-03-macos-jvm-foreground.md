@@ -112,3 +112,52 @@ actual OS identity, real capture and user-visible release are not verified
 by the CLI smoke. Separately planned Native AppKit integration and actual
 physical test, denial/revoke/interruption/unplug and independent artifact
 consumers, other desktop OS/arch remain required. #21 remains open.
+
+## Independent HOLD correction
+
+[Reviewer HOLD](https://github.com/ic-timon/tinyasr-kmp/pull/74#issuecomment-8229354484)
+demonstrated benign ambient VM properties could be ingested by JNI Invocation
+from JAVA_TOOL_OPTIONS and _JAVA_OPTIONS (JDK_JAVA_OPTIONS ignored in
+the examined invocation). This host now rejects **presence**, including
+empty value, of all three variables before permission action and again
+before JNI_CreateJavaVM. No printing values, no environment removal or
+settings change; use an explicitly clean launching environment. Actual
+separate CLI smoke clean path PASS; six harmless -D/empty probes
+independently rejected with fixed text/exit 1 and no stderr or VM creation.
+No executable injection options/agents tested. Build verifies exact local
+Temurin 21.0.12+8 release metadata and logs libjvm SHA-256
+0e3dc9a33266678c4befcb015939a12b468faba0ca3f79fbfc80c288375a3155.
+Runtime dladdr(JNI_CreateJavaVM) and canonical realpath must match the
+pinned linked local libjvm path before invocation. This is a trusted local
+host preflight, not protection from pre-main loader/DYLD injection,
+a compromised JDK, same-user artifact tampering or environment mutation
+by untrusted in-process code; no arbitrary environment enumeration,
+global edits or security sandbox claims. JDK remains unbundled.
+
+Reviewer also reproduced explicit host abort at native Prepare or Start
+gate before observer reacted, erroneously shown as BackendFailure.
+ABORTED gate now throws CancellationException before native admission,
+preserving explicit cancellation. Task terminal Cancelled if no
+microphone scope yet assigned, separately tracks native preparation
+receipt: no resource acquired when never called, Released only when
+acquired token closed with OK, Failed on close failure, and not
+established when acquisition/release uncertain. Assigned microphone
+continues to use its actual common lifecycle state. Deterministic
+actual JVM task regression holds observer at OK, rejects phase 4
+(zero opens/closes/starts; Cancelled/no resource) or phase 8 (one
+prepare, zero actual starts, one late close; Cancelled/Released).
+No fabricated release receipt. Fresh actual JVM/Native tests
+**178/178** (91 JVM, 87 Native), zero failures/skips/aborts. Exact
+unchanged C host gate re-executed normal/ASan+UBSan/TSan all PASS.
+
+Corrected AppKit bundle compiled, plist/signature verified, actual
+embedded no-device CLI smoke and six ambient probes re-executed.
+All preceding preview apps superseded; do not launch them.
+New executable SHA-256
+c1ce9f13c269c1dd53b1cecbd6e424565e117f9cd5f8347533f404010ad108fa
+and audio-jvm.jar SHA-256
+1186b3e3af444b321c51f71bd1b32ec4c01623c861f720c04c930921de849c55.
+Real JNI unchanged SHA-256
+5b69c9d2b779a998ee7d0c0a07a470fcaef91bf231c8145f170c8012bd4d58cb.
+No new app launch, permission query, mic/device access, settings,
+private audio, publication or JDK installation.

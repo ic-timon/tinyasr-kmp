@@ -13,6 +13,14 @@ a=p.parse_args()
 def run(*cmd): subprocess.run([str(x) for x in cmd],check=True)
 def digest(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 jdk=Path(os.environ["JAVA_HOME"]).resolve()
+for name in ("JAVA_TOOL_OPTIONS","_JAVA_OPTIONS","JDK_JAVA_OPTIONS"):
+    if name in os.environ:p.error("ambient JVM options present; use an explicitly clean local build environment")
+release=(jdk/"release").read_text()
+if 'JAVA_VERSION="21.0.12"' not in release or 'IMPLEMENTOR="Eclipse Adoptium"' not in release or 'IMPLEMENTOR_VERSION="Temurin-21.0.12+8"' not in release:
+    p.error("exact local Temurin 21.0.12 JDK required")
+libjvm=(jdk/"lib/server/libjvm.dylib").resolve()
+if not libjvm.is_file():p.error("missing verified local libjvm")
+print("local libjvm SHA256",digest(libjvm),flush=True)
 assert subprocess.check_output(["xcodebuild","-version"],text=True).strip()=="Xcode 27.2\nBuild version 27B52"
 out=a.output.absolute();out.mkdir()
 app=out/"TinyASRJvmForegroundValidation.app"
@@ -36,6 +44,7 @@ for name,source in files.items():
 (res/"native.sha256").write_text(digest(res/"libtinyasr-mac-capture.dylib")+"\n")
 cc=["xcrun","clang","-arch","arm64","-fobjc-arc","-O2","-Wall","-Wextra","-Werror",
     "-I"+str(ROOT/"c"),"-I"+str(jdk/"include"),"-I"+str(jdk/"include/darwin"),
+    "-DTC_EXPECTED_JVM_PATH="+chr(34)+str(libjvm)+chr(34),
     "-L"+str(jdk/"lib/server"),"-Wl,-rpath,"+str(jdk/"lib/server"),"-ljvm","-framework","Foundation"]
 run(*cc,"-DTC_JVM_FOREGROUND",ROOT/"host/ForegroundCapture.m",ROOT/"host/jvm_foreground_host.m",
     "-framework","AppKit","-framework","AVFoundation","-o",exe)
@@ -43,6 +52,13 @@ run(*cc,"-DTC_JVM_SMOKE",ROOT/"host/jvm_foreground_host.m","-o",out/"embedded-sm
 # This is a separate CLI executable: no AppKit/AVFoundation, no capture token,
 # only exact JVM classloading, JNI registration and invalid-token probe.
 subprocess.run([str(out/"embedded-smoke"),str(res)],check=True,timeout=60)
+for name in ("JAVA_TOOL_OPTIONS","_JAVA_OPTIONS","JDK_JAVA_OPTIONS"):
+    for value in ("","-Dtinyasr.ambient.probe=benign-marker"):
+        result=subprocess.run([str(out/"embedded-smoke"),str(res)],
+            env=dict(os.environ,**{name:value}),capture_output=True,text=True,timeout=15)
+        if result.returncode!=1 or result.stdout.strip()!="Ambient JVM options present; JVM not created. No capture attempted." or result.stderr:
+            raise RuntimeError("ambient JVM options were not rejected before invocation")
+print("PASS six harmless present/empty ambient option probes, no values printed or VM creation")
 run("plutil","-lint",app/"Contents/Info.plist")
 run("codesign","--verify","--strict",res/"libtinyasr-mac-capture.dylib")
 run("codesign","--force","--sign","-","--timestamp=none",app)
