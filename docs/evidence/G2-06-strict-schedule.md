@@ -40,7 +40,16 @@ Offline validation rejects absent/extra/reordered or truncated
 calls, wrong frame boundary, phase and sequence, impossible null/void
 semantics, malformed/duplicate/non-finite JSON, invalid timed units,
 wrong digest, incomplete retrieval marker and mismatched declared
-same-device provenance. Exact final text, start/end, join and unit
+same-device provenance. Review correction aligns packet limits with
+production NativeEventParser: depth 64 (including ignored fields),
+1,024 live events, aggregate 65,536 timed units and 1 Mi UTF-16 text
+code units per packet, 4 Mi UTF-16 JSON chars plus the transport's
+existing 4 MiB byte cap. EOU requires finite nonnegative representable
+time and probability [0,1]; unit times must likewise convert to
+finite Kotlin Duration. Empty text remains valid on the wire as in
+production. Structural depth is checked before recursive JSON parsing.
+Identically malformed full triples fail as invalid (2), not parity
+success. Exact final text, start/end, join and unit
 count are compared and differences classified by unit index. Exact
 same-device complete schedule and parsed packet equality are required;
 raw bytes also receive per-call SHA256 and a full schedule digest.
@@ -61,15 +70,21 @@ isolated cache. Used existing isolated attested archives and #18 AAR.
 
 - From `spikes/g2-06-android-runtime`:
   `python3 -m unittest -v test_strict_compare test_validation`:
-  **13/13** passed (10 new tests, 3 existing); includes changed
+  **16/16** passed (13 new tests, 3 existing); includes changed
   hash/artifact, retrieval error, missing/extra/reordered, frame
   offset, phase/tail, null and void, invalid JSON and unit and join,
+  matching malformed EOU/deep triples, packet resource limits, UTF-16
+  aggregate text and finite durations,
   synthetically valid complete triple, valid partial mismatch with
   unchanged final, cross-host changed text, and exact classification.
 - `python3 strict_compare.py --historical --receipt "$scratch/historical-receipt.json"`:
-  expected exit 2, actual historical available PASS / full FILE
+  expected exit 2, after review correction receipt byte-identical; actual historical available PASS / full FILE
   schedule NOT_MEASURED / strict Mac final FAIL; generated receipt SHA256
   `5077fdadd7631e58ac61619e0bf7f43dad49b568e98920867682a0984c2d04a8`.
+- A no-device Java reflection probe using the existing pinned Kotlin
+  2.5.0 stdlib `DurationKt.toDuration(double, SECONDS)` and
+  `isFinite-impl` verified 4611686018427386/7387 seconds finite,
+  4611686018427388 seconds and 1e100 seconds infinite (matching bounds).
 - `python3 test-reference-v2.py --header "$archive/include/tinyasr.h"`:
   actual C producer + explicitly inert ABI stub with ASan/UBSan passed
   1,601 synthetic zero frames, exact tail/phase/null and raw escaping

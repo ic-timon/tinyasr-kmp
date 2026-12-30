@@ -106,6 +106,69 @@ class StrictEvidenceTest(unittest.TestCase):
             self.assertEqual(r.returncode,0,r.stderr)
             self.assertEqual(json.loads(out.read_text())["kind"],"synthetic")
             self.assertEqual(json.loads(out.read_text())["traceSha256"],sc.sha(t.read_bytes()))
+    def test_event_grammar_and_duration(self):
+        for raw in ('[{"type":"eou"}]',
+                    '[{"type":"eou","at":-1,"p":9}]',
+                    '[{"type":"eou","at":true,"p":"bad"}]',
+                    '[{"type":"eou","at":0,"p":1.01}]',
+                    '[{"type":"eou","at":0,"p":-0.01}]',
+                    '[{"type":"eou","at":1e100,"p":0.5}]',
+                    '[{"type":"eou","at":4611686018427388,"p":0.5}]'):
+            with self.subTest(raw=raw),self.assertRaises(ValueError):sc.packet("LIVE",raw)
+        for raw in ('[{"text":"test","start":0,"end":1e100}]',
+                    '[{"text":"test","start":4611686018427388,"end":4611686018427388}]'):
+            with self.subTest(raw=raw),self.assertRaises(ValueError):sc.packet("FILE",raw)
+        self.assertEqual(sc.packet("FILE",'[{"text":"","start":0,"end":0}]')[0]["text"],"")
+        for p in (0,1):
+            self.assertEqual(sc.packet("LIVE",json.dumps([dict(type="eou",at=4611686018427387,p=p)]))[0]["p"],p)
+    def test_default_packet_budgets(self):
+        def encoded(value):return sc.canonical(value).decode()
+        def nested(n):return '[{"type":"eou","at":0,"p":0,"unknown":'+'['*n+'0'+']'*n+'}]'
+        self.assertIsNotNone(sc.packet("LIVE",nested(sc.MAX_DEPTH-2)))
+        for n in (sc.MAX_DEPTH-1,3000):
+            with self.subTest(n=n),self.assertRaises(ValueError):sc.packet("LIVE",nested(n))
+        eou=dict(type="eou",at=0,p=1)
+        self.assertEqual(len(sc.packet("LIVE",encoded([eou]*sc.MAX_EVENTS))),sc.MAX_EVENTS)
+        with self.assertRaises(ValueError):sc.packet("LIVE",encoded([eou]*(sc.MAX_EVENTS+1)))
+        unit=dict(text="",start=0,end=0)
+        self.assertEqual(len(sc.packet("FILE",encoded([unit]*sc.MAX_UNITS))),sc.MAX_UNITS)
+        with self.assertRaises(ValueError):sc.packet("FILE",encoded([unit]*(sc.MAX_UNITS+1)))
+        # Aggregate budget across both partial arrays and another event.
+        with self.assertRaises(ValueError):sc.packet("LIVE",encoded([
+            dict(type="partial",open=[unit]*(sc.MAX_UNITS//2+1),tail=[unit]*(sc.MAX_UNITS//2))]))
+        text="😀"*(sc.MAX_TEXT_CHARS//2)
+        u=dict(text=text,start=0,end=0)
+        self.assertEqual(sc.packet("FILE",encoded([u]))[0]["text"],text)
+        with self.assertRaises(ValueError):sc.packet("LIVE",encoded([
+            dict(type="partial",open=[u],tail=[dict(text="x",start=0,end=0)])]))
+        with self.assertRaises(ValueError):sc.packet("LIVE",encoded([
+            dict(type="partial",open=[u],tail=[]),dict(type="commit",words=[dict(text="x",start=0,end=0)])]))
+        self.assertEqual(sc.packet("LIVE",'[{"type":"eou","at":0,"p":1,"unknown":"[[{\\\""}]')[0]["p"],1)
+    def test_matching_malformed_formal_triples_are_invalid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d=Path(tmp)
+            for raw in ('[{"type":"eou"}]',
+                        '[{"type":"eou","at":-1,"p":9}]',
+                        '[{"type":"eou","at":true,"p":"bad"}]',
+                        '[{"type":"eou","at":0,"p":0,"x":'+'['*3000+'0'+']'*3000+'}]'):
+                with self.subTest(raw=raw[:80]):
+                    rows=synthetic()
+                    idx=next(i for i,r in enumerate(rows) if r["mode"]=="LIVE")
+                    rows[idx]["raw"]=raw
+                    data=b"".join(sc.canonical(r)+b"\n" for r in rows)
+                    cmd=[sys.executable,str(sc.ROOT/"strict_compare.py")]
+                    receipt=d/"receipt.json"
+                    for role,device in (("jni","device"),("direct","device"),("mac","other")):
+                        t=d/(role+".jsonl");m=d/(role+".json");a=d/(role+".artifact")
+                        t.write_bytes(data);a.write_bytes(role.encode())
+                        m.write_bytes(sc.canonical(dict(schema=2,role=role,runId=role,deviceId=device,
+                            arch="synthetic",pageSize=16384,abi=10,kind="synthetic",inputs=sc.INPUTS,
+                            artifactSha256=sc.sha(a.read_bytes()),traceSha256=sc.sha(data))))
+                        cmd.extend(["--"+role,str(t),str(m),str(a)])
+                    r=subprocess.run([*cmd,"--receipt",str(receipt)],capture_output=True,text=True)
+                    self.assertEqual(r.returncode,2,r.stdout+r.stderr)
+                    self.assertIn("INVALID_EVIDENCE:",r.stdout)
+                    self.assertNotIn("FORMAL_COMPARISON=PASS",r.stdout);self.assertFalse(receipt.exists())
     def test_historical_does_not_upgrade_to_formal(self):
         p=subprocess.run([sys.executable,str(sc.ROOT/"strict_compare.py"),"--historical"],capture_output=True,text=True)
         self.assertEqual(p.returncode,2)

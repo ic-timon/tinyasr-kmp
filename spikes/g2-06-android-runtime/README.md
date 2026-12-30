@@ -210,7 +210,10 @@ the artifact actually used. Then:
 
     python3 "$spike/strict_compare.py" --jni "$work/runtime/raw-schedule-v2.jsonl" "$work/jni-manifest.json" "$apk" --direct "$work/direct-v2.jsonl" "$work/direct-manifest.json" "$work/direct-c-android" --mac "$work/mac-v2.jsonl" "$work/mac-manifest.json" "$work/direct-c-mac" --receipt "$work/strict-receipt.json"
 
-Exit 0 means the comparison passed, 1 means a comparison mismatch,
+Packet validation follows the production default event/unit/depth and
+UTF-16 text budgets, finite time/EOU semantics and transport byte cap.
+Even identically malformed traces are invalid evidence. Exit 0 means
+the comparison passed, 1 means a comparison mismatch,
 2 means invalid or incomplete evidence. Synthetic manifests are
 explicitly not runtime evidence. The receipt records every call's
 raw SHA256 plus full schedule digest and exact final units. Same-device

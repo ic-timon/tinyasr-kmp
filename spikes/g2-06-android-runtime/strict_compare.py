@@ -21,6 +21,13 @@ INPUTS={k:v for k,v in PINNED.items() if not k.startswith("reference/")}
 INPUTS["pcm/en-repeat.f32le"]="6db2815eb04ffd680b87ea335cb6b49e275f84ef118b05e8b8e18691411586ed"
 MAX_BYTES=64*1024*1024
 MAX_PACKET=4*1024*1024
+MAX_DEPTH=64
+MAX_EVENTS=1024
+MAX_UNITS=65536
+MAX_TEXT_CHARS=1024*1024
+# Kotlin Duration reserves +/-MAX_MILLIS as infinity; finite wire
+# seconds must remain below the millisecond sentinel after conversion.
+MAX_DURATION_MILLIS=(1<<62)-1
 HEX=re.compile(r"[0-9a-f]{64}\Z")
 
 def require(ok,message):
@@ -33,7 +40,22 @@ def unique(pairs):
     for k,v in pairs:
         require(k not in result,"duplicate JSON key");result[k]=v
     return result
-def strict_json(text):
+def bounded_depth(text,limit):
+    # Scan before json.loads, including ignored fields. Quoted strings and
+    # escapes do not affect structural depth; the JSON reader checks grammar.
+    depth=0;quoted=False;escaped=False
+    for ch in text:
+        if quoted:
+            if escaped:escaped=False
+            elif ch=="\\":escaped=True
+            elif ch=='"':quoted=False
+        elif ch=='"':quoted=True
+        elif ch in "[{":
+            depth+=1;require(depth<=limit,"JSON nesting exceeds limit")
+        elif ch in "]}":
+            depth-=1;require(depth>=0,"invalid JSON nesting")
+def strict_json(text,*,depth=MAX_DEPTH+1):
+    bounded_depth(text,depth)
     def reject(_):raise ValueError("non-finite JSON")
     def number(value):
         result=float(value);require(math.isfinite(result),"non-finite JSON number");return result
@@ -56,30 +78,49 @@ def integer(value):return type(value) is int
 def exact_keys(row,keys):
     require(type(row)is dict and set(row)==set(keys),"invalid row schema")
 def finite_number(value):return type(value) in (int,float) and math.isfinite(value)
+def finite_time(value):
+    return finite_number(value) and 0<=value and float(value)*1000<MAX_DURATION_MILLIS
+def utf16_chars(value):
+    # Kotlin String.length counts UTF-16 code units, not Unicode scalars.
+    return len(value.encode("utf-16-le","surrogatepass"))//2
 def validate_unit(unit):
     require(type(unit)is dict and {"text","start","end"}<=set(unit),"invalid timed unit")
-    require(type(unit["text"])is str and len(unit["text"])>0,"invalid unit text")
-    require(finite_number(unit["start"]) and finite_number(unit["end"]) and
-            0<=unit["start"]<=unit["end"],"invalid unit time")
+    require(type(unit["text"])is str,"invalid unit text")
+    require(finite_time(unit["start"]) and finite_time(unit["end"]) and
+            unit["start"]<=unit["end"],"invalid unit time")
     require("join" not in unit or type(unit["join"])is bool,"invalid join flag")
 def packet(mode,raw):
     if raw is None:return None
     require(type(raw)is str and 0<len(raw.encode())<=MAX_PACKET,"invalid raw packet")
-    data=strict_json(raw)
+    require(utf16_chars(raw)<=MAX_PACKET,"event JSON exceeds char limit")
+    data=strict_json(raw,depth=MAX_DEPTH)
     require(type(data)is list,"packet must be JSON array")
+    units_count=0;text_chars=0
+    def parse_units(value):
+        nonlocal units_count,text_chars
+        require(type(value)is list,"expected timed unit array")
+        units_count+=len(value)
+        require(units_count<=MAX_UNITS,"too many timed units")
+        for unit in value:
+            validate_unit(unit)
+            text_chars+=utf16_chars(unit["text"])
+            require(text_chars<=MAX_TEXT_CHARS,"timed text exceeds limit")
     if mode=="FILE":
-        for unit in data:validate_unit(unit)
+        parse_units(data)
     else:
+        require(len(data)<=MAX_EVENTS,"too many events")
         for event in data:
             require(type(event)is dict and event.get("type") in ("commit","replace","partial","eou"),"invalid LIVE event")
             kind=event["type"]
             if kind in ("commit","replace"):
-                require(type(event.get("words"))is list,"invalid LIVE words")
-                for unit in event["words"]:validate_unit(unit)
+                parse_units(event.get("words"))
             elif kind=="partial":
-                for key in ("open","tail"):
-                    require(type(event.get(key))is list,"invalid LIVE partial")
-                    for unit in event[key]:validate_unit(unit)
+                parse_units(event.get("open"))
+                parse_units(event.get("tail"))
+            else:
+                require(finite_time(event.get("at")),"invalid EOU time")
+                probability=event.get("p")
+                require(finite_number(probability) and 0<=probability<=1,"invalid EOU probability")
     return data
 def units(mode,rows):
     result=[]
@@ -292,6 +333,6 @@ def main():
         if a.receipt:
             with a.receipt.open("x",encoding="utf-8") as f:json.dump(receipts,f,ensure_ascii=False,sort_keys=True,indent=2);f.write("\n")
         return code
-    except (ValueError,TypeError,KeyError,OverflowError,OSError) as e:
+    except (ValueError,TypeError,KeyError,OverflowError,OSError,RecursionError) as e:
         print("INVALID_EVIDENCE:",e);return 2
 if __name__=="__main__":raise SystemExit(main())
