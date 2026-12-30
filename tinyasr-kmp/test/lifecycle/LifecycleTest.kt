@@ -385,6 +385,134 @@ class LifecycleTest {
         assertEquals(1,disposal)
     }
 
+    @Test fun directAndNestedNativeOperationRejectIdentityAncestry() = runTest {
+        val rawA = ControlledSession()
+        val rawB = ControlledSession()
+        val a = ManagedSession(rawA)
+        val b = ManagedSession(rawB)
+        rawA.pushCallback = {
+            assertFailsWith<LifecycleViolation> { a.finish() }
+            assertFailsWith<LifecycleViolation> { a.close() }
+            b.push(pcm) // Valid A -> B must not be rejected.
+        }
+        rawB.pushCallback = {
+            coroutineScope {
+                val child = async(start=CoroutineStart.UNDISPATCHED) {
+                    runCatching { a.finish() }
+                }
+                // Safe under the old bug: this mutex wait is cancellable.
+                // Cancel and join before failing rather than hanging A.
+                if (!child.isCompleted) {
+                    child.cancelAndJoin()
+                    fail("nested A -> B -> A operation waited on its own mutex")
+                }
+                assertIs<LifecycleViolation>(child.await().exceptionOrNull())
+                assertFailsWith<LifecycleViolation> { b.finish() }
+            }
+        }
+        a.push(pcm)
+        assertEquals(SessionState.RUNNING,a.state.value)
+        assertEquals(SessionState.RUNNING,b.state.value)
+        assertEquals(1,rawA.count("push"))
+        assertEquals(1,rawB.count("push"))
+        assertEquals(0,rawA.count("finish"))
+        a.close(); b.close()
+    }
+
+    @Test fun nestedNativeCloseCallbackRejectsAncestorCloseWithoutWaiting() = runTest {
+        val rawA=ControlledSession()
+        val rawB=ControlledSession()
+        val a=ManagedSession(rawA)
+        val b=ManagedSession(rawB)
+        var nested: Deferred<Result<Unit>>? = null
+        var detached: CoroutineScope? = null
+        var immediate=false
+        rawA.closeCallback = {
+            assertFailsWith<LifecycleViolation> { a.close() }
+            b.push(pcm)
+        }
+        rawB.pushCallback = {
+            // A.close itself is shielded; under a broken ancestry guard a
+            // nested close would suspend forever if we awaited it here.
+            // Preserve context ancestry, replace only the Job for this
+            // bounded regression, and await outside A's callback. If the
+            // guard is broken, A can still finish and wake the waiter.
+            val scope = CoroutineScope(currentCoroutineContext() + Job())
+            detached=scope
+            nested=scope.async(start=CoroutineStart.UNDISPATCHED) { runCatching { a.close() } }
+            immediate=checkNotNull(nested).isCompleted
+        }
+        try {
+            a.close()
+            val result=checkNotNull(nested).await()
+            assertTrue(immediate,"nested ancestor close waited on its own release")
+            assertIs<LifecycleViolation>(result.exceptionOrNull())
+            assertEquals(1,rawA.count("close"))
+            assertEquals(1,rawB.count("push"))
+        } finally {
+            detached?.cancel()
+            b.close()
+        }
+    }
+
+    @Test fun nestedNativeClosePreservesAncestorOfDifferentClose() = runTest {
+        val rawA=ControlledSession()
+        val rawB=ControlledSession()
+        val a=ManagedSession(rawA)
+        val b=ManagedSession(rawB)
+        rawA.pushCallback = { b.close() }
+        rawB.closeCallback = {
+            coroutineScope {
+                val child=async(start=CoroutineStart.UNDISPATCHED) { runCatching { a.finish() } }
+                if (!child.isCompleted) { child.cancelAndJoin(); fail("B.close lost A ancestry") }
+                assertIs<LifecycleViolation>(child.await().exceptionOrNull())
+            }
+        }
+        a.push(pcm)
+        assertEquals(1,rawB.count("close"))
+        assertEquals(0,rawA.count("finish"))
+        a.close()
+    }
+
+    @Test fun nestedOwnerLeaseRetainsAncestorsAndDisposalRejectsSelfClose() = runTest {
+        lateinit var ownerA: SessionOwner
+        val rawA = ControlledSession()
+        val rawB = ControlledSession()
+        val ownerB = SessionOwner(ControlledTransport(listOf(rawB)))
+        var disposeAttempt: Deferred<Result<Unit>>? = null
+        var detached: CoroutineScope? = null
+        var immediate = false
+        ownerA = SessionOwner(ControlledTransport(listOf(rawA))) {
+            // Keep the disposal marker for this bounded test; do not await
+            // a potentially broken self-close from inside disposal.
+            val scope = CoroutineScope(currentCoroutineContext() + Job())
+            detached = scope
+            disposeAttempt = scope.async(start=CoroutineStart.UNDISPATCHED) {
+                runCatching { ownerA.close() }
+            }
+            immediate = checkNotNull(disposeAttempt).isCompleted
+        }
+        ownerA.withSession(req) {
+            ownerB.withSession(req) {
+                // Existing LeaseContext must retain both owners.
+                assertFailsWith<LifecycleViolation> { ownerA.close() }
+                assertFailsWith<LifecycleViolation> { ownerB.close() }
+            }
+            ownerB.close()
+            assertEquals(1,rawB.count("close"))
+            assertEquals(0,rawA.count("close"))
+        }
+        try {
+            ownerA.close()
+            val result = checkNotNull(disposeAttempt).await()
+            assertTrue(immediate,"disposal self-close waited on itself")
+            assertIs<LifecycleViolation>(result.exceptionOrNull())
+            assertEquals(1,rawA.count("close"))
+        } finally {
+            detached?.cancel()
+        }
+    }
+
     @Test fun protocolFailuresNeverProduceFalseDrained() = runTest {
         for ((finish, packet) in listOf(
             false to TransportRead.Drained,

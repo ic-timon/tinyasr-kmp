@@ -13,7 +13,7 @@ import kotlin.coroutines.CoroutineContext
 internal enum class SessionState { READY, RUNNING, FINISHING, FINISHED, FAILED, CLOSING, CLOSED }
 internal class LifecycleViolation(message: String) : IllegalStateException(message)
 
-private class NativeOperation(val session: ManagedSession) :
+private class NativeOperation(val ancestry: List<ManagedSession>) :
     AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<NativeOperation>
 }
@@ -88,7 +88,7 @@ internal class ManagedSession(private val native: TransportSession) {
 
     /** Repeated/concurrent callers observe one release result, even if cancelled. */
     suspend fun close() {
-        if (currentCoroutineContext()[NativeOperation]?.session === this)
+        if (inNativeAncestry())
             throw LifecycleViolation("cannot close from in-flight native operation")
         withContext(NonCancellable) {
             val leader = gate.withLock {
@@ -98,7 +98,7 @@ internal class ManagedSession(private val native: TransportSession) {
                 }
             }
             if (leader) {
-                val result = runCatching { serial.withLock { withContext(NativeOperation(this@ManagedSession)) { native.close() } } }
+                val result = runCatching { serial.withLock { withContext(nativeMarker()) { native.close() } } }
                 gate.withLock { mutableState.value = SessionState.CLOSED }
                 released.complete(result)
             }
@@ -106,8 +106,17 @@ internal class ManagedSession(private val native: TransportSession) {
         }
     }
 
+    // Keep the immutable identity ancestry when crossing a different
+    // session's native call (A -> B -> A is still reentrant). Context is
+    // inherited by structured children, including native close callbacks.
+    private suspend fun inNativeAncestry(): Boolean =
+        currentCoroutineContext()[NativeOperation]?.ancestry?.any { it === this } == true
+
+    private suspend fun nativeMarker(): NativeOperation =
+        NativeOperation(currentCoroutineContext()[NativeOperation]?.ancestry.orEmpty() + this)
+
     private suspend fun <T> operation(block: suspend () -> T): T {
-        if (currentCoroutineContext()[NativeOperation]?.session === this)
+        if (inNativeAncestry())
             throw LifecycleViolation("reentrant native operation")
         // Cancellation while waiting for this mutex never invokes native or
         // poisons other already-running operations.
@@ -120,7 +129,7 @@ internal class ManagedSession(private val native: TransportSession) {
     private suspend fun <T> nativeCall(block: suspend () -> T): T = try {
         // Don't interrupt unsafe C/Worker operation; discard result if the
         // caller cancelled before the call returned.
-        val result = withContext(NonCancellable + NativeOperation(this)) { block() }
+        val result = withContext(NonCancellable + nativeMarker()) { block() }
         currentCoroutineContext().ensureActive()
         result
     } catch (failure: Throwable) {

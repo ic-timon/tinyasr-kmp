@@ -15,6 +15,8 @@ internal class ControlledSession(
 ) : TransportSession {
     val trace = mutableListOf<String>()
     var pushBarrier: Barrier? = null
+    var pushCallback: (suspend () -> Unit)? = null
+    var closeCallback: (suspend () -> Unit)? = null
     var nextBarrier: Barrier? = null
     var finishBarrier: Barrier? = null
     var closeBarrier: Barrier? = null
@@ -26,7 +28,7 @@ internal class ControlledSession(
     private var active = false
     private var freed = false
 
-    private suspend fun <T> call(name: String, barrier: Barrier?, failure: Throwable?, body: () -> T): T {
+    private suspend fun <T> call(name: String, barrier: Barrier?, failure: Throwable?, body: suspend () -> T): T {
         check(!freed) { "use after free" }
         check(!active) { "overlapping native calls" }
         active = true
@@ -42,14 +44,14 @@ internal class ControlledSession(
     }
 
     override suspend fun push(pcm: FloatArray) =
-        call("push", pushBarrier, pushFailure) { Unit }
+        call("push", pushBarrier, pushFailure) { pushCallback?.invoke(); Unit }
     override suspend fun next(): TransportRead =
         call("next", nextBarrier, nextFailure) { reads.removeFirst() }
     override suspend fun finish() =
         call("finish", finishBarrier, finishFailure) { Unit }
     override suspend fun close() {
         // Once attempted, no second call, even if release reports failure.
-        try { call("close", closeBarrier, closeFailure) { Unit } }
+        try { call("close", closeBarrier, closeFailure) { closeCallback?.invoke(); Unit } }
         finally { freed = true }
     }
 }

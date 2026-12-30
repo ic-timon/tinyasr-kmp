@@ -41,7 +41,10 @@ Close shields cleanup regardless of caller cancellation; leader marks
 CLOSING then waits on serial lock. Exactly one native close attempt,
 records CLOSED and shared result; repeated calls replay cleanup failure
 rather than retry an unsafe free. Reentrant close/operation inside
-a native call rejected explicitly. Constructor mode mismatch releases
+a native call rejected explicitly. The inherited coroutine marker keeps
+the complete immutable identity ancestry of native operations and close
+callbacks: A → B is valid, A → B → A is reentrant even in descendants
+and must fail before waiting on a serial mutex or release deferred. Constructor mode mismatch releases
 acquired resource before typed create failure.
 
 ## Instance/lease scope
