@@ -1,0 +1,92 @@
+// PROPOSAL ONLY. Fake-backed lifecycle contract, not a microphone SDK.
+package tinyasr.audio.proposal
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import tinyasr.proposal.AudioInput
+import tinyasr.proposal.PcmChunk
+
+/** Permission observation is not an authorization token or device availability. */
+enum class PermissionObservation { Granted, NotDetermined, Denied, Restricted, Unknown, NotApplicable }
+enum class DeviceObservation { Unknown, Available, Unavailable }
+enum class CaptureSupport { Available, Unsupported, Unknown }
+/** A prepared Web stream can already have live tracks during explicit authorization. */
+enum class AuthorizationPath { HostPermission, ExplicitOpenAttempt, PrepareStream }
+data class CaptureCapabilities(
+    val support: CaptureSupport,
+    val path: AuthorizationPath?,
+)
+data class AccessSnapshot(
+    val permission: PermissionObservation,
+    val device: DeviceObservation = DeviceObservation.Unknown,
+    val canRequestFromHost: Boolean? = null,
+)
+
+/** First proposal is foreground/default route only. No sink or auto-resume switch. */
+class MicrophoneRequest
+
+enum class CaptureFault {
+    PermissionDenied, PermissionRestricted, PermissionRevoked, PermissionUndetermined, PermissionUnknown,
+    HostConfiguration,
+    Unsupported, DeviceUnavailable, DeviceBusy, DeviceLost, HostInactive,
+    Interrupted, PrivacyMuted, Overrun, InvalidPcm, UnexpectedEnd,
+    BackendFailure, ConsumerFailed, Cancelled, ClosedBeforeEof, ScopeExpired, AlreadyConsumed,
+}
+class CaptureException(val fault: CaptureFault) : Exception(fault.name)
+
+sealed interface AuthorizationResult {
+    /** One scoped authorization to attempt capture, not a durable OS grant. */
+    data class Ready(val config: AuthorizedMicrophoneConfig) : AuthorizationResult
+    data class Rejected(val reason: CaptureFault, val observed: AccessSnapshot) : AuthorizationResult
+}
+
+enum class CapturePhase { Recording, Draining, Closed }
+sealed interface CaptureOutcome {
+    data class Delivered(val frames: Long) : CaptureOutcome
+    data class Aborted(val reason: CaptureFault) : CaptureOutcome
+}
+data class CaptureState(val phase: CapturePhase, val outcome: CaptureOutcome? = null)
+
+interface Microphone : AudioInput {
+    val state: StateFlow<CaptureState>
+    /** Halt producer and allow buffered chunks to drain; never await collector. */
+    suspend fun stop()
+    /** Abort unless already delivered; no further admission, release once. */
+    suspend fun close()
+}
+
+/**
+ * Internal platform adapter. No concrete backend in this spike.
+ * inspect/capabilities must never prompt, enumerate or activate a device.
+ * prepare is ONLY invoked by explicit host authorization action in caller
+ * context. Backend owns every pending native/JS acquisition until returning
+ * Prepared; cancellation/late completion must release acquired resources.
+ */
+internal interface CaptureBackend {
+    val capabilities: CaptureCapabilities
+    suspend fun inspect(): AccessSnapshot
+    suspend fun prepare(request: MicrophoneRequest): Preparation
+}
+internal sealed interface Preparation {
+    data class Prepared(val permit: PreparedCapture) : Preparation
+    data class Rejected(val reason: CaptureFault, val observed: AccessSnapshot) : Preparation
+}
+/** Host/attempt-bound; start rechecks host/permission, never requests again.
+ * start/abandon are bounded settlement operations; failure leaves permit
+ * responsible for any partially acquired resources. Success transfers
+ * ownership to CaptureBackendSession. */
+internal interface PreparedCapture {
+    suspend fun start(): CaptureBackendSession
+    suspend fun abandon()
+}
+/** Backend owns limited buffering and actual producer cessation.
+ * faults is sticky first fault (including revocation), not a transient event.
+ * Explicit stop stops producer, closes chunk stream normally after tail.
+ * close aborts pending data, wakes blocked readers and releases; never
+ * waits on collector/downstream. No actual data plane in this proposal. */
+internal interface CaptureBackendSession {
+    val chunks: Flow<PcmChunk>
+    val faults: StateFlow<CaptureFault?>
+    suspend fun stopProducer()
+    suspend fun close()
+}
