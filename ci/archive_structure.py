@@ -17,6 +17,7 @@ GROUP_SIZE = 32
 FIELDS = ("size", "name", "ar_header", "payload", "metadata")
 OBJECT_NAME = re.compile(rb"[A-Za-z0-9_.+\-]+")
 INDEX_NAMES = {b"__.SYMDEF", b"__.SYMDEF SORTED"}
+OWN_OBJECT = re.compile(rb"tinyasr-[0-9a-f]{16}\.tinyasr\.[0-9a-f]{16}-cgu\.0\.rcgu\.o")
 
 
 def require(ok):
@@ -85,7 +86,7 @@ def object_metadata(payload):
     return sha(payload[:end])
 
 
-def parse(data, expected_objects):
+def parse(data, expected_objects, own_matches=None):
     require(8 < len(data) <= MAX_BYTES and data[:8] == b"!<arch>\n")
     require(type(expected_objects) is int and 0 < expected_objects < MAX_MEMBERS)
     view = memoryview(data)
@@ -133,6 +134,8 @@ def parse(data, expected_objects):
                     and OBJECT_NAME.fullmatch(name) is not None)
             object_offsets.add(position)
             metadata = object_metadata(payload)
+            if own_matches is not None and OWN_OBJECT.fullmatch(name):
+                own_matches.append((len(members), sha(name), payload))
         members.append({"size": len(payload), "name": sha(name),
                         "ar_header": sha(header + name_bytes + padding),
                         "payload": sha(payload), "metadata": metadata})
@@ -154,13 +157,13 @@ def member_tag(member):
     return base64.urlsafe_b64encode(packed).decode().rstrip("=")
 
 
-def structure_report(data, expected_objects, candidate, input_key):
+def structure_report(data, expected_objects, candidate, input_key, own_matches=None):
     require(type(data) in (bytes, bytearray) and 0 < len(data) <= MAX_BYTES
             and type(candidate) is dict and set(candidate) == {"size", "sha256"}
             and type(candidate["size"]) is int and candidate["size"] == len(data)
             and type(candidate["sha256"]) is str and candidate["sha256"] == sha(data)
             and type(input_key) is str and re.fullmatch(r"[0-9a-f]{64}", input_key) is not None)
-    members, index_info = parse(data, expected_objects)
+    members, index_info = parse(data, expected_objects, own_matches)
     report = {
         "kind": "UNTRUSTED_ARCHIVE_STRUCTURE_ONLY",
         "candidate_input_key": input_key,
