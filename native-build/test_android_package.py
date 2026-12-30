@@ -131,6 +131,24 @@ class PomContractTest(unittest.TestCase):
         moved=text.replace(self.marker,"").replace("<licenses>","<licenses>"+self.marker)
         with self.assertRaises(ValueError): self.verify(moved,self.root)
 
+    def test_pinned_gradle_unprefixed_element_contract(self):
+        import re
+        from xml.etree import ElementTree as ET
+        text=self.actual_shape(self.root)
+        ns='xmlns:m="http://maven.apache.org/POM/4.0.0"'
+        prefixed=re.sub(r"<(/?)([A-Za-z][A-Za-z0-9]*)",r"<\1m:\2",text).replace("<m:project ","<m:project "+ns+" ",1)
+        nested=text.replace("<groupId>","<m:groupId "+ns+">",1).replace("</groupId>","</m:groupId>",1)
+        for candidate in (prefixed,nested):
+            # XML namespace semantics are identical, but pinned Gradle
+            # reader accepts unprefixed producer qnames only.
+            self.assertEqual(ET.tostring(ET.fromstring(candidate)),ET.tostring(ET.fromstring(text)))
+            with self.assertRaisesRegex(ValueError,"unsupported prefixed POM element"):
+                self.verify(candidate,self.root)
+        # Actual producer uses this prefixed schema-location attribute.
+        attr='xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd"'
+        self.verify(text.replace("<project ","<project "+attr+" ",1),self.root)
+        self.verify(text.replace(f"<groupId>{self.group}</groupId>",f"<groupId><![CDATA[{self.group}]]></groupId>",1),self.root)
+
     def test_dependency_qualifiers_and_all_semantic_fields(self):
         module=self.root+"-android"
         text=self.actual_shape(module)

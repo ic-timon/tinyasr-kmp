@@ -343,7 +343,14 @@ def verify_pom(payload, group, version, module):
     require(raw.count(POM_MARKER)==1 and raw.count(f"<!-- {POM_MARKER} -->")==1, "missing/duplicate Gradle metadata marker")
     def forbidden(*_):
         raise ValueError("unsupported POM XML declaration/processing instruction")
+    # Deliberately keep Expat namespace processing off for this lexical
+    # producer-format check. The pinned Gradle Maven reader rejects even
+    # namespace-equivalent prefixed project/field qnames. Attributes such
+    # as xsi:schemaLocation remain legal (checked semantically below).
     parser = expat.ParserCreate()
+    def start_element(name, attributes):
+        require(":" not in name, "unsupported prefixed POM element in pinned Gradle format")
+    parser.StartElementHandler = start_element
     def xml_declaration(version, encoding, standalone):
         require(version=="1.0" and (encoding is None or encoding.lower()=="utf-8"),"unsupported POM XML encoding/version")
     parser.XmlDeclHandler = xml_declaration

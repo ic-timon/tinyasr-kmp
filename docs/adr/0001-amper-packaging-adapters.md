@@ -36,7 +36,10 @@ The regular generated raw AAR remains an intermediate; the designated
 standalone AAR or atomic final Maven stage is the artifact to consume.
 The stage checks the exact POM semantic contract as well as GMM, including
 the direct Gradle metadata marker comment and unqualified fallback
-dependencies at every coordinate; without the root marker Gradle may
+dependencies at every coordinate, using unprefixed producer element
+QNames in the default Maven namespace: the pinned Gradle reader does
+not accept even equivalent prefixed root or child element names.
+Without the root marker Gradle may
 successfully build an APK with the JVM instead of Android artifact.
 The actual debug AGP consumer has both ABIs and 16 KiB-aligned stored
 APK entries. Kotlin2.5 metadata rewrite warnings in the observed

@@ -2,6 +2,7 @@
 """Actual local publication negative controls. Never edit the input repo/build."""
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -52,6 +53,16 @@ def replace(path, old, new):
     assert old in text, (path,old)
     path.write_text(text.replace(old,new,1))
 
+def prefix_pom(path, all_elements):
+    text=path.read_text()
+    namespace='xmlns:m="http://maven.apache.org/POM/4.0.0"'
+    if all_elements:
+        text=re.sub(r"<(/?)([A-Za-z][A-Za-z0-9]*)",r"<\1m:\2",text)
+        text=text.replace("<m:project ","<m:project "+namespace+" ",1)
+    else:
+        text=text.replace("<groupId>","<m:groupId "+namespace+">",1).replace("</groupId>","</m:groupId>",1)
+    path.write_text(text)
+
 def add_qualifier(path, qualifier):
     replace(path,"</dependency>",qualifier+"</dependency>")
 
@@ -99,4 +110,6 @@ negative("wrong-license",lambda s:replace(s/root_pom,"Apache License, Version 2.
 for module in ("jvm","macosarm64","wasm-js"):
     path=group/("tinyasr-kmp-"+module)/args.version/("tinyasr-kmp-"+module+"-"+args.version+".pom")
     negative("wrong-"+module+"-dependency",lambda s,p=path:replace(s/p,"<version>1.11.0</version>","<version>1.0.0</version>"),"POM dependency mismatch")
-print("PASS all actual malformed-input stages left no final destination")
+negative("prefixed-root",lambda s:prefix_pom(s/root_pom,True),"unsupported prefixed POM element in pinned Gradle format")
+negative("prefixed-nested",lambda s:prefix_pom(s/pom_path,False),"unsupported prefixed POM element in pinned Gradle format")
+print("PASS all actual malformed or unsupported-format input stages left no final destination")
