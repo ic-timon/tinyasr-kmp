@@ -157,3 +157,9 @@ comparison if allocated. Do not manually dispatch or turn it into
 attestation; owner decision is still required on exact reproducibility
 domain, host/toolchain inputs and independently reproduced archive
 evidence. No schema or release policy change.
+
+Final local verification with network denied: CI guards 27/27, wrapper
+13/13, fixture 8/8, strict trace 17/17, inert C sanitizer PASS; actual
+commonTest 58/58 (no skips/aborts/failures) on clean code commit
+`6aec95799824cee3f33e8a07deb97212217d06eb` with existing isolated pinned cache. Final
+evidence-only commit does not change code. No new native build.
