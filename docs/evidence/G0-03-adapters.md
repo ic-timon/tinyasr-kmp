@@ -117,3 +117,34 @@ Both ABI entries present and zipalign -P 16 again passed. Disposable arm64
 emulator confirmed page size 16384 and logged JNI returned 42 at 15:28:21;
 emulator stopped. Corrected Web extraction and browser Worker returned 42
 again.
+
+### Review regression: strict manifests and atomic final assembly
+
+The reviewer also reproduced ambiguous producer manifests: duplicate role
+or file-digest keys silently overrode earlier values. Slice parsing now
+rejects duplicate keys at every JSON object level; validates exact schema,
+types, role/version, full expected per-role paths, lowercase SHA-256
+digests and role-specific report shapes. The Android metadata re-reader,
+original AAR proof, and extracted Web manifest reader share duplicate-key
+rejection; the latter also checks the exact coordinate/version/digest map.
+
+Merge builds only in a newly created same-parent temporary directory,
+verifies complete graph and checksums, generates SHA256SUMS, then publishes
+the whole directory with an exclusive atomic rename. Any validation failure
+removes only this invocation's temporary directory and leaves the requested
+destination absent; pre-existing destinations are rejected. macOS uses
+renamex_np RENAME_EXCL, actually tested; Linux renameat2 RENAME_NOREPLACE
+and Windows no-replace rename branches are not host-tested (unsupported
+API/filesystem must fail closed).
+
+Re-running the actual publication regression: original 16 negatives plus
+11 malformed manifest cases (including duplicate role, duplicate file key,
+nested duplicate, unknown root key/path, wrong field types and malformed
+digest) all rejected with no requested destination or abandoned staging.
+Existing nonempty destination preserved; direct exclusive rename into
+an existing empty destination rejected without replacing it. Two positive
+assemblies again produced 146 identical files including the success
+marker, byte-identical to the earlier Android/JVM/Native/Worker-consumed
+repository. Five adapter unit tests passed, original candidate proof
+passed, and explicit Web extraction matched previous files byte-for-byte
+with a new actual Chrome Worker returning 42.

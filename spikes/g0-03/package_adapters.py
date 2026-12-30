@@ -3,13 +3,17 @@
 import argparse
 import hashlib
 import io
+import os
+import sys
+import tempfile
+import ctypes
 import json
 import re
 import stat
 import zipfile
 from pathlib import Path, PurePosixPath
 from patch_aar import ABIS, check_elf, zip_bytes, require
-from verify_publication import GROUP, ALGORITHMS, verify
+from verify_publication import GROUP, ALGORITHMS, unique_object, verify
 
 VERSION = "0.0.1"
 ANDROID = "g0-bridge-android"
@@ -161,7 +165,7 @@ def stage(repo, output, role, version=VERSION):
                         for abi in ABIS}
             files[aar], report["jni"] = relocate(
                 old, {"AndroidManifest.xml", NESTED}, expected)
-            model = json.loads(files[stem + ".module"])
+            model = json.loads(files[stem + ".module"], object_pairs_hook=unique_object)
             refs = 0
             for variant in model["variants"]:
                 for record in variant.get("files", []):
@@ -200,54 +204,125 @@ def stage(repo, output, role, version=VERSION):
     return manifest
 
 
+def digest(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def exact_object(value, keys, label):
+    require(isinstance(value, dict) and set(value) == set(keys), f"invalid {label} schema")
+
+
+def digest_map(value, keys, label):
+    exact_object(value, keys, label)
+    require(all(digest(v) for v in value.values()), f"invalid {label} digest")
+
+
+def load_slice_manifest(path, version):
+    require(path.is_file() and not path.is_symlink(), "non-regular slice manifest")
+    model = json.loads(path.read_bytes(), object_pairs_hook=unique_object)
+    exact_object(model, {"version", "role", "files", "report"}, "slice manifest")
+    role = model["role"]
+    require(isinstance(role, str) and role in MODULES.values() and
+            isinstance(model["version"], str) and model["version"] == version,
+            "slice version/owner mismatch")
+    expected = {str(GROUP / module / version / filename)
+                for module, owner in MODULES.items() if owner == role
+                for filename in expected_names(module, version)}
+    digest_map(model["files"], expected, "slice file map")
+    for name in model["files"]:
+        safe_path(name)
+
+    # Reports are emitted by stage, not an alternative source of authority.
+    # Require their declared structure and digest syntax as well.
+    report = model["report"]
+    if role == "android":
+        exact_object(report, {"aar", "jni"}, "Android slice report")
+        aar = str(GROUP / ANDROID / version / f"{artifact_stem(ANDROID, version)}.aar")
+        require(digest(report["aar"]) and report["aar"] == model["files"][aar],
+                "invalid AAR report digest")
+        exact_object(report["jni"], {f"jni/{abi}/libg0stub.so" for abi in ABIS},
+                     "JNI report")
+        for native in report["jni"].values():
+            exact_object(native, {"sha256", "size", "p_align"}, "native report")
+            require(digest(native["sha256"]) and type(native["size"]) is int and native["size"] > 0,
+                    "invalid native report digest/size")
+            alignments = native["p_align"]
+            require(isinstance(alignments, list) and alignments and
+                    all(type(a) is int and a >= 16384 and not a & (a - 1) for a in alignments),
+                    "invalid native report alignments")
+    elif role == "web":
+        exact_object(report, {"assets"}, "Web slice report")
+        digest_map(report["assets"], WEB_ASSETS, "Web asset report")
+    else:
+        exact_object(report, set(), "slice report")
+    return model
+
+
+def publish_directory(source, destination):
+    """Atomic no-replace rename, including a destination created concurrently."""
+    # os.rename on POSIX may replace an existing *empty* directory. Use the
+    # exclusive variants instead. Unsupported filesystems/platforms fail
+    # closed rather than fall back to a potentially destructive rename.
+    if sys.platform == "darwin":
+        libc = ctypes.CDLL(None, use_errno=True)
+        rename = libc.renamex_np
+        rename.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+        rename.restype = ctypes.c_int
+        result = rename(os.fsencode(source), os.fsencode(destination), 0x00000004)  # RENAME_EXCL
+    elif sys.platform.startswith("linux"):
+        libc = ctypes.CDLL(None, use_errno=True)
+        rename = libc.renameat2
+        rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
+                           ctypes.c_char_p, ctypes.c_uint)
+        rename.restype = ctypes.c_int
+        result = rename(-100, os.fsencode(source), -100, os.fsencode(destination), 1)  # RENAME_NOREPLACE
+    elif sys.platform == "win32":
+        os.rename(source, destination)  # Windows fails if destination exists.
+        return
+    else:
+        raise ValueError("unsupported exclusive directory rename platform")
+    if result != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), str(destination))
+
+
 def merge(slices, output, version=VERSION):
-    require(version == VERSION and not output.exists(), "wrong version or existing output")
+    require(version == VERSION and not os.path.lexists(output), "wrong version or existing output")
     collected, roles = {}, set()
     for directory in slices:
-        model = json.loads((directory / "slice.json").read_bytes())
+        require(directory.is_dir() and not directory.is_symlink(), "non-regular slice directory")
+        model = load_slice_manifest(directory / "slice.json", version)
         role = model["role"]
-        require(model["version"] == version and role in MODULES.values(),
-                "slice version/owner mismatch")
         require(role not in roles, f"duplicate producer role: {role}")
         roles.add(role)
         actual = {}
         for path in directory.rglob("*"):
-            require(not path.is_symlink(), "symlink in slice")
+            require(not path.is_symlink() and (path.is_file() or path.is_dir()), "non-regular slice member")
             if path.is_file() and path != directory / "slice.json":
                 actual[str(path.relative_to(directory))] = path
         require(set(actual) == set(model["files"]), "slice file set mismatch")
-        modules = set()
-        for name, digest in model["files"].items():
-            safe_path(name)
-            parts = PurePosixPath(name).parts
-            require(len(parts) == len(GROUP.parts) + 3 and parts[:len(GROUP.parts)] == GROUP.parts,
-                    "foreign coordinate")
-            module, ver, filename = parts[-3:]
-            require(MODULES.get(module) == role and ver == version and
-                    filename in expected_names(module, version), "foreign ownership/version/artifact")
-            require(not signed(filename) and not filename.endswith(HASHES), "signed/checksummed slice")
-            modules.add(module)
+        for name, expected_digest in model["files"].items():
             data = actual[name].read_bytes()
-            require(sha(data) == digest and name not in collected, "slice digest/collision")
+            require(sha(data) == expected_digest and name not in collected, "slice digest/collision")
             collected[name] = data
-        require(modules == {m for m, owner in MODULES.items() if owner == role}, "incomplete role")
     require(roles == set(MODULES.values()), "missing authoritative producer roles")
-    output.mkdir(parents=True)
-    try:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    # Only this invocation's temporary directory is cleaned on failure. The
+    # requested path stays absent until all validation and checksums finish.
+    with tempfile.TemporaryDirectory(prefix=f".{output.name}-", dir=output.parent) as scratch:
+        staging = Path(scratch)
         for name, data in sorted(collected.items()):
-            path = output / name
+            path = staging / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
             for algorithm in ALGORITHMS:
                 Path(str(path) + "." + algorithm).write_text(hashlib.new(algorithm, data).hexdigest() + "\n")
-        verify(output)
+        verify(staging)
         for module in MODULES:
-            read_slice(output, module, version)
-        files = {str(p.relative_to(output)): sha(p.read_bytes()) for p in output.rglob("*") if p.is_file()}
-        (output / "SHA256SUMS").write_text("".join(f"{digest}  {name}\n" for name, digest in sorted(files.items())))
-    except Exception:
-        # Keep failed isolated output for diagnosis; no publish or success marker.
-        raise
+            read_slice(staging, module, version)
+        files = {str(p.relative_to(staging)): sha(p.read_bytes()) for p in staging.rglob("*") if p.is_file()}
+        (staging / "SHA256SUMS").write_text("".join(f"{digest}  {name}\n" for name, digest in sorted(files.items())))
+        publish_directory(staging, output)
 
 
 def extract_web(repo, version, expected_version, output):

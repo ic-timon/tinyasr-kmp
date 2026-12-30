@@ -267,3 +267,8 @@ controls with missing root redirects and malformed leaf references. Modified
 slice manifests deliberately have matching hashes, to ensure the independently
 declared graph contract (not digest validity alone) prevents a bad assembly
 from emitting a success marker.
+
+The graph regression also exercises strict slice manifest decoding (no
+duplicate JSON keys, exact schema/types/paths/digests) and exclusive atomic
+merge publication. Negative stage/merge cases leave no destination or
+abandoned temporary output; existing directories are preserved.

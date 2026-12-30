@@ -8,7 +8,7 @@ import json
 import shutil
 from pathlib import Path
 
-from package_adapters import merge, stage, sha
+from package_adapters import merge, stage, sha, publish_directory
 from verify_publication import GROUP, ROOT, VERSION, verify
 
 ANDROID = "g0-bridge-android"
@@ -84,8 +84,10 @@ def reject(action, output, label):
         with contextlib.redirect_stdout(io.StringIO()):
             action()
     except ValueError as ex:
-        if (output / "SHA256SUMS").exists() or (output / "slice.json").exists():
-            raise AssertionError(f"{label}: emitted success marker") from ex
+        if output.exists() or output.is_symlink():
+            raise AssertionError(f"{label}: left requested destination") from ex
+        if list(output.parent.glob(f".{output.name}-*")):
+            raise AssertionError(f"{label}: left temporary assembly") from ex
         print(f"PASS rejected {label}: {ex}")
     else:
         raise AssertionError(f"{label}: unexpectedly accepted")
@@ -137,6 +139,72 @@ def run(first, second, work):
         out = work / f"merge-rejected-{name}"
         inputs = [altered if owner == role else path for owner, path in dirs.items()]
         reject(lambda: merge(inputs, out), out, f"merge {name}")
+
+    # Raw duplicate JSON keys are deliberately constructed as text: dumping
+    # a Python dict cannot represent an ambiguous key. Test both last-value
+    # wins attacks plus nested report keys, exact fields/type/digest.
+    common_text = (dirs["common"] / "slice.json").read_text()
+    common_manifest = json.loads(common_text)
+    first_file = next(iter(common_manifest["files"]))
+    first_digest = common_manifest["files"][first_file]
+    file_line = f'{json.dumps(first_file)}: {json.dumps(first_digest)}'
+    cases = {
+        "duplicate-role": common_text.replace('"role": "common"', '"role": "android", "role": "common"'),
+        "duplicate-file-key": common_text.replace(file_line, f'{json.dumps(first_file)}: "bad", {file_line}'),
+        "unknown-key": json.dumps({**common_manifest, "unexpected": 1}),
+        "wrong-role-type": json.dumps({**common_manifest, "role": []}),
+        "wrong-version-type": json.dumps({**common_manifest, "version": 1}),
+        "wrong-files-type": json.dumps({**common_manifest, "files": list(common_manifest["files"])}),
+        "wrong-digest-type": json.dumps({**common_manifest, "files": {**common_manifest["files"], first_file: 7}}),
+        "malformed-digest": json.dumps({**common_manifest, "files": {**common_manifest["files"], first_file: "0"*63}}),
+        "wrong-report-type": json.dumps({**common_manifest, "report": []}),
+        "unknown-file-path": json.dumps({**common_manifest, "files": {**common_manifest["files"], "intruder": "0"*64}}),
+    }
+    for name, content in cases.items():
+        altered = work / f"manifest-{name}"
+        shutil.copytree(dirs["common"], altered)
+        assert content != common_text
+        (altered / "slice.json").write_text(content)
+        out = work / f"rejected-{name}"
+        inputs = [altered if owner == "common" else path for owner, path in dirs.items()]
+        reject(lambda: merge(inputs, out), out, f"merge {name}")
+
+    android_text = (dirs["android"] / "slice.json").read_text()
+    assert '"size":' in android_text
+    altered = work / "manifest-duplicate-nested-key"
+    shutil.copytree(dirs["android"], altered)
+    (altered / "slice.json").write_text(android_text.replace('"size":', '"size": 1, "size":', 1))
+    out = work / "rejected-duplicate-nested-key"
+    inputs = [altered if owner == "android" else path for owner, path in dirs.items()]
+    reject(lambda: merge(inputs, out), out, "merge duplicate-nested-key")
+
+    # Preserve pre-existing destinations. Direct exclusive-rename negative
+    # simulates a directory created just after merge's initial absent check.
+    existing = work / "existing"
+    existing.mkdir()
+    sentinel = existing / "sentinel"
+    sentinel.write_bytes(b"do not overwrite")
+    try:
+        merge(list(dirs.values()), existing)
+    except ValueError:
+        assert sentinel.read_bytes() == b"do not overwrite"
+        assert list(existing.iterdir()) == [sentinel]
+        print("PASS pre-existing destination preserved")
+    else:
+        raise AssertionError("existing destination accepted")
+    exclusive_source = work / "exclusive-source"
+    exclusive_source.mkdir()
+    (exclusive_source / "sentinel").write_bytes(b"source")
+    empty_target = work / "empty-target"
+    empty_target.mkdir()
+    try:
+        publish_directory(exclusive_source, empty_target)
+    except OSError:
+        assert not list(empty_target.iterdir())
+        assert (exclusive_source / "sentinel").read_bytes() == b"source"
+        print("PASS exclusive rename preserved concurrently created empty destination")
+    else:
+        raise AssertionError("exclusive rename replaced existing empty directory")
 
 
 if __name__ == "__main__":

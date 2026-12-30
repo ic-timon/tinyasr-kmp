@@ -9,6 +9,8 @@ import threading
 import zipfile
 from urllib.parse import urlsplit, parse_qs
 from pathlib import Path
+from verify_publication import unique_object
+from package_adapters import digest, digest_map, exact_object, VERSION, WEB
 
 ASSETS = ("g0worker/worker.js", "g0worker/g0stub.wasm")
 
@@ -25,9 +27,11 @@ def main():
     www.mkdir()
     if args.jar.is_dir():
         import json, hashlib
-        manifest = json.loads((args.jar / "web-assets.json").read_text())
-        if set(manifest["files"]) != set(ASSETS):
-            raise ValueError("wrong extracted asset set")
+        manifest = json.loads((args.jar / "web-assets.json").read_text(), object_pairs_hook=unique_object)
+        exact_object(manifest, {"version", "coordinate", "jar_sha256", "files"}, "Web asset manifest")
+        if manifest["version"] != VERSION or manifest["coordinate"] != f"org.tinyasr.g0spike:{WEB}:{VERSION}" or not digest(manifest["jar_sha256"]):
+            raise ValueError("invalid Web asset coordinate/digest")
+        digest_map(manifest["files"], ASSETS, "extracted asset map")
         for asset in ASSETS:
             data = (args.jar / asset).read_bytes()
             if hashlib.sha256(data).hexdigest() != manifest["files"][asset]:

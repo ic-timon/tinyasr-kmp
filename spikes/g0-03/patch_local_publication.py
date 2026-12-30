@@ -10,7 +10,7 @@ import json
 import shutil
 from pathlib import Path
 from patch_aar import patch
-from verify_publication import GROUP, ALGORITHMS, require, verify
+from verify_publication import GROUP, ALGORITHMS, require, unique_object, verify
 
 
 def main():
@@ -33,7 +33,7 @@ def main():
     # Check repeatability before modifying the disposable copy.
     require(patch(aar)[0] == payload, "non-deterministic AAR repair")
     aar.write_bytes(payload)
-    model = json.loads(metadata.read_text())
+    model = json.loads(metadata.read_text(), object_pairs_hook=unique_object)
     replaced = 0
     for variant in model["variants"]:
         for record in variant.get("files", []):
