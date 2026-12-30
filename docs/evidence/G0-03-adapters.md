@@ -83,3 +83,37 @@ assembly destination produced. Repeat assembly from same slices matched
 all 145 files by bytes. Final root/leaf metadata verification checked
 seven module/POM pairs and four distinct redirects. No signed input accepted;
 final signing/upload not implemented.
+
+## Review regression: complete graph, not only existing links
+
+Independent reviewer reproduced a fail-open case: removing both Android
+root available-at variants **before** staging preserved hashes of all
+remaining referenced artifacts and incorrectly produced a success marker.
+The verifier now independently declares the exact fixture graph (root
+eight variants including separate Android/JVM/Wasm API and runtime links,
+macOS Native API, common metadata; exact leaf variants and component
+backlinks; exact variant attributes/dependencies and file names/URLs;
+all POM identity/packaging fields). Duplicate JSON keys and invalid Gradle
+format order are rejected. It no longer infers a graph from whatever links
+are present. The same verification runs on input at stage and final assembly
+before writing SHA256SUMS.
+
+Actual two producer repositories were tested with:
+
+    python3 test_publication_graph.py "$first" "$second" "$adapt/graph-regression"
+
+Eight corruptions (one/both Android redirects missing, valid-but-incorrect
+JVM redirect target, swapped usage attribute, missing/incorrect leaf
+file reference, missing leaf variant, wrong leaf backlink) each rejected
+before stage marker and separately at merge, including when a modified
+slice manifest correctly hashes its corrupt metadata. All 16 regressions
+passed. Two fresh real assemblies had all 145 listed checksums valid and
+146 files including SHA256SUMS identical; they matched the previous
+successfully consumed final repository byte-for-byte.
+
+Fresh independent AGP against corrected graph final-a built all 35 tasks
+in 8s, same debug APK SHA-256 bb2c91c492bff96332478ac418b29d6501f38deab15caebed53e3ab1121b1a2b.
+Both ABI entries present and zipalign -P 16 again passed. Disposable arm64
+emulator confirmed page size 16384 and logged JNI returned 42 at 15:28:21;
+emulator stopped. Corrected Web extraction and browser Worker returned 42
+again.

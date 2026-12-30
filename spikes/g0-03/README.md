@@ -252,3 +252,18 @@ python3 browser_worker_smoke.py "$adapt/web" \
 
 Browser test must execute a real loopback Worker and return 42. It uses a
 temporary browser profile; do not use a personal browser session.
+
+### Exact publication graph regression
+
+Against the two existing clean fixture publications:
+
+~~~bash
+cd "$fixture"
+python3 test_publication_graph.py "$first" "$second" "$adapt/graph-regression"
+~~~
+
+This runs real stages and two positive assemblies, plus stage/merge negative
+controls with missing root redirects and malformed leaf references. Modified
+slice manifests deliberately have matching hashes, to ensure the independently
+declared graph contract (not digest validity alone) prevents a bad assembly
+from emitting a success marker.
