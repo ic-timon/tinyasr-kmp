@@ -1,13 +1,14 @@
 {
   "schema": 1,
-  "status": "candidate-scratch-only-no-distribution",
+  "status": "owner-approved-pinned-MIT-0-source-dependency-no-release",
   "repository": "https://github.com/mackron/miniaudio",
   "release": "0.11.26",
   "release_date": "2026-10-31",
   "commit": "877ea4a7c2601c7b0f2a44e83dfac42e6470fea6",
   "tree": "c4c485fd670c53d4810a088385372ad131f60e7a",
   "offered_license": "Unlicense OR MIT-0",
-  "recommended_option": "MIT-0",
+  "selected_license": "MIT-0",
+  "owner_approval": {"selection": "miniaudio 0.11.26 + MIT-0", "local_time": "2026-12-30T23:37:00+08:00", "scope": "Pinned source dependency inclusion and license only; not actual capture or release"},
   "attribution": {
     "LICENSE": "Copyright 2025 David Reid",
     "miniaudio.h": "Copyright 2026 David Reid"
@@ -19,5 +20,5 @@
     "README.md": {"size":6253,"sha256":"3189aa9039ba073fab747948435e0fa5e279a32384c311ac87e9ff970eef037e","git_blob":"7d885375388c6d27507962d828f6dacd727dab70"},
     "CHANGES.md": {"size":77662,"sha256":"ecdbbc158517c75124dffe3cd9ed32648081dfc25e1173de0815913af880bbb2","git_blob":"74f58ab54912935334a4413f7afdc8b07d8c333b"}
   },
-  "scope": "Official exact files verified in disposable scratch; no vendored source/license copy or distribution. Candidate build only; no real device calls."
+  "scope": "Official exact files verified in disposable scratch. Fetch exact pinned source on demand and verify; exact standalone LICENSE retained unmodified in docs/third-party/licenses/miniaudio-0.11.26-LICENSE.txt. No vendored source code, bundled binary, runtime activation or release."
 }

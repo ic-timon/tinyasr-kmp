@@ -15,18 +15,22 @@ Official [miniaudio 0.11.26 release](https://github.com/mackron/miniaudio/releas
 (2026-10-31), [exact upstream commit](https://github.com/mackron/miniaudio/tree/877ea4a7c2601c7b0f2a44e83dfac42e6470fea6)
 and tree are fixed in [miniaudio-candidate.lock.json](miniaudio-candidate.lock.json).
 The official tree's five blob IDs, bytes and SHA-256 independently match
-downloaded exact raw source/license/docs. No candidate third-party bytes or
-license text are committed or distributed here.
+downloaded exact raw source/license/docs. The exact standalone license is
+retained [unmodified](../../docs/third-party/licenses/miniaudio-0.11.26-LICENSE.txt);
+no upstream implementation source or binary is committed. Fetch on demand
+by the fixed commit and verify all five files before compiling.
 
 Upstream offers **Unlicense OR MIT-0 (MIT No Attribution)**. The fixed
 standalone LICENSE states copyright 2025 David Reid; the header's MIT-0
-statement states copyright 2026 David Reid. Retain both individually. Recommended option MIT-0 avoids relying on a public-domain
-dedication across jurisdictions. The SDK's own Apache-2.0 license is
-unchanged; miniaudio would retain its distinct permissive license and the
-project would retain the upstream copyright/disclaimer and NOTICE even
-where not required. Choice and inclusion require explicit owner approval
-before vendoring/distribution/merge; this lock records a candidate, not
-a license grant or release decision. Official [license file at revision](https://github.com/mackron/miniaudio/blob/877ea4a7c2601c7b0f2a44e83dfac42e6470fea6/LICENSE)
+statement states copyright 2026 David Reid. Retain both individually. Owner Timon approved miniaudio 0.11.26 +
+MIT-0 on 2026-12-30 at 23:37 UTC+8. MIT-0 avoids relying on a
+public-domain dedication across jurisdictions. The SDK's Apache-2.0
+license is unchanged; miniaudio retains its distinct MIT-0 license,
+upstream attribution/disclaimer and project NOTICE. The approved exact
+source dependency is retrieved and verified in isolated build scratch,
+not vendored wholesale or prebuilt. Approval of dependency inclusion
+and license is not authorization to activate a microphone, change host
+privacy settings, distribute SDK binaries or release. Official [license file at revision](https://github.com/mackron/miniaudio/blob/877ea4a7c2601c7b0f2a44e83dfac42e6470fea6/LICENSE)
 and [upstream manual](https://miniaud.io/docs/manual/) are authoritative.
 
 Only this exact `miniaudio.c/.h` candidate is compiled, with explicit
@@ -150,8 +154,9 @@ python3 tinyasr-audio/desktop/build-harness.py "$work/c-candidate" --candidate "
 
 ## Next gates
 
-1. Separate owner selection/approval of MIT-0 inclusion and exact licensed
-   inventory before merge/vendor/distribution. Synthetic partial PR only.
+1. Exact miniaudio 0.11.26/MIT-0 inclusion approved; pinned dependency
+   inventory and original license retained. Synthetic partial PR only;
+   no actual capture or release approval.
 2. Actual platform host delegates still required: macOS signed/entitled
    host TCC/NSMicrophoneUsageDescription as applicable, foreground explicit
    user-triggered authorization/acquisition, independent device availability;
