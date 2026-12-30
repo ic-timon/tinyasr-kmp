@@ -9,6 +9,10 @@
 #include "foreground_admission.h"
 #ifdef TC_JVM_FOREGROUND
 #include "jvm_foreground_host.h"
+#define TC_KOTLIN_FOREGROUND
+#elif defined(TC_NATIVE_FOREGROUND)
+#include "native_foreground_internal.h"
+#define TC_KOTLIN_FOREGROUND
 #endif
 
 static bool granted_now(void *context){
@@ -16,7 +20,7 @@ static bool granted_now(void *context){
     return [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]==AVAuthorizationStatusAuthorized;
 }
 
-#ifndef TC_JVM_FOREGROUND
+#ifndef TC_KOTLIN_FOREGROUND
 static double monotonic(void){
     struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);
     return (double)t.tv_sec+(double)t.tv_nsec/1e9;
@@ -40,6 +44,8 @@ static double monotonic(void){
         backing:NSBackingStoreBuffered defer:NO];
 #ifdef TC_JVM_FOREGROUND
     window.title=@"TinyASR JVM: foreground 16 kHz validation";
+#elif defined(TC_NATIVE_FOREGROUND)
+    window.title=@"TinyASR Native: foreground 16 kHz validation";
 #else
     window.title=@"TinyASR: foreground microphone validation (optional)";
 #endif
@@ -47,9 +53,9 @@ static double monotonic(void){
     NSStackView *stack=[[NSStackView alloc] initWithFrame:NSMakeRect(20,20,510,220)];
     stack.orientation=NSUserInterfaceLayoutOrientationVertical;stack.alignment=NSLayoutAttributeLeading;
     stack.spacing=14;
-#ifdef TC_JVM_FOREGROUND
+#ifdef TC_KOTLIN_FOREGROUND
     NSTextField *explanation=[NSTextField wrappingLabelWithString:
-        @"Start checks microphone permission. If prompted, grant then return and click Start again. The JVM initializes before capture. Up to five seconds of foreground capture; only aggregate 16 kHz frames, input format, RMS and release status. No saved audio, transcription, upload or playback."];
+        @"Start checks microphone permission. If prompted, grant then return and click Start again. The Kotlin task prepares before capture. Up to five seconds of foreground capture; only aggregate 16 kHz frames, input format, RMS and release status. No saved audio, transcription, upload or playback."];
 #else
     NSTextField *explanation=[NSTextField wrappingLabelWithString:
         @"Start checks microphone permission. If a system prompt appears, granting permission never starts capture; return and click Start again. No saved audio, transcription, upload or playback. Results are aggregate native frame count and RMS. You may Stop (drain) or Cancel (discard) at any time."];
@@ -86,7 +92,7 @@ static double monotonic(void){
 }
 - (void)stop:(id)sender {
     (void)sender;atomic_store(&stopRequested,true);stopButton.enabled=NO;
-#ifdef TC_JVM_FOREGROUND
+#ifdef TC_KOTLIN_FOREGROUND
     (void)tc_host_stop_before_start(&admission);
 #endif
     status.stringValue=@"Stopping and draining (no raw audio retained)…";
@@ -150,7 +156,14 @@ static double monotonic(void){
     status.stringValue=@"Permission granted. Return to this window and click Start. No microphone capture has started.";
 }
 - (void)acquire {
-#ifdef TC_JVM_FOREGROUND
+#ifdef TC_NATIVE_FOREGROUND
+    dispatch_async(dispatch_get_main_queue(),^{
+        if(!tc_host_cancelled(&admission)){stopButton.enabled=YES;status.stringValue=@"Native preparing/capturing; up to 5 seconds after start.";}
+    });
+    NSString *result=tc_native_foreground_run(&admission,&stopRequested,granted_now);
+    dispatch_async(dispatch_get_main_queue(),^{[self finish:tc_host_cancelled(&admission) && [result hasPrefix:@"Released Native"]?
+        @"Capture released; cancellation/inactive result discarded.":result];});
+#elif defined(TC_JVM_FOREGROUND)
     dispatch_async(dispatch_get_main_queue(),^{
         if(!tc_host_cancelled(&admission)){stopButton.enabled=YES;status.stringValue=@"JVM preparing/capturing; up to 5 seconds after start.";}
     });
@@ -228,7 +241,11 @@ static double monotonic(void){
 #endif
 }
 @end
+#ifdef TC_NATIVE_FOREGROUND
+int tc_native_ui_main(void){
+#else
 int main(void){
+#endif
     @autoreleasepool {
         NSApplication *app=NSApplication.sharedApplication;
         app.activationPolicy=NSApplicationActivationPolicyRegular;
