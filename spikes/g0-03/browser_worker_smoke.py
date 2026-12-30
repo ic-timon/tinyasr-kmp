@@ -9,13 +9,15 @@ import threading
 import zipfile
 from urllib.parse import urlsplit, parse_qs
 from pathlib import Path
+from verify_publication import unique_object
+from package_adapters import digest, digest_map, exact_object, VERSION, WEB
 
 ASSETS = ("g0worker/worker.js", "g0worker/g0stub.wasm")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("jar", type=Path)
+    parser.add_argument("jar", type=Path, help="Published assets JAR, or verified extracted assets directory")
     parser.add_argument("--chrome", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     args = parser.parse_args()
@@ -23,11 +25,26 @@ def main():
     root = Path(tempfile.mkdtemp(prefix="browser-", dir=args.work))
     www = root / "www"
     www.mkdir()
-    with zipfile.ZipFile(args.jar) as archive:
+    if args.jar.is_dir():
+        import json, hashlib
+        manifest = json.loads((args.jar / "web-assets.json").read_text(), object_pairs_hook=unique_object)
+        exact_object(manifest, {"version", "coordinate", "jar_sha256", "files"}, "Web asset manifest")
+        if manifest["version"] != VERSION or manifest["coordinate"] != f"org.tinyasr.g0spike:{WEB}:{VERSION}" or not digest(manifest["jar_sha256"]):
+            raise ValueError("invalid Web asset coordinate/digest")
+        digest_map(manifest["files"], ASSETS, "extracted asset map")
         for asset in ASSETS:
+            data = (args.jar / asset).read_bytes()
+            if hashlib.sha256(data).hexdigest() != manifest["files"][asset]:
+                raise ValueError("asset digest mismatch")
             path = www / asset
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(archive.read(asset))
+            path.write_bytes(data)
+    else:
+        with zipfile.ZipFile(args.jar) as archive:
+            for asset in ASSETS:
+                path = www / asset
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(archive.read(asset))
     (www / "index.html").write_text("""<!doctype html><meta charset="utf-8">
 <body data-state="pending">pending<script>
 const worker = new Worker("./g0worker/worker.js");
