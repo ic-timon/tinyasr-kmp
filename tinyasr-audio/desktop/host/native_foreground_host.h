@@ -11,4 +11,5 @@ int tc_native_cached_signal(void);
 int tc_native_observe_signal(void);
 int tc_native_admit_signal(int phase);
 int tc_native_stop_requested(void);
+void tc_native_note_phase(int phase);
 #endif

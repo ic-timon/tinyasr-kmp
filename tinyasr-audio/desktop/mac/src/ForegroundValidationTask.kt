@@ -7,11 +7,16 @@ import kotlinx.coroutines.flow.collect
 import kotlin.concurrent.atomics.*
 import kotlin.math.sqrt
 
+internal enum class ForegroundPhase(val hostCode:Int){
+    DriverStarted(512),DrainRequested(1024),ReleaseEntered(2048),ReleaseSettled(4096),
+}
 internal interface ForegroundSignals {
     fun cached():Int
     fun observe():Int
     fun admit(phase:Int):Int
     fun stop():Boolean
+    /** Optional nonthrowing diagnostic marker; no permission/device action. */
+    fun notePhase(phase:ForegroundPhase) {}
 }
 
 /** Shared diagnostic task, not a public capture API or packaged loader. */
@@ -24,6 +29,10 @@ internal object ForegroundValidationTask {
     private enum class PreparationRelease { NoResource, Unestablished, Acquired, Released, Failed }
     @OptIn(ExperimentalAtomicApi::class)
     fun run(signals:ForegroundSignals,native:MacCalls,label:String,renderRms:(Double)->String):String {
+        fun note(phase:ForegroundPhase){
+            // Diagnostics may never change acquisition/cleanup settlement.
+            runCatching{signals.notePhase(phase)}
+        }
         val preparationRelease=AtomicReference(PreparationRelease.NoResource)
         var microphone:Microphone?=null
         val nativeFrames=AtomicLong(0)
@@ -59,7 +68,10 @@ internal object ForegroundValidationTask {
                 if(result==DesktopResult.ABORTED)throw CancellationException("Explicit host cancel before start")
                 if(result!=DesktopResult.OK)return result
                 val started=native.start(token)
-                if(started==DesktopResult.OK)startedAt.store(kotlin.time.TimeSource.Monotonic.markNow())
+                if(started==DesktopResult.OK){
+                    startedAt.store(kotlin.time.TimeSource.Monotonic.markNow())
+                    note(ForegroundPhase.DriverStarted)
+                }
                 return started
             }
             override fun read(token:Long,destination:FloatArray,metadata:LongArray):Int {
@@ -68,6 +80,7 @@ internal object ForegroundValidationTask {
                 return result
             }
             override fun close(token:Long,terminal:IntArray):Int {
+                note(ForegroundPhase.ReleaseEntered)
                 return try {
                     val result=native.close(token,terminal)
                     preparationRelease.store(if(result==DesktopResult.OK)PreparationRelease.Released else PreparationRelease.Failed)
@@ -75,7 +88,7 @@ internal object ForegroundValidationTask {
                 }catch(failure:Throwable){
                     preparationRelease.store(PreparationRelease.Failed)
                     throw failure
-                }
+                }finally{note(ForegroundPhase.ReleaseSettled)}
             }
         }
         return try {
@@ -99,6 +112,7 @@ internal object ForegroundValidationTask {
                             val stop=launch{
                                 val started=checkNotNull(startedAt.load())
                                 while(!signals.stop() && started.elapsedNow().inWholeMilliseconds<5000)delay(5)
+                                note(ForegroundPhase.DrainRequested)
                                 mic.stop()
                             }
                             try{mic.chunks.collect{chunk->
