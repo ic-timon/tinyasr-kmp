@@ -75,3 +75,20 @@ fun packageJvm(
     val process = ProcessBuilder("python3", script.toString(), "--archive-dir", nativeDir.toString(), "--output", outputDir.toString()).inheritIO().start()
     check(process.waitFor() == 0) { "JVM native resource packaging failed; use a fresh build directory for stale output" }
 }
+
+// Android native resources are intermediate only. Toolchain 0.15 nests
+// these in its code JAR; the explicit unsigned AAR stage relocates them.
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
+fun packageAndroid(
+    @Input script: Path,
+    @Input jniLink: Path,
+    @Input bridge: Path,
+    @Input arm: Path,
+    @Input x64: Path,
+    @Output outputDir: Path,
+) {
+    check(jniLink.toAbsolutePath().normalize() == script.toAbsolutePath().normalize().parent.resolve("jni-link.py"))
+    check(bridge.toAbsolutePath().normalize() == script.toAbsolutePath().normalize().parent.resolve("jni/bridge.c"))
+    val process = ProcessBuilder("python3", script.toString(), "resources", "--arm", arm.toString(), "--x64", x64.toString(), "--output", outputDir.toString()).inheritIO().start()
+    check(process.waitFor() == 0) { "Android native resource linking failed; use a fresh build directory for stale output" }
+}

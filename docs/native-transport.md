@@ -117,3 +117,27 @@ production JVM entry.
 See [G2-03 evidence](evidence/G2-03.md) for exact results and
 [standalone JVM CLI check](../spikes/g2-03-consumer/README.md) for the
 scratch-only test-friendly consumer.
+
+## Android packaged runtime boundary (G2-05)
+
+AndroidTransport.open calls the internal AndroidRuntime loader before
+the existing shared JNI adapter. Check candidate API >=23, 64-bit
+process and advertised supported ABI (arm64-v8a or x86_64); Android's
+native library namespace/linker selects the actual process ABI from
+the APK. No caller-supplied path, arbitrary extraction or file search.
+Only System.loadLibrary("tinyasr-jni") and actual ABI10 check; same
+binding classloader required. Synchronized one-attempt admission caches
+success/typed failure, and escaping fatal JVM errors cannot authorize
+a retry. Do not combine manual/raw/test loading with packaged loading
+in one classloader. The host tests inject inert admission lambdas,
+check concurrent/repeated admission, unsupported API/ABI, link/ABI failure
+and fatal failure latch, **not Android native execution**.
+
+The actual local final AAR contains both ABI libraries aligned to 16 KiB
+and narrow consumer rules for the JNI binding names and C-named exception
+constructors. Actual independent AGP debug APK contains exact uncompressed
+native bytes and passes 16 KiB ZIP alignment. D8/R8 metadata warnings
+with Kotlin2.5/AGP9.2.1 are a real compatibility finding, not silently
+suppressed. No minimum-device/API support, native recognition, Kotlin
+public consumer or minified/R8 release claim; #19, #22 and #41 retain
+these gates. No microphone permissions requested.

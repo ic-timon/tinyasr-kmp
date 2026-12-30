@@ -30,6 +30,22 @@
    run real JNI on available 16 KiB arm64 emulator and record exact outcome.
    No implication of ASR or x86_64 device compatibility.
 
+G2-05 implements the narrow unsigned Android adapter in
+[native-build/android-package.py](../../native-build/android-package.py).
+The regular generated raw AAR remains an intermediate; the designated
+standalone AAR or atomic final Maven stage is the artifact to consume.
+The stage checks the exact POM semantic contract as well as GMM, including
+the direct Gradle metadata marker comment and unqualified fallback
+dependencies at every coordinate, using unprefixed producer element
+QNames in the default Maven namespace: the pinned Gradle reader does
+not accept even equivalent prefixed root or child element names.
+Without the root marker Gradle may
+successfully build an APK with the JVM instead of Android artifact.
+The actual debug AGP consumer has both ABIs and 16 KiB-aligned stored
+APK entries. Kotlin2.5 metadata rewrite warnings in the observed
+AGP9.2.1/R8 toolchain remain a public/minified compatibility gate, and
+#19 still owns real device validation.
+
 ## Web
 
 Amper produces independent same-version Web assets coordinate. Consumer

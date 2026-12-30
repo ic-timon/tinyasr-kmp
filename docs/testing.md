@@ -63,7 +63,14 @@ using a test-only compiler friend path. Unit tests cover bounded manifest,
 extraction, digest/Mach-O, trusted POSIX ancestry, permission and concurrent isolated paths;
 the standalone app tests real packaged inference and LID, resource
 shadowing, corrupt artifacts, unsafe temp ancestry, concurrent load and separate classloaders.
-Do not substitute a manual dylib path for this gate.
+Do not substitute a manual dylib path for this gate. G2-05 now builds both
+actual Android JNI ABI resources; use the explicit
+[unsigned AAR adapter and independent AGP consumer](../spikes/g2-05-android-consumer/README.md).
+The raw Toolchain AAR still nests libraries in the code JAR and is not
+the consumable output. Host tests verify Android loader admission
+without executing Android JNI. AGP debug package proof includes D8
+Kotlin metadata warnings; do not infer real device or minified consumer
+compatibility.
 
 For an isolated clean run:
 

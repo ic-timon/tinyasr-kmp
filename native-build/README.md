@@ -143,3 +143,28 @@ reuse. Run the actual pinned ./kotlin build; the normal publication
 resource task is registered, but production publishing remains disabled.
 See [native runtime contract](../docs/native-transport.md#jvm-macos-arm64-runtime-g2-03)
 and [evidence](../docs/evidence/G2-03.md).
+
+## Android resource and unsigned AAR stage (G2-05)
+
+The actual Amper task packageAndroid links both attested nativeAndroidArm64
+and nativeAndroidX64 outputs through production JNI link (API23 target,
+12 exports, SONAME libtinyasr-jni.so, stripped production binary, system
+dependency closure and 16 KiB ELF segment alignment). Registered
+Android-only generated resources are **intermediate** because Toolchain
+0.15 still nests them in its code JAR.
+
+Use the explicit [AAR/local Maven adapter instructions](../spikes/g2-05-android-consumer/README.md)
+to obtain the final unsigned artifact. The adapter re-links attested
+archives, verifies actual generated and raw native bytes, accepts only
+the designated raw AAR shape, rejects signed/encrypted/duplicate/foreign
+entries, relocates exactly two JNI paths and adds narrow JNI consumer
+rules. The optional local repository stage checks actual release AAR
+bytes, independently specified 5-coordinate metadata graph including all
+API/runtime redirects, POM identity/model/license, exactly one direct Gradle metadata marker and
+exact unqualified POM fallback dependencies at all coordinates,
+unprefixed element QNames in the producer default Maven namespace
+(pinned Gradle reader compatibility), and file digests; preserves unaffected payloads, regenerates affected AAR
+reference metadata and all final checksums; installs an atomic exclusive
+destination. A raw AAR is not final. Never mutate a signed or published
+artifact. This is one locally exclusive trusted producer, not the G4/G6
+cross-host release aggregation gate.
