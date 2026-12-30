@@ -19,6 +19,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import archive_diagnostics
+
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = json.loads((ROOT / "toolchain.lock.json").read_text())
 UPSTREAM = json.loads((ROOT / "upstream.lock").read_text())
@@ -255,8 +257,21 @@ def compile_macos(work, env, source):
     git_snapshot(project)
     run([sys.executable, "native-build/build.py", "prepare", "--source", str(source)],
         cwd=project, env=env)
-    run(cli(project, env, "build", "-m", "tinyasr-kmp", "-p", "jvm",
-            "--build-dir=" + str(work / "producer-build")), cwd=project, env=env)
+    try:
+        run(cli(project, env, "build", "-m", "tinyasr-kmp", "-p", "jvm",
+                "--build-dir=" + str(work / "producer-build")), cwd=project, env=env)
+    except (subprocess.CalledProcessError, OSError):
+        # Diagnostics never turn an untrusted candidate into an attestation
+        # or replace the failing compile. Invalid/missing data are not logged.
+        try:
+            line = archive_diagnostics.inspect(work, NATIVE, UPSTREAM)
+            print("Native archive failure diagnostic: " + line, flush=True)
+        except Exception:
+            try:
+                print("Native archive failure diagnostic UNAVAILABLE (missing/invalid/unsafe)", flush=True)
+            except OSError:
+                pass
+        raise
     write_new(work / "compile.json", json.dumps(stage_receipt(work, "compile")) + "\n")
     summary("PASS compile: actual production Amper JVM build and registered attested Rust/JNI link; no real inference.")
 

@@ -23,7 +23,9 @@ by the same pinned version but has not been run on Windows.
 For separate CI commonTest, compile, artifact checks and explicit actual
 inference, see [rolling CI matrix](ci-matrix.md). A hosted common-test pass
 or a local Mac artifact does not establish another host's actual inference.
-The hosted Mac integration gate is still blocked pending real allocation.
+The hosted Mac integration gate is still blocked: subsequent automatic
+Mac compile-only runs allocated a runner but failed the independently
+attested native input-key admission; see the [diagnostic evidence](evidence/G6-01-hosted-archive-diagnostic.md).
 
     export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
     export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
