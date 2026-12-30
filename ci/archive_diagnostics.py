@@ -8,6 +8,7 @@ import struct
 from pathlib import Path
 
 import archive_structure
+import macho_own_object
 
 MAX_MANIFEST = 128 * 1024
 MAX_ARCHIVE = 64 * 1024 * 1024
@@ -222,7 +223,7 @@ def inspect(work, native_dir, upstream):
     return input_report(manifest, candidate)
 
 
-def inspect_failure(work, native_dir, upstream):
+def inspect_failure(work, native_dir, upstream, *, own_detail=False):
     # Separate backward-compatible diagnostics; only fixed allowlisted probe
     # file labels and byte identities. No raw path, version or environment.
     manifest, candidate, data = read_candidate(work, native_dir, upstream, collect_bytes=True)
@@ -235,9 +236,18 @@ def inspect_failure(work, native_dir, upstream):
         "link_deps": probe["link_deps"],
     }).decode("ascii").rstrip("\n")
     require(len(probe_report) <= 4096)
+    matches = [] if own_detail else None
     try:
         structure = archive_structure.structure_report(data, manifest["members"], candidate,
-                                                     manifest["input_key"])
+                                                     manifest["input_key"], matches)
     except (ValueError, TypeError, OverflowError, IndexError, RecursionError, struct.error):
         structure = None
+    if own_detail:
+        own = None
+        if structure is not None:
+            try:
+                own = macho_own_object.report(matches, manifest["input_key"])
+            except (ValueError, TypeError, OverflowError, IndexError, RecursionError, struct.error):
+                pass
+        return original, probe_report, structure, own
     return original, probe_report, structure
