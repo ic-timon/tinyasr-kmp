@@ -18,8 +18,9 @@ The official tree's five blob IDs, bytes and SHA-256 independently match
 downloaded exact raw source/license/docs. No candidate third-party bytes or
 license text are committed or distributed here.
 
-Upstream offers **Unlicense OR MIT-0 (MIT No Attribution)**, copyright
-2026 David Reid. Recommended option MIT-0 avoids relying on a public-domain
+Upstream offers **Unlicense OR MIT-0 (MIT No Attribution)**. The fixed
+standalone LICENSE states copyright 2025 David Reid; the header's MIT-0
+statement states copyright 2026 David Reid. Retain both individually. Recommended option MIT-0 avoids relying on a public-domain
 dedication across jurisdictions. The SDK's own Apache-2.0 license is
 unchanged; miniaudio would retain its distinct permissive license and the
 project would retain the upstream copyright/disclaimer and NOTICE even
@@ -88,7 +89,13 @@ claim is approved by this candidate.
   exclusive build, not a remote attestation.
 - Separate terminal close receipt records DRAINED vs explicit abort/first
   sticky fault at native release admission, independent of cleanup result.
-  Late revoke/unplug/abort after worker EOF but before native close is
+  The ring read cursor frees copied cells before packet admission; external
+  drain status/close requires no active consuming packet. Worker packet
+  metadata/EOF is admitted under the control registry mutex shared with
+  close; close winning before admission returns ABORTED (zero packet
+  frames), whereas admitted final data permits DRAINED. The callback never
+  takes this mutex. Tests hold a barrier just after the cursor advances,
+  before packet admission, in test-only executables. Late revoke/unplug/abort after worker EOF but before native close is
   surfaced to accepted capture coordinator and can't mark false Delivered.
   Resampler and capture lifecycle semantics remain as in G8-01/02; no
   synthetic runtime is an actual permission/access proof.

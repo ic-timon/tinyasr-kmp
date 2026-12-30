@@ -37,10 +37,11 @@ def main():
     obj=out/"capture_bridge.o"
     run(*cc,"-c",c/"capture_bridge.c","-o",obj)
     run("xcrun","ar","rcs",out/"libtinyasr-capture-fake.a",obj)
-    run(*cc,c/"test_capture.c",obj,"-pthread","-o",out/"capture-test")
+    run(*cc,"-DTC_TEST_READ_BARRIER",c/"test_capture.c",c/"capture_bridge.c",
+        "-pthread","-o",out/"capture-test")
     # Actual sanitizer harness additionally builds callback and ownership code
     # with ASan+UBSan; no device library linked into either runnable test.
-    run(*cc,"-fsanitize=address,undefined","-g",c/"test_capture.c",c/"capture_bridge.c",
+    run(*cc,"-DTC_TEST_READ_BARRIER","-fsanitize=address,undefined","-g",c/"test_capture.c",c/"capture_bridge.c",
         "-pthread","-o",out/"capture-test-sanitized")
     jdk=Path(os.environ["JAVA_HOME"])
     run(*cc,"-dynamiclib","-I"+str(jdk/"include"),"-I"+str(jdk/"include/darwin"),

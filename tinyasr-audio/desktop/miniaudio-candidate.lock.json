@@ -8,6 +8,10 @@
   "tree": "c4c485fd670c53d4810a088385372ad131f60e7a",
   "offered_license": "Unlicense OR MIT-0",
   "recommended_option": "MIT-0",
+  "attribution": {
+    "LICENSE": "Copyright 2025 David Reid",
+    "miniaudio.h": "Copyright 2026 David Reid"
+  },
   "files": {
     "miniaudio.c": {"size":56,"sha256":"ab1984bb9804ffd7b0303813595d0b345a8a86c34da1daffc353a14b34102a65","git_blob":"afcddad04c8d20a79cecdd130264dc4934596c2f"},
     "miniaudio.h": {"size":4161918,"sha256":"6b376c7fbb1352ba1e0e432ab66069b335ea9405e45cb6c30b97ef0f3c9c3e0e","git_blob":"b8f61372d97c88b54b97227a5d1d60902726b8e4"},

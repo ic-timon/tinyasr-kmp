@@ -171,8 +171,82 @@ static void stream(void) {
     assert(memcmp(s.samples,s.readback,sizeof(s.samples))==0);
     assert(close_handle(s.h)==TC_OK);
 }
+
+#ifdef TC_TEST_READ_BARRIER
+/* Deterministically hold the worker after cursor advancement but before
+ * packet admission. Never compiled into native/JNI library objects. */
+static pthread_mutex_t read_gate=PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t read_cond=PTHREAD_COND_INITIALIZER;
+static bool hold_read,read_arrived,read_proceed;
+void tc_test_before_packet_admission(void) {
+    pthread_mutex_lock(&read_gate);
+    if(hold_read) {
+        read_arrived=true;pthread_cond_signal(&read_cond);
+        while(!read_proceed)pthread_cond_wait(&read_cond,&read_gate);
+    }
+    pthread_mutex_unlock(&read_gate);
+}
+typedef struct HeldRead {
+    tc_handle handle;
+    tc_result result,close_result,receipt;
+    tc_packet packet;
+    float out[2];
+} HeldRead;
+static void *held_reader(void *arg) {
+    HeldRead *r=arg;
+    r->result=tc_read(r->handle,r->out,2,&r->packet);
+    return NULL;
+}
+static void *read_closer(void *arg) {
+    HeldRead *r=arg;
+    r->close_result=tc_close(r->handle,&r->receipt);
+    return NULL;
+}
+static void final_packet_race(bool abort_before_admission) {
+    HeldRead r={.handle=opened(16000,1,2)};
+    float a[]={.25f,-.5f};
+    assert(tc_fake_push(r.handle,0,a,2,2)==TC_OK);
+    assert(tc_seal(r.handle)==TC_STOPPED);
+    pthread_mutex_lock(&read_gate);
+    hold_read=true;read_arrived=false;read_proceed=false;
+    pthread_mutex_unlock(&read_gate);
+    pthread_t worker,closer;
+    assert(pthread_create(&worker,NULL,held_reader,&r)==0);
+    pthread_mutex_lock(&read_gate);
+    while(!read_arrived)pthread_cond_wait(&read_cond,&read_gate);
+    pthread_mutex_unlock(&read_gate);
+    /* Ring empty but final packet has not been admitted. */
+    assert(tc_status(r.handle)==TC_STOPPED);
+    assert(tc_seal(r.handle)==TC_STOPPED);
+    if(abort_before_admission) {
+        assert(pthread_create(&closer,NULL,read_closer,&r)==0);
+        while(tc_status(r.handle)!=TC_STALE)sched_yield();
+    }
+    pthread_mutex_lock(&read_gate);
+    read_proceed=true;hold_read=false;pthread_cond_signal(&read_cond);
+    pthread_mutex_unlock(&read_gate);
+    assert(pthread_join(worker,NULL)==0);
+    if(abort_before_admission) {
+        assert(pthread_join(closer,NULL)==0);
+        assert(r.result==TC_ABORTED && r.packet.frames==0);
+        assert(r.close_result==TC_OK && r.receipt==TC_ABORTED);
+    } else {
+        assert(r.result==TC_OK && r.packet.first_frame==0 && r.packet.frames==2);
+        assert(r.out[0]==a[0] && r.out[1]==a[1]);
+        assert(tc_status(r.handle)==TC_DRAINED);
+        assert(tc_read(r.handle,r.out,2,&r.packet)==TC_DRAINED && r.packet.frames==0);
+        assert(tc_close(r.handle,&r.receipt)==TC_OK && r.receipt==TC_DRAINED);
+    }
+    assert(tc_status(r.handle)==TC_STALE);
+}
+#endif
+
 int main(void) {
     simple();failures();stream();close_race();
+#ifdef TC_TEST_READ_BARRIER
+    final_packet_race(true);final_packet_race(false);
+    puts("PASS final packet admission vs external drain/close barrier (both orders)");
+#endif
     tc_handle handles[16];
     for(size_t i=0;i<16;i++)handles[i]=opened(16000,1,1);
     tc_handle extra=77;assert(tc_create_fake(16000,1,1,&extra)==TC_LIMIT&&extra==0);

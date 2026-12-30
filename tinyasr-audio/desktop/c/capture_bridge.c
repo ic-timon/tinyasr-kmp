@@ -171,16 +171,22 @@ tc_result tc_fake_push(tc_handle token,uint64_t first_frame,const float *input,
     tc_backend_release(s);
     return r;
 }
-static tc_result status_of(tc_session *s) {
+/* External drain observation includes packet admission, not just ring occupancy.
+ * Only the current reader may ignore its own consuming flag. */
+static tc_result status_of(tc_session *s,bool own_reader) {
     int state=atomic_load(&s->state);
     if (state==TC_STOPPED && !atomic_load(&s->producing) &&
-        atomic_load(&s->read)==atomic_load(&s->write)) return TC_DRAINED;
+        atomic_load(&s->read)==atomic_load(&s->write) &&
+        (own_reader || !atomic_load(&s->consuming))) {
+        state=atomic_load(&s->state);
+        if(state==TC_STOPPED)return TC_DRAINED;
+    }
     return (tc_result)state;
 }
 tc_result tc_status(tc_handle token) {
     tc_session *s=tc_backend_lease(token);
     if (!s) return TC_STALE;
-    tc_result r=status_of(s);
+    tc_result r=status_of(s,false);
     tc_backend_release(s);return r;
 }
 tc_result tc_read(tc_handle token,float *output,uint32_t capacity,tc_packet *out) {
@@ -194,25 +200,42 @@ tc_result tc_read(tc_handle token,float *output,uint32_t capacity,tc_packet *out
         tc_result r=tc_callback_fault(s,TC_INVALID_PCM);
         tc_backend_release(s);return r;
     }
-    tc_result r=status_of(s);
+    tc_result r=status_of(s,true);
     if (r!=TC_OK && r!=TC_STOPPED) goto done;
     uint64_t start=atomic_load(&s->read);
     uint64_t available=atomic_load(&s->write)-start;
     if (available>s->capacity) {r=tc_callback_fault(s,TC_INVALID_PCM);goto done;}
     uint32_t n=(uint32_t)(available<capacity?available:capacity);
-    if (!n) {r=status_of(s);if(r==TC_OK || r==TC_STOPPED)r=TC_EMPTY;goto done;}
+    if (!n) {r=status_of(s,true);if(r==TC_OK || r==TC_STOPPED)r=TC_EMPTY;goto done;}
     unsigned index=(unsigned)(start%s->capacity);
     for(uint32_t i=0;i<n;i++) {
         output[i]=s->cells[index];
         if(++index==s->capacity)index=0;
     }
     atomic_store(&s->read,start+n);
+#ifdef TC_TEST_READ_BARRIER
+    /* Only linked into synthetic executable tests, never bridge artifacts. */
+    extern void tc_test_before_packet_admission(void);
+    tc_test_before_packet_admission();
+#endif
+    /* Worker-only admission gate, shared with close. Callback never locks.
+     * Cursor advancement allows the producer to reuse copied cells but does
+     * not by itself admit packet metadata or a successful EOF. */
+    pthread_mutex_lock(&registry);
     r=(tc_result)atomic_load(&s->state);
     if (r==TC_OK || r==TC_STOPPED) {
         out->first_frame=start;out->frames=n;r=TC_OK;
     }
-done:
     atomic_store(&s->consuming,false);
+    pthread_mutex_unlock(&registry);
+    tc_backend_release(s);
+    return r;
+done:
+    pthread_mutex_lock(&registry);
+    int state=atomic_load(&s->state);
+    if (!live(state))r=(tc_result)state;
+    atomic_store(&s->consuming,false);
+    pthread_mutex_unlock(&registry);
     tc_backend_release(s);
     return r;
 }
@@ -223,7 +246,7 @@ tc_result tc_seal(tc_handle token) {
     while (previous==TC_OK || previous==TC_NOT_STARTED) {
         if (atomic_compare_exchange_strong(&s->state,&previous,TC_STOPPED)) break;
     }
-    tc_result r=status_of(s);
+    tc_result r=status_of(s,false);
     tc_backend_release(s);return r;
 }
 tc_result tc_abort(tc_handle token,tc_result reason) {
@@ -246,7 +269,8 @@ tc_result tc_close(tc_handle token,tc_result *terminal) {
     int previous=atomic_load(&s->state);
     while (live(previous)) {
         bool drained=previous==TC_STOPPED && !atomic_load(&s->producing) &&
-                     atomic_load(&s->read)==atomic_load(&s->write);
+                     atomic_load(&s->read)==atomic_load(&s->write) &&
+                     !atomic_load(&s->consuming);
         if (atomic_compare_exchange_strong(&s->state,&previous,TC_ABORTED)) {
             *terminal=drained?TC_DRAINED:TC_ABORTED;
             break;

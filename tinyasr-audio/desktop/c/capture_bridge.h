@@ -33,6 +33,9 @@ TC_API tc_result tc_start(tc_handle handle);
  * it acquires a bounded registry lease, then calls the same callback core. */
 TC_API tc_result tc_fake_push(tc_handle handle, uint64_t first_frame,
                               const float *interleaved, uint32_t sample_count, uint32_t frames);
+/* A copied ring cell is not an admitted packet until final worker admission.
+ * Output samples are usable only on TC_OK with nonzero packet frames.
+ * External status never reports DRAINED while a packet is in flight. */
 TC_API tc_result tc_read(tc_handle handle, float *mono, uint32_t capacity, tc_packet *out);
 TC_API tc_result tc_status(tc_handle handle);
 TC_API tc_result tc_seal(tc_handle handle);
