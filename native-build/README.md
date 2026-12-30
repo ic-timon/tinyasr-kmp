@@ -127,3 +127,19 @@ prior native tasks to have succeeded in the indicated build directory):
     python3 native-build/check-artifacts.py --build-dir /path/to/build --second-toolchain /path/to/byte-identical-clone
 
 See [G2-01 evidence](../docs/evidence/G2-01.md) for measured outputs.
+
+## JVM resource producer (G2-03)
+
+The tinyasr-build packageJvm task is registered only on the JVM fragment
+and uses the exact attested nativeMacArm64 output. The narrow
+jvm-package.py adapter runs production JNI link checks, verifies the
+arm64 dylib's exact system dependencies and linker-created ad-hoc
+signature (not publisher identity), stages the two resources and
+installs them atomically without overwriting an existing destination.
+Debug symbol stripping and a fixed install name remove link-path
+variation; successive builds compare the exact expected tree and
+bytes. An existing wrong or damaged resource output causes failure, not
+reuse. Run the actual pinned ./kotlin build; the normal publication
+resource task is registered, but production publishing remains disabled.
+See [native runtime contract](../docs/native-transport.md#jvm-macos-arm64-runtime-g2-03)
+and [evidence](../docs/evidence/G2-03.md).

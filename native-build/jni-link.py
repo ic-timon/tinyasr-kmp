@@ -64,6 +64,7 @@ def main():
                 exports = w/"exports.txt"; exports.write_text("\n".join("_"+name for name in sorted(names))+"\n")
                 b.run([clang, *flags, "-arch", "arm64", "-isysroot", sdk, "-I", java/"include", "-I", java/"include/darwin", "-dynamiclib", src,
                        "-Xlinker", "-force_load", "-Xlinker", archive, "-framework", "Security", "-framework", "CoreFoundation",
+                       "-install_name", "@rpath/libtinyasr-jni.dylib", "-Wl,-S",
                        "-Xlinker", "-exported_symbols_list", "-Xlinker", exports, "-o", temp])
                 b.require(b.run(["xcrun", "lipo", "-archs", temp], capture=True) == "arm64", "wrong JNI dylib architecture")
             else:
