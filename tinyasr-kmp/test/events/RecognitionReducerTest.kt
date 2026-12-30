@@ -135,6 +135,67 @@ class RecognitionReducerTest {
         assertEquals(0, r.accept("[]").size)
     }
 
+    @Test fun strictJsonGrammarRejectsMalformedTrailingEventAtomically() {
+        val first = """{"type":"commit","words":[{"text":"valid","start":0,"end":1}]}"""
+        val malformed = listOf(
+            """{"type":"eou","at":1,"p":0.5,"future":garbage}""",
+            """{"type":"eou","at":+1,"p":0.5}""",
+            """{"type":"eou","at":01,"p":0.5}""",
+            """{"type":"eou","at":1,"p":.5}""",
+            """{"type":"eou","at":1,"p":0.5,"future":[nullish]}""",
+            """{"type":"eou","at":1,"p":0.5,"future":{"a":[truefalse]}}""",
+            """{"type":"eou","at":1,"p":0.5,"future":1.}""",
+            """{"type":"eou","at":1,"p":0.5,"future":1e+}""",
+            """{"type":"eou","at":1,"p":0.5,"future":-01}""",
+            """{"type":"eou","at":1,"p":0.5,"future":NaN}""",
+            """{"type":"eou","at":1,"p":0.5,"future":True}""",
+            """{"type":"eou","at":1,"p":0.5,"future":[1,]}""",
+            """{"type":"eou","at":1,"p":0.5,"future":{"a":1,}}""",
+            """{"type":"eou","at":1,"p":0.5,"future":[1 2]}""",
+            """{"type":"eou","at":1,"p":0.5,"future":{"a" 1}}""",
+            """{"type":"eou","at":1,"p":0.5,"future":{a:1}}""",
+            """{"type":"eou","at":1,"p":0.5,"future":"\x"}""",
+            """{"type":"eou","at":1,"p":0.5,"future":"\u12G4"}""",
+            """{"type":"eou","at":1,"p":0.5,"future":'x'}""",
+            """{"type":"eou","at":1,"p":0.5,"future":[1}}""",
+            """{"type":"eou","at":1,"p":0.5,"future":\u000B1}""",
+            """{"type":"eou","at":1,"p":0.5,"future":\u00A01}""",
+        ) + (0..31).map { code ->
+            """{"type":"commit","words":[{"text":"a${code.toChar()}b","start":1,"end":2}]}"""
+        }
+        for (bad in malformed) {
+            val reducer = RecognitionReducer()
+            assertFailsWith<EventProtocolException>("malformed suffix: $bad") {
+                reducer.accept("[$first,$bad]")
+            }
+            val subsequent = reducer.accept("[$first]").single()
+            assertEquals(1L, subsequent.revision, "malformed suffix: $bad")
+            assertEquals("valid", subsequent.text)
+            assertEquals(1, subsequent.confirmed.size)
+        }
+
+        // A failed batch also preserves history that existed before the call.
+        val reducer = RecognitionReducer()
+        val before = reducer.accept("[$first]").single()
+        assertFailsWith<EventProtocolException> { reducer.accept("[$first,${malformed.first()}]") }
+        assertEquals("valid", before.text)
+        val after = reducer.accept("[$first]").single()
+        assertEquals(2L, after.revision)
+        assertEquals("valid valid", after.text)
+    }
+
+    @Test fun strictJsonAllowsEscapedControlsAndValidUnknownStructure() {
+        val reducer = RecognitionReducer()
+        val raw = """ [
+            {"type":"commit","words":[{"text":"a\tb\nc\u0000d\"\\\/","start":0e0,"end":1.0E+0,
+              "future":{"array":[true,false,null,-0,0.125,1e-2,-9E+1,{"escaped":"\r\f\b"}]}}]}
+        ] """
+        val snapshot = reducer.accept(raw).single()
+        assertEquals("a\tb\nc\u0000d\"\\/", snapshot.text)
+        assertEquals(1.seconds, snapshot.confirmed.single().end)
+        assertEquals(1L, snapshot.revision)
+    }
+
     @Test fun sizeEventUnitTextAndDepthLimits() {
         assertFailsWith<EventProtocolException> { NativeEventParser(EventLimits(jsonChars=2)).parse("[ ]") }
         assertFailsWith<EventProtocolException> { NativeEventParser(EventLimits(events=1)).parse("""[{"type":"eou","at":0,"p":0},{"type":"eou","at":0,"p":0}]""") }

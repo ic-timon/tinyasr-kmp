@@ -31,14 +31,14 @@ internal data class EventLimits(
     val textChars: Int = 1024 * 1024,
     val depth: Int = 64,
 ) {
-    init { require(jsonChars > 0 && events > 0 && units > 0 && textChars > 0 && depth > 0) }
+    init { require(jsonChars > 0 && events > 0 && units > 0 && textChars > 0 && depth in 1..128) }
 }
 
 /** Strict wire types. Unknown fields are ignored, unknown event kinds fail closed. */
 internal class NativeEventParser(private val limits: EventLimits = EventLimits()) {
     fun parse(raw: String): List<NativeEvent> {
         if (raw.length > limits.jsonChars) fail("event JSON exceeds size limit")
-        checkNesting(raw)
+        StrictJsonSyntax(raw, limits.depth).validate()
         val root = try { Json.parseToJsonElement(raw) }
         catch (_: SerializationException) { fail("invalid event JSON") }
         val events = root as? JsonArray ?: fail("expected event array")
@@ -83,46 +83,6 @@ internal class NativeEventParser(private val limits: EventLimits = EventLimits()
             }
         }
     }
-    // Bound nesting before recursive parsing and reject duplicate object keys,
-    // including escaped spellings of the same key. JSON library otherwise
-    // preserves only the last value. The library still validates full syntax.
-    private fun checkNesting(raw: String) {
-        val scopes = ArrayList<MutableSet<String>?>()
-        var quoted = false
-        var escaped = false
-        var start = 0
-        for (i in raw.indices) {
-            val ch = raw[i]
-            if (quoted) {
-                if (escaped) escaped = false
-                else if (ch == '\\') escaped = true
-                else if (ch == '"') {
-                    quoted = false
-                    val keys = scopes.lastOrNull()
-                    if (keys != null) {
-                        var next = i + 1
-                        while (next < raw.length && raw[next].isWhitespace()) next++
-                        if (next < raw.length && raw[next] == ':') {
-                            val key = try {
-                                (Json.parseToJsonElement(raw.substring(start, i + 1)) as JsonPrimitive).content
-                            } catch (_: SerializationException) { fail("invalid object key") }
-                            if (!keys.add(key)) fail("duplicate object key")
-                        }
-                    }
-                }
-            } else when (ch) {
-                '"' -> { quoted = true; start = i }
-                '[', '{' -> {
-                    if (scopes.size >= limits.depth) fail("event nesting exceeds limit")
-                    scopes.add(if (ch == '{') mutableSetOf() else null)
-                }
-                ']', '}' -> {
-                    if (scopes.isEmpty()) fail("invalid event nesting")
-                    scopes.removeAt(scopes.lastIndex)
-                }
-            }
-        }
-    }
     private fun JsonObject.string(name: String): String {
         val v = this[name] as? JsonPrimitive ?: fail("missing string: $name")
         if (!v.isString) fail("expected string: $name")
@@ -139,4 +99,140 @@ internal class NativeEventParser(private val limits: EventLimits = EventLimits()
         return value.seconds.takeIf { it.isFinite() } ?: fail("time out of range")
     }
     private fun fail(message: String): Nothing = throw EventProtocolException(message)
+}
+
+
+/**
+ * kotlinx.serialization's tree reader accepts some malformed lexical tokens
+ * even in strict mode. Validate the RFC 8259 grammar before constructing
+ * the tree, including ignored fields. One bounded pass, no token regex,
+ * recursive calls limited by a hard container-depth ceiling.
+ */
+private class StrictJsonSyntax(private val input: String, private val maxDepth: Int) {
+    private var pos = 0
+
+    fun validate() {
+        whitespace()
+        value(0)
+        whitespace()
+        if (pos != input.length) invalid()
+    }
+
+    private fun value(depth: Int) {
+        whitespace()
+        when (peek()) {
+            '{' -> obj(depth + 1)
+            '[' -> array(depth + 1)
+            '"' -> string()
+            't' -> literal("true")
+            'f' -> literal("false")
+            'n' -> literal("null")
+            '-', in '0'..'9' -> number()
+            else -> invalid()
+        }
+    }
+
+    private fun obj(depth: Int) {
+        checkDepth(depth)
+        expect('{')
+        whitespace()
+        if (take('}')) return
+        val keys = mutableSetOf<String>()
+        while (true) {
+            whitespace()
+            val start = pos
+            string()
+            // String grammar already checked; decode just the key to detect
+            // duplicate escaped spellings, before the tree reader loses them.
+            val key = try {
+                (Json.parseToJsonElement(input.substring(start, pos)) as JsonPrimitive).content
+            } catch (_: SerializationException) { invalid() }
+            if (!keys.add(key)) invalid("duplicate object key")
+            whitespace()
+            expect(':')
+            value(depth)
+            whitespace()
+            if (take('}')) return
+            expect(',')
+        }
+    }
+
+    private fun array(depth: Int) {
+        checkDepth(depth)
+        expect('[')
+        whitespace()
+        if (take(']')) return
+        while (true) {
+            value(depth)
+            whitespace()
+            if (take(']')) return
+            expect(',')
+        }
+    }
+
+    private fun string() {
+        expect('"')
+        while (pos < input.length) {
+            when (input[pos++]) {
+                '"' -> return
+                '\\' -> {
+                    when (next()) {
+                        '"', '\\', '/', 'b', 'f', 'n', 'r', 't' -> Unit
+                        'u' -> repeat(4) {
+                            val hex = next()
+                            if (hex !in '0'..'9' && hex !in 'a'..'f' && hex !in 'A'..'F') invalid()
+                        }
+                        else -> invalid()
+                    }
+                }
+                in '\u0000'..'\u001F' -> invalid("unescaped control in string")
+                else -> Unit
+            }
+        }
+        invalid("unterminated string")
+    }
+
+    private fun number() {
+        take('-')
+        when (peek()) {
+            '0' -> { pos++; if (peek() in '0'..'9') invalid("leading zero") }
+            in '1'..'9' -> digits()
+            else -> invalid()
+        }
+        if (take('.')) digits()
+        if (take('e') || take('E')) {
+            if (!take('+')) take('-')
+            digits()
+        }
+    }
+
+    private fun digits() {
+        if (peek() !in '0'..'9') invalid("expected digit")
+        while (peek() in '0'..'9') pos++
+    }
+
+    private fun literal(word: String) {
+        if (!input.startsWith(word, pos)) invalid()
+        pos += word.length
+    }
+
+    private fun whitespace() {
+        while (peek() == ' ' || peek() == '\t' || peek() == '\r' || peek() == '\n') pos++
+    }
+
+    private fun checkDepth(depth: Int) {
+        if (depth > maxDepth) invalid("event nesting exceeds limit")
+    }
+
+    // NUL is not a legal token or whitespace; it also safely marks EOF.
+    private fun peek(): Char = input.getOrNull(pos) ?: '\u0000'
+    private fun next(): Char = input.getOrNull(pos++) ?: invalid()
+    private fun take(expected: Char): Boolean {
+        if (pos >= input.length || input[pos] != expected) return false
+        pos++
+        return true
+    }
+    private fun expect(expected: Char) { if (!take(expected)) invalid() }
+    private fun invalid(message: String = "invalid JSON syntax"): Nothing =
+        throw EventProtocolException(message)
 }
