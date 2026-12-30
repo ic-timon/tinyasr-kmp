@@ -1,7 +1,6 @@
-# G8-01 · Optional audio capture contract (owner review proposal)
+# G8-01 · Optional audio capture contract (accepted core)
 
-**Not frozen, not an SDK, not a platform-support declaration.** This adds an isolated
-compileable Kotlin proposal and fake-only lifecycle proof; no actual microphone access,
+**Core principles accepted by Timon on 2026-12-30 at 22:29 (UTC+08), after independent review.** This is an isolated compileable Kotlin proposal and fake-only lifecycle proof, not a production SDK or platform-support declaration; no actual microphone access,
 OS permission request, source converter, recording sink or production module is added.
 The accepted core contract in [api-contract.md](api-contract.md) remains unchanged.
 
@@ -105,7 +104,7 @@ Actual platform implementations must enforce these obligations, not rely on
 fake cancellation timing or treat a dead native callback as a successful stop.
 No guarantee is made that an arbitrary malicious backend or native driver
 obeys this contract. Permission error subtyping and platform factories remain
-provisional pending owner review and actual OS evidence.
+provisional pending platform implementation and actual OS evidence.
 
 ## Lifecycle, data boundary, privacy
 
@@ -216,26 +215,26 @@ Primary platform references (policy details should be rechecked at implementatio
 - W3C [Media Capture and Streams](https://www.w3.org/TR/mediacapture-streams/),
   [Web Audio](https://www.w3.org/TR/webaudio/).
 
-## Proposed owner decisions
+## Accepted owner decisions
 
-1. **Optional, one-way module** (recommended): keep core pure PCM and expose audio
+1. **Optional, one-way module**: keep core pure PCM and expose audio
    separately, with identical task-first call shape and independent use.
-2. **Scoped host authorization** (recommended): explicit action with
+2. **Scoped host authorization**: explicit action with
    `withAuthorization` + `withMicrophone`, opaque one-attempt token, real
    platform-specific host delegates; any potentially prompting backend may prepare
    live resources during action (not solely Web).
    Alternative unscoped cached grant makes stale permissions/resource leaks
    harder to prevent.
-3. **Orthogonal observations and typed failure** (recommended): do not expose
+3. **Orthogonal observations and typed failure**: do not expose
    a universal permission Boolean or automatic retry; keep concrete factory and
    detailed platform error mappings provisional until tested.
-4. **Foreground-only, explicit stop/drain vs abort** (recommended): no automatic
+4. **Foreground-only, explicit stop/drain vs abort**: no automatic
    restart/route changes/background capture; structured cancellation and
    exactly-once release attempt; real data plane and device behavior later.
-5. **No recording storage by default** (recommended): default route, bounded
+5. **No recording storage by default**: default route, bounded
    PCM conversion/buffering, explicit overrun failure; optional explicit sink
    and advanced route/configuration belong in G8-02 and later host gates.
 
-Approval of the candidate contract is not approval to record any audio,
+Timon explicitly approved all five recommended core decisions in the owner review at 22:29 (UTC+08), 2026-12-30. Concrete platform factories, detailed error mappings, conversion/buffer and timing parameters, optional sink/partial-file policy and advanced routing remain provisional pending real evidence. Approval of these design principles is not approval to record any audio,
 request real permissions, alter app signing/entitlements, or ship a platform.
 See [G8-01 evidence](evidence/G8-01.md) and subsequent G8-02–08 gate criteria.
