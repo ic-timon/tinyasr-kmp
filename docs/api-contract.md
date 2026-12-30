@@ -1,0 +1,230 @@
+# G1-02 · Task-oriented Kotlin API proposal
+
+**Proposed, not frozen.** Review the actual consumer source and approve
+the contract before implementing dependent work. The separately compiled
+spike in [spikes/g1-02](../spikes/g1-02/README.md) is not an SDK or a
+recognizer; public facade and source factories deliberately fail if called.
+No production module imports the proposal. Source declarations are
+[Contract.kt](../spikes/g1-02/contract/src/Contract.kt) and real compiled
+consumer call sites [Usage.kt](../spikes/g1-02/consumer/src/Usage.kt).
+
+## Four caller shapes
+
+### One shot
+```kotlin
+val result = withTinyAsr(config) { asr ->
+    asr.transcribe(PcmSource.fromSamples(pcm), Language.Exact(LanguageCode("zh-Hans")))
+}
+println(result.text)
+```
+The caller supplies PCM and an explicit local model configuration; no
+engine/model/session tree, native handle, network or microphone required.
+
+### UI-ready stream
+
+```kotlin
+withTinyAsr(config) { asr ->
+    asr.recognize(input, Language.Auto()).collect { update ->
+        render(update.text)
+    }
+}
+```
+
+In Compose/ViewModel, collect in the owning coroutine and replace UI state
+with each update, including previously confirmed text; cancel the owning
+job to abort. `render` is the host callback, not a dependency on Compose.
+A UI can also render confirmed/draft independently and observe typed
+EndOfUtterance. Do not append update.text to the previous state.
+
+### Long-lived instance
+
+```kotlin
+val asr = openTinyAsr(config)
+try {
+    asr.prewarm(LanguageCode("zh-Hans"))
+    // Multiple tasks share the underlying model cache, never a session.
+    val results = coroutineScope {
+        listOf(
+            async { asr.transcribe(PcmSource.fromSamples(a), zh) },
+            async { asr.transcribe(PcmSource.fromSamples(b), zh) }
+        ).awaitAll()
+    }
+} finally {
+    withContext(NonCancellable) { asr.close() }
+}
+```
+
+### Optional microphone seam
+```kotlin
+// Host has already obtained permission and explicitly started capture.
+try {
+    withTinyAsr(config) { asr ->
+        asr.recognize(capture, Language.Auto()).collect { render(it.text) }
+    }
+} finally {
+    withContext(NonCancellable) { capture.close() }
+}
+```
+
+The Stop button invokes `capture.stop()`; source drains and completes,
+then recognition finishes/drains. Cancel cancels the owner and closes,
+without reporting success. CaptureInput is a contract seam, not an actual
+microphone product. It belongs in optional audio integration in G8;
+core consumes AudioInput and does not depend on it. The compiled spike
+also has long file streaming and exhaustive language-only decision examples.
+
+## Public surface and invariants
+
+| Task | Entry / result |
+|---|---|
+| scoped use | suspend withTinyAsr(config) { ... } |
+| long-lived use | suspend openTinyAsr(config), suspend close() |
+| file | suspend transcribe(PcmSource, Language, options): Transcript |
+| bounded file | transcribeChunks(...): Flow&lt;TranscriptChunk&gt; |
+| streaming | recognize(AudioInput, Language, options): Flow&lt;RecognitionUpdate&gt; |
+| separate LID | suspend detectLanguage(PcmSource, options): LanguageDetection |
+| optional cache | suspend prewarm(LanguageCode), capabilities |
+
+No session handles, worker handles, raw C JSON, platform pointers, or
+low-level push/finish in the common API. ModelAsset(id, location) is an
+opaque local catalog reference candidate; details of cross-platform asset
+providers, download/checksum policies, cache budgets and feature flags
+are resolved in later model gates. No implicit network, model download,
+or native capability fallbacks. AsrCapabilities lists available languages
+and actual streaming/LID availability/upstream ABI; unavailable features
+fail typed Unsupported. ModelCacheBytes (optional) is a policy candidate,
+not a guarantee before G3 measurements.
+
+### One PCM vocabulary and bounded delivery
+
+- PcmFormat is fixed at 16kHz, mono Float32 for core; actual array type
+  expresses Float32. Reject other declared format, nonfinite/outside [-1,1],
+  zero-length chunks or noncontiguous/overflowing indices before native work.
+  Decoding/resampling/mixing belong to the application/optional audio layer.
+- PcmChunk(firstFrame, frameCount, copySamples) indexes absolute **sample
+  frames**, from zero for each task, independent of wall-clock time.
+  Because mono, one frame is one Float32 sample. Caller gets immutable
+  ownership semantics: copyOf snapshots the supplied array, copySamples
+  returns a copy, never exposes borrowed native or mutable buffer. Chunk
+  sizes may vary; bounded native sub-slicing and flow buffer budget are
+  implementation gate G1-03/04. No drop, gap or silent repair.
+- AudioInput exposes format/chunks. PcmSource extends it for files with
+  replayable flag and explicit factories: fromSamples snapshots once,
+  singleUse adapts already-owned flow, replayable accepts a fresh flow
+  factory. No duplicate PcmFrame or pcmFlow names.
+- Collection of plain AudioInput or singleUse source is single-attempt:
+  second simultaneous/later collection rejects InputConsumed (including
+  after cancellation). For replayable source each collection creates a
+  new session, uses independent input and lease; multiple collection of
+  the same Flow only works if the source truly is replayable. The
+  implementation must guard this before starting native work.
+- File transcribe materializes the entire output (explicit choice); long
+  file transcribeChunks emits bounded incremental Text units and one
+  Completed terminal record (including no speech). No entire PCM or
+  full transcript retained by the chunk path. Backpressure suspends input;
+  implementation must declare/test maximum queued input/output bytes and
+  handle an oversized single native timed unit with a typed resource
+  failure, not silently split a semantically indivisible unit.
+
+### Recognition state and timing
+
+G1-01 observed real partial, commit, eou and a long-input TinyPar replace.
+Confirmed is therefore editable, not append-only. RecognitionUpdate
+contains read-only confirmed/draft snapshots, revision, text, selected
+language/detection, optional EOU notification and completion status.
+Revision strictly increases per emitted snapshot, including terminal
+update. Replace updates prior confirmed as a whole semantic snapshot;
+draft is invalidated/updated as appropriate. UI replaces snapshot and
+can render text lazily. Implementation must use structural sharing or
+incremental/lazy storage, not eager full list/string duplication on every
+partial. Consumer retaining previous snapshots intentionally retains
+them; performance contract tested later.
+
+TimedText is an upstream **timed unit** not promised word/char: G1-01
+Mandarin had joined chars and English words, but Cantonese returned an
+entire sentence as one timed unit. Start/end are Kotlin Duration relative
+to frame zero, nonnegative, start <= end, no wall-clock conversion.
+joinPrevious is the upstream join flag; render without a space when true,
+otherwise insert one separating space; explicit whitespace/newlines from
+TinyPar must be preserved. No fabricated subdivisions or precision.
+EndOfUtterance at/probability is a notification, not session completion;
+native may emit none. A successful terminal update occurs after normal
+finish/drain exactly once (including no speech); failure/cancel never
+fabricates terminal success.
+
+### Language selection is visible
+
+Language.Exact takes one model language code (zh-Hans/zh-Hant/en/yue),
+not a comma-list; invalid/nonlocal not silently rerouted. Language.Auto
+configures candidates, minimum confidence and optional explicit fallback.
+Empty candidates means locally available model codes; deduplicate
+variants by explicit preferred script when applicable. Model language
+mapping comes from pinned metadata and runtime capability, not file
+name guesses. No code switching mid-session.
+
+LanguageDetection is Detected(code, confidence), Uncertain(bestCandidate?,
+confidence?), or NoSpeech. G1-01 LID within the tested candidate list:
+zh .962, en .878, yue .295; silence rc=0. Probabilities are conditional,
+not calibrated certainty. Default proposed threshold .5 is conservative,
+not an empirically validated universal threshold. Low confidence is
+Uncertain, not silently English. With Auto+no explicit fallback,
+recognition fails typed LanguageUncertain (carrying result); with an
+explicit available fallback, selected language is that code and
+languageDetection still reports Uncertain. Standalone detectLanguage
+always returns observed decision, does not convert a fallback into
+Detected. NoSpeech distinct, empty transcript/Completed(NO_SPEECH),
+language may be null, not fallback. Native rc0 may also mean no supported
+candidate; validate candidates against supported LID classes first,
+do not misclassify unknown candidate as no speech.
+
+Auto internally buffers a bounded prefix and replays that same prefix
+once when starting native ASR. Neither collection nor LID may consume a
+one-shot input twice. Exact detection horizon, fallback/threshold
+validation and tests are later contracts; standalone detectLanguage
+consumes its source, so calling transcribe later needs replayable/new input.
+
+### Resource scope and cancellation
+
+withTinyAsr opens, runs block, and closes in finally even on failure.
+Collect returned flows inside block; a flow escaping the block cannot
+keep native resources alive and collection fails Closed. Flow is cold
+in resource allocation, not an excuse to replay single-use data.
+Long-lived instance leases cached model per task; concurrent independent
+sessions share immutable model only when backend supports it, never native
+session/file/worker. Coalesce model load; active leases block eviction.
+No calls into freed handle. Close is idempotent, rejects new tasks,
+requests cancellation of active owned tasks, stops accepting input and
+waits for in-flight native calls and lease release before disposing cache.
+Do not call close from inside that same instance's collecting task;
+explicitly reject self-close rather than deadlock. CancellationException
+propagates unchanged; cleanup failure attaches to original failure rather
+than overwriting it. A scoped or long-lived shutdown does not fake finish.
+Normal producer EOF / capture.stop drains; cancel/abort releases safely.
+
+AsrException subclasses distinguish Closed/InputConsumed, InvalidInput,
+ModelUnavailable, Unsupported, Protocol and LanguageUncertain; stable
+error codes for model corruption/load vs missing, IO/cache/network and
+resource budget are refined with G1-03 onward rather than leaking C error
+strings or platform exceptions. No network permission by this API today.
+
+## Decisions requested from Timon
+
+1. **Approve the facade and scope shape**: selected four tasks + optional
+   prewarm/close; no public Model/Session/Worker, and no low-level SDK
+   resource tree. Recommended approve.
+2. **Approve recognition semantics**: confirmed is revisable snapshot,
+   typed TimedText (not Word), explicit join, terminal completion,
+   single-use/replayable inputs. Recommended approve; directly evidenced
+   by TinyPar replace and Cantonese whole-sentence timed unit.
+3. **Approve Auto policy**: conservative configurable default .5,
+   uncertain surfaced, explicit fallback only, no default language
+   substitution; no-speech separate. Recommended approve policy, leave
+   threshold and detection horizon tunable until more measured samples.
+4. **Keep capture independent**: use AudioInput seam and normal stop/drain
+   vs cancel/close, no platform permission API frozen with core.
+   Recommended approve; detailed audio permissions in G8.
+
+No API is frozen until owner review plus independent reviewer verification.
+Model provider shape/cache budgets and exact error subtypes remain candidate
+details for later gates. Samples are compile-only proof, not actual
+recognition or cancellation/resource correctness proof.

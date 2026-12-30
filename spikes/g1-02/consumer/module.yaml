@@ -1,0 +1,13 @@
+product:
+  type: kmp/lib
+  platforms: [jvm, macosArm64]
+dependencies:
+  - ../contract
+settings:
+  kotlin:
+    version: 2.5.0
+  jvm:
+    jdk:
+      version: 21
+      selectionMode: javaHome
+    release: 21
