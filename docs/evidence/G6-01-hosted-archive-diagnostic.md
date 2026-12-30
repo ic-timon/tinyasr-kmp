@@ -147,3 +147,10 @@ archive mismatch; original compile failure exception, no receipt,
 no raw path/secret log; success path never invokes diagnostics.
 Actual local baseline above was an existing artifact, read and
 hashed only; no new native build, device, or distribution.
+
+Final local verification on Mac ARM64, pinned tools and existing isolated
+cache with macOS sandbox denying all network operations: CI guards 14/14,
+wrapper 13/13, fixtures 8/8, Android strict 17/17, preinstalled clang inert
+C trace writer ASan/UBSan PASS; actual commonTest 58/58, zero skips/aborts/
+failures on clean code commit `1ac4a49c0781b180f910e9ab78ae33bc3f6272fc`. No native ASR/packaging
+execution or new downloads. Final evidence-only commit does not change code.
