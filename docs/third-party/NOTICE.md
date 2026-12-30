@@ -37,3 +37,14 @@ No dependency source or compiled dependency artifact is copied into
 the repository; production distribution/complete notices must be
 verified at the release gate. The generated G1-03 golden text retains
 its distinct [fixture attribution](../../tinyasr-kmp/test/events/GoldenEvents.NOTICE.md).
+
+## G1-05 coroutine dependency
+
+Internal lifecycle uses org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2;
+deterministic host tests use kotlinx-coroutines-test:1.10.2 (test-only).
+This is the same core version verified in G1-02 proposal. Official release
+POMs declare Apache-2.0:
+[core POM](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core/1.10.2/kotlinx-coroutines-core-1.10.2.pom)
+and [test POM](https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-test/1.10.2/kotlinx-coroutines-test-1.10.2.pom).
+No dependency binary/source is copied into the repository; release gate
+must verify final dependency set and notices.
