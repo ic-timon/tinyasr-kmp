@@ -44,13 +44,25 @@ tasks:
       bridge: ${module.rootDir}/../native-build/jni/bridge.c
       nativeDir: ${tasks.nativeMacArm64.action.outputDir}
       outputDir: ${taskOutputDir}/resources
+  packageAndroid:
+    action: !tinyasr.build.packageAndroid
+      script: ${module.rootDir}/../native-build/android-package.py
+      jniLink: ${module.rootDir}/../native-build/jni-link.py
+      bridge: ${module.rootDir}/../native-build/jni/bridge.c
+      arm: ${tasks.nativeAndroidArm64.action.outputDir}
+      x64: ${tasks.nativeAndroidX64.action.outputDir}
+      outputDir: ${taskOutputDir}/resources
 commands:
   - checkBootstrap
   - nativeMacArm64
   - nativeAndroidArm64
   - nativeAndroidX64
+  - packageAndroid
 generated:
   resources:
+    - directory: ${tasks.packageAndroid.action.outputDir}
+      fragment:
+        modifier: "@android"
     - directory: ${tasks.packageJvm.action.outputDir}
       fragment:
         modifier: "@jvm"

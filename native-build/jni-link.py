@@ -71,8 +71,15 @@ def main():
                 exports = w/"exports.map"; exports.write_text("{ global: "+"; ".join(sorted(names))+"; local: *; };\n")
                 b.run([clang, *flags, "-shared", src, "-Wl,--no-undefined", "-Wl,--whole-archive", archive,
                        "-Wl,--no-whole-archive", "-Wl,-z,max-page-size=16384", "-Wl,-z,common-page-size=16384",
+                       "-Wl,-soname,libtinyasr-jni.so", "-Wl,-s",
                        "-Xlinker", "--version-script", "-Xlinker", exports, "-ldl", "-llog", "-lm", "-o", temp])
                 print("PT_LOAD alignments:", b.elf_alignment(temp, args.target))
+                dynamic = b.run([Path(nm).with_name("llvm-readelf"), "-d", temp], capture=True)
+                needed = [line.split("[", 1)[1].split("]", 1)[0] for line in dynamic.splitlines() if "(NEEDED)" in line]
+                soname = [line.split("[", 1)[1].split("]", 1)[0] for line in dynamic.splitlines() if "(SONAME)" in line]
+                b.require(len(needed) == len(set(needed)) and set(needed) == {"libdl.so", "liblog.so", "libm.so", "libc.so"}
+                          and soname == ["libtinyasr-jni.so"] and "(RPATH)" not in dynamic and "(RUNPATH)" not in dynamic,
+                          f"unexpected Android JNI dependency closure: {needed}, {soname}")
             actual = jni_symbols(nm, args.target, temp)
             b.require(actual == names, f"JNI exported-symbol mismatch: missing {sorted(names-actual)}, extra {sorted(actual-names)}")
             sha = b.digest(temp)

@@ -39,6 +39,12 @@ Last confirmed checkpoint: 2026-12-30.
   friend consumer ([evidence](evidence/G2-03.md)); actual same-mode FILE,
   LIVE and LID reference parity, normal public SDK consumer #22 remains
   outstanding. Only current Mac ARM64/JDK21 host verified.
+- G2-05: actual local unsigned Android AAR contains two attested JNI ABI
+  shared libraries and narrow consumer keep rules; independent AGP debug
+  APK exact bytes and 16 KiB ZIP alignment ([evidence](evidence/G2-05.md)).
+  Actual device #19, normal Kotlin/public consumer #22 and minified
+  compatibility/release #41 remain outstanding; AGP9.2.1 D8 reports Kotlin
+  2.5 metadata rewrite warnings despite debug APK build success.
 - All ASR and audio capabilities remain P0; see [matrix](platform-matrix.md).
   Windows/Linux real cross-host producer/aggregate validation is deferred
   to the specific G4/G6 issues #37/#39/#40/#41, not silently passed.
