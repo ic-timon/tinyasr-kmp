@@ -1,0 +1,349 @@
+{
+  "schema_version": 1,
+  "canonical_pcm": {
+    "format": "f32le",
+    "sample_rate": 16000,
+    "channels": 1
+  },
+  "fleurs": {
+    "repository": "https://huggingface.co/datasets/google/fleurs",
+    "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+    "license": "CC-BY-4.0",
+    "model_card": {
+      "size": 385614,
+      "sha256": "688f79f2a5c731af3796e9f683eb02f9b3f09d040decd8c5625d0f37098e71c6",
+      "git_blob": "dcc0872174e54ad416dee938651d777378d4ba4f"
+    },
+    "citation": "Conneau et al., FLEURS: Few-shot Learning Evaluation of Universal Representations of Speech (2022), arXiv:2205.12446",
+    "evidence_scope": "Pinned official source tar members and exact TSV rows. LFS archive digests are metadata, not full local archive verification; only bounded prefix streamed."
+  },
+  "flores101": {
+    "license": "CC-BY-SA-4.0",
+    "repository": "https://github.com/facebookresearch/flores",
+    "historical_license_revision": "5469e70fc8846bc1b8b27499bdd5e0fb5a55b8de",
+    "archive_url": "https://dl.fbaipublicfiles.com/flores101/dataset/flores101_dataset.tar.gz",
+    "archive_size": 13083441,
+    "archive_sha256": "49fa80207b09fcc0eca8253ed13303b3a0ae0f16081af862601c73ac76f2cba6",
+    "citation": "Goyal et al., The FLORES-101 Evaluation Benchmark for Low-Resource and Multilingual Machine Translation (2021), arXiv:2106.03193",
+    "scope": "Original public archive exact line matches; Wikimedia article snapshots separately verified, not inferred original extraction date."
+  },
+  "license_files": {
+    "CC-BY-4.0": {
+      "filename": "licenses/CC-BY-4.0.txt",
+      "size": 18656,
+      "sha256": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94",
+      "original_sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+      "original_size": 18657,
+      "normalization": "Trailing whitespace/blank EOF lines only; legal text unchanged."
+    },
+    "CC-BY-SA-4.0": {
+      "filename": "licenses/FLORES101-CC-BY-SA-4.0.txt",
+      "size": 20145,
+      "sha256": "f0d34c2c4b49dfbac71068a307d609c7b17807da40d1f452e434409f534c81db",
+      "original_sha256": "387de84dbfb3abdbf918f748b5bf74f9c3d8ee64d13cd61af00fc68db88cdc35",
+      "original_size": 20146,
+      "normalization": "Trailing whitespace/blank EOF lines only; legal text unchanged."
+    }
+  },
+  "models": {
+    "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+    "repository": "https://huggingface.co/TelegramMessenger/TinyASR",
+    "packs": {
+      "en-es-it-pt.tzf.gz": {
+        "hf_lfs": {
+          "size": 32201841,
+          "sha256": "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20",
+          "git_pointer_blob": "c092f85569a82033041004c64132d79af80969ad"
+        },
+        "decoded": {
+          "size": 36923569,
+          "sha256": "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3"
+        },
+        "format": "TZF3",
+        "language_codes": [
+          "en",
+          "es",
+          "it",
+          "pt"
+        ],
+        "license": "Apache-2.0"
+      },
+      "zh.tzf.gz": {
+        "hf_lfs": {
+          "size": 37248428,
+          "sha256": "533cd1ccf30fc6f4e0308dfa81f80f0323bacc51a927c1850a24e7a8e176bb59",
+          "git_pointer_blob": "e7f22d13cb76707df409f4c1c116e2b709796898"
+        },
+        "decoded": {
+          "size": 49852403,
+          "sha256": "77e634e6b16298862169df056b9f279dc9d4fd13f982eccc4f690c86a35e1bdd"
+        },
+        "format": "TZF6",
+        "language_codes": [
+          "zh-Hans",
+          "zh-Hant"
+        ],
+        "license": "Apache-2.0"
+      },
+      "yue.tzf.gz": {
+        "hf_lfs": {
+          "size": 39728127,
+          "sha256": "8e7cce5aed5c546930259bb7f0eb5073b72194c2a403775b5b30e00c32fec29e",
+          "git_pointer_blob": "98b68a952473f6b921ab24c58311a5cf21536c5d"
+        },
+        "decoded": {
+          "size": 44359429,
+          "sha256": "a1976fee77ded43003a17bfd6c77645b264c79b3d09543e2bb07d26fa648132c"
+        },
+        "format": "TZF7",
+        "language_codes": [
+          "yue"
+        ],
+        "license": "Apache-2.0"
+      },
+      "silero_vad.onnx.gz": {
+        "hf_lfs": {
+          "size": 1936861,
+          "sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+          "git_pointer_blob": "a38a12df11f1782244fd0d90986c25a6c2b86ed1"
+        },
+        "decoded": {
+          "size": 2204103,
+          "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
+        },
+        "format": "ONNX protobuf (exact official Silero artifact)",
+        "language_codes": [],
+        "license": "MIT"
+      }
+    }
+  },
+  "speech": [
+    {
+      "id": "zh",
+      "source": {
+        "locale": "cmn_hans_cn",
+        "split": "dev (validation)",
+        "archive_path": "data/cmn_hans_cn/audio/dev.tar.gz",
+        "archive_hf_lfs": {
+          "size": 217347747,
+          "sha256": "3bc33212d5974eef7feb04bc4792458d6cd7e14ff10a1a24772f3c45ea87a822",
+          "git_pointer_blob": "ee524b10f99e8c2c7001d4ce3bf1ab4a746524c8"
+        },
+        "archive_member": "dev/10519077850963840950.wav",
+        "wav_ordinal": 12,
+        "inspected_wav_members": 16,
+        "selection_prefix_bytes_read": 9256960,
+        "tsv_path": "data/cmn_hans_cn/dev.tsv",
+        "tsv_file": {
+          "size": 205248,
+          "sha256": "6b4efd804b543048feb278db06f3b58b5ea171cdd4ba072e328ad630ca25384b",
+          "git_blob": "bd100387f1cc9861653500cbfeda3270d0e8dddf"
+        },
+        "tsv_line": 268,
+        "tsv_line_sha256": "30b6f8e35a72a2878c7e02f72d73184b1ceda7a11d4950253b7b522c1e90598e",
+        "sentence_id": 1554,
+        "recording_filename": "10519077850963840950.wav",
+        "tsv_num_samples": 89280
+      },
+      "source_wav": {
+        "filename": "audio/zh.wav",
+        "size": 357178,
+        "sha256": "740b099bcbe2ef18d0605505bdf34494086b2422ce9677b4ab92bc056780aeff",
+        "format": "RIFF WAVE IEEE float32 tag 3 mono 16000 Hz",
+        "license": "CC-BY-4.0 (recording; underlying text rights retained)"
+      },
+      "pcm": {
+        "size": 357120,
+        "sha256": "0a61d6c89eefb984c3bbccde0fb95497e5a1b3508f3f2c70da9996a5faf5d695",
+        "frames": 89280
+      },
+      "reference": {
+        "raw": "他称，他制作了一个 WiFi 门铃。",
+        "normalized": "他 称 他 制 作 了 一 个 wifi 门 铃",
+        "utf8_sha256": "0ea81b619b16a558d093b2d306ca6a8909bad0230690c3246632e32693abc74c",
+        "license": "CC-BY-SA-4.0 (underlying FLORES-101 text; FLEURS attribution retained)"
+      },
+      "original_text": {
+        "archive_member": "flores101_dataset/devtest/zho_simpl.devtest",
+        "one_based_line": 7,
+        "exact_raw_match": true,
+        "article": {
+          "article_url": "https://en.wikinews.org/wiki/Amazon_to_buy_smart_doorbell_startup_Ring",
+          "attribution_snapshot_oldid": 4391662,
+          "snapshot_timestamp": "2018-03-20T22:22:29Z",
+          "sentence_matched": true,
+          "title": "Amazon to buy smart doorbell startup Ring",
+          "license": "CC-BY-2.5",
+          "contributors": "Wikinews contributors",
+          "history_url": "https://en.wikinews.org/w/index.php?title=Amazon_to_buy_smart_doorbell_startup_Ring&action=history",
+          "english_sentence_sha256": "abd418bfd1451830b267c1512d7ed7dfb6ebb9350ee5f503de91c82cdb3c80cc"
+        }
+      },
+      "model": {
+        "pack": "zh.tzf.gz",
+        "language": "zh-Hans"
+      },
+      "signal_qc": {
+        "peak": 0.11336314678192139,
+        "rms": 0.008008293939953049,
+        "nonzero_frames": 89204
+      }
+    },
+    {
+      "id": "en",
+      "source": {
+        "locale": "en_us",
+        "split": "dev (validation)",
+        "archive_path": "data/en_us/audio/dev.tar.gz",
+        "archive_hf_lfs": {
+          "size": 171250900,
+          "sha256": "2658fda72f199e12676ecac9415094667a4e14e149b146e568ea00b2a2f0954c",
+          "git_pointer_blob": "e851349799c9689aa86a1cfaf39e8bfd573c54a6"
+        },
+        "archive_member": "dev/10461636001046553742.wav",
+        "wav_ordinal": 14,
+        "inspected_wav_members": 16,
+        "selection_prefix_bytes_read": 6481920,
+        "tsv_path": "data/en_us/dev.tsv",
+        "tsv_file": {
+          "size": 213065,
+          "sha256": "9d57ee7e91e9d4c92edb39f6bbea668ef8dc2a3ff96eb510d5580b2ad05d17ec",
+          "git_blob": "4fca22b561c05159f76a7249d653c3e7677103cf"
+        },
+        "tsv_line": 346,
+        "tsv_line_sha256": "4f260c33a6868a5971b27750c2a75a247d823162b74850228dfea24e52e2ba5b",
+        "sentence_id": 1598,
+        "recording_filename": "10461636001046553742.wav",
+        "tsv_num_samples": 120640
+      },
+      "source_wav": {
+        "filename": "audio/en.wav",
+        "size": 482618,
+        "sha256": "431d013d01d25cbf8d42587f4a14df57d09dbe9cbc2af4ea91ba93f9bd290ec4",
+        "format": "RIFF WAVE IEEE float32 tag 3 mono 16000 Hz",
+        "license": "CC-BY-4.0 (recording; underlying text rights retained)"
+      },
+      "pcm": {
+        "size": 482560,
+        "sha256": "06cc04ae48489b7b21000a2c3bfb6f21d687757791824dd16a5288998aaeed3f",
+        "frames": 120640
+      },
+      "reference": {
+        "raw": "Although three people were inside the house when the car impacted it, none of them were hurt.",
+        "normalized": "although three people were inside the house when the car impacted it none of them were hurt",
+        "utf8_sha256": "d4347b500f679ce543bca2acfd8fae031b897b58a2fac36ea78661c768184df1",
+        "license": "CC-BY-SA-4.0 (underlying FLORES-101 text; FLEURS attribution retained)"
+      },
+      "original_text": {
+        "archive_member": "flores101_dataset/devtest/eng.devtest",
+        "one_based_line": 282,
+        "exact_raw_match": true,
+        "article": {
+          "article_url": "https://en.wikinews.org/wiki/Car_crashes_into_house_in_Suffolk%2C_UK%2C_seriously_injuring_man",
+          "attribution_snapshot_oldid": 3355772,
+          "snapshot_timestamp": "2015-03-27T18:22:52Z",
+          "sentence_matched": true,
+          "title": "Car crashes into house in Suffolk, UK, seriously injuring man",
+          "license": "CC-BY-2.5",
+          "contributors": "Wikinews contributors",
+          "history_url": "https://en.wikinews.org/w/index.php?title=Car_crashes_into_house_in_Suffolk%2C_UK%2C_seriously_injuring_man&action=history",
+          "english_sentence_sha256": "e37ef401317756b4b3a1be6f326952e326165a75e2a1ecccc03dd26a6d7c156d"
+        }
+      },
+      "model": {
+        "pack": "en-es-it-pt.tzf.gz",
+        "language": "en"
+      },
+      "signal_qc": {
+        "peak": 0.4267786741256714,
+        "rms": 0.06952013134429956,
+        "nonzero_frames": 118501
+      }
+    },
+    {
+      "id": "yue",
+      "source": {
+        "locale": "yue_hant_hk",
+        "split": "dev (validation)",
+        "archive_path": "data/yue_hant_hk/audio/dev.tar.gz",
+        "archive_hf_lfs": {
+          "size": 205691507,
+          "sha256": "7d4cd3a51507fb6a6d214b4e8ad79d383a487d6f5c870f3142bfe37bf005f03d",
+          "git_pointer_blob": "8c42a9596028aa40887bc4ed45241cea0ef382d3"
+        },
+        "archive_member": "dev/10258285385198368332.wav",
+        "wav_ordinal": 7,
+        "inspected_wav_members": 16,
+        "selection_prefix_bytes_read": 9728000,
+        "tsv_path": "data/yue_hant_hk/dev.tsv",
+        "tsv_file": {
+          "size": 176212,
+          "sha256": "7c02bf511f3962598845c3e0a673dd52f5d59e0d5b7fe7850c4c13b8ffab1b2d",
+          "git_blob": "0ec04a6522916fc4423af44fbc261963df29680c"
+        },
+        "tsv_line": 314,
+        "tsv_line_sha256": "8935f95fcdc7c504a6fec6bf866780d44291bd88579114916c0d91f3e94a2de1",
+        "sentence_id": 1545,
+        "recording_filename": "10258285385198368332.wav",
+        "tsv_num_samples": 78720
+      },
+      "source_wav": {
+        "filename": "audio/yue.wav",
+        "size": 314938,
+        "sha256": "1832d6aec090fc1d154b779e30543d18ef552bddde4765ed6541044fedd545c6",
+        "format": "RIFF WAVE IEEE float32 tag 3 mono 16000 Hz",
+        "license": "CC-BY-4.0 (recording; underlying text rights retained)"
+      },
+      "pcm": {
+        "size": 314880,
+        "sha256": "113c076249fe0c8bae24544b93c0d3ba9a764ad3064e1fd2e67d663165f9af54",
+        "frames": 78720
+      },
+      "reference": {
+        "raw": "咖哩依據液體含量多寡，而有「乾」或「濕」之分。",
+        "normalized": "咖 哩 依 據 液 體 含 量 多 寡 而 有 「乾 」或 「濕 」之 分",
+        "utf8_sha256": "d21b075b5e05a94fa1db36e05a2a540a0054ee2d7dd4129f6218fc03fecdc873",
+        "license": "CC-BY-SA-4.0 (underlying FLORES-101 text; FLEURS attribution retained)"
+      },
+      "original_text": {
+        "archive_member": "flores101_dataset/devtest/zho_trad.devtest",
+        "one_based_line": 838,
+        "exact_raw_match": true,
+        "article": {
+          "article_url": "https://en.wikivoyage.org/wiki/South_Asian_cuisine",
+          "attribution_snapshot_oldid": 4176389,
+          "snapshot_timestamp": "2021-03-30T17:39:03Z",
+          "sentence_matched": true,
+          "title": "South Asian cuisine",
+          "license": "CC-BY-SA-4.0",
+          "contributors": "Wikivoyage contributors",
+          "history_url": "https://en.wikivoyage.org/w/index.php?title=South_Asian_cuisine&action=history",
+          "english_sentence_sha256": "61715fc0709efba88f0e51135b0b1c6dd95012ac61305a39b66eadbcd393b823"
+        }
+      },
+      "model": {
+        "pack": "yue.tzf.gz",
+        "language": "yue"
+      },
+      "signal_qc": {
+        "peak": 0.34980255365371704,
+        "rms": 0.04990333223933336,
+        "nonzero_frames": 78424
+      }
+    }
+  ],
+  "silence": {
+    "id": "silence",
+    "pcm": {
+      "size": 128000,
+      "sha256": "eec19bc6af0b3b6dfb97a08782c65f4bb3c3203e789a015d2008b0d689ad08be",
+      "frames": 32000
+    },
+    "reference": {
+      "raw": "",
+      "normalized": ""
+    },
+    "source": "synthetic all-zero IEEE float32; no third-party recording"
+  },
+  "selection_scope": "Shortest eligible short read-speech clip among first 16 WAV members per locale after signal sanity (peak>=0.05, RMS>=0.005) and excluding explicit music-theme English source items; not a corpus-wide minimum nor a VAD threshold."
+}
