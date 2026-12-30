@@ -6,7 +6,7 @@ A Kotlin Multiplatform SDK in development for the on-device
 **Status: G2 native integration in progress.** G0 foundation and G1
 reference/common contract gates are complete. The Kotlin library now
 includes internal contract code, a pinned native static build path and
-an internal JNI bridge;
+internal JNI and macOS Native bridges;
 it does not yet implement public speech recognition or microphone capture.
 No package is published.
 
@@ -29,7 +29,10 @@ See [native build setup](native-build/README.md) for the explicit source
 pin, Rust/NDK prerequisites and cache verification; [testing and setup](docs/testing.md)
 for isolated runs and fixture checks. [JNI bridge checks](native-build/jni/README.md)
 require explicit local verified model inputs and a scratch-linked library;
-automatic loading and consumer packages are not implemented yet.
+automatic loading and public consumer packages are not implemented yet.
+[Native internal artifact check](spikes/g2-04-consumer/README.md) uses a
+scratch local repository and explicit test-only compiler friend access,
+not a public SDK consumer.
 The four configured build targets are JVM, Android, macOS ARM64 and WasmJS.
 This is a compilation scaffold, not a supported-platform claim:
 [platform matrix](docs/platform-matrix.md). Windows wrapper is pinned, but
