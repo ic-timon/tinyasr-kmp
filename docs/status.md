@@ -16,6 +16,8 @@ Last confirmed checkpoint: 2026-12-30.
 - G1-01: real upstream C reference smoke [evidence](evidence/G1-01.md), accepted; direct C evidence only.
 - G1-02: [core contract](api-contract.md) accepted by Timon on
   2026-12-30 18:25 (UTC+08), [compile evidence](evidence/G1-02.md).
+  Accepted initial configurable LID minimum confidence default 0.5; exact
+  detection horizon and evidence-based future threshold tuning remain open.
   Production implementation and provisional model/capture details remain open.
 - All ASR and audio capabilities remain P0; see [matrix](platform-matrix.md).
   Windows/Linux real cross-host producer/aggregate validation is deferred

@@ -184,8 +184,8 @@ Uncertain(reason, bestCandidate?, confidence?, examinedFrames), or
 NoSpeech(examinedFrames). The input-relative examinedFrames count makes
 the bounded detection horizon visible. G1-01 LID within the tested
 candidate list: zh .962, en .878, yue .295; silence rc=0. These are
-candidate-conditional probabilities, not calibrated certainty. Default
-proposed threshold .5 is conservative, not a validated universal threshold.
+candidate-conditional probabilities, not calibrated certainty. The accepted initial configurable minimum confidence is 0.5.
+It is conservative, not an empirically validated universal threshold.
 
 Low confidence is Uncertain, not silently English. A native rc=0 on a
 bounded prefix only indicates no speech in that prefix or no supported
@@ -256,15 +256,18 @@ Timon approved the recommended core contract on 2026-12-30 at 18:25
 3. Auto policy: ordered candidates, deterministic script preference,
    distinct typed uncertainty and full-input no-speech, no implicit
    language substitution, fallback only when explicitly configured.
-   The proposed default .5 and exact detection horizon remain tunable
-   against additional measurements; not an empirically fixed threshold.
+   The accepted initial configurable minimum-confidence default is 0.5;
+   it is not an empirically validated universal or permanent threshold.
+   Future tuning requires evidence and review; exact detection horizon
+   remains provisional.
 4. Independent capture seam: AudioInput, normal stop/drain versus
    cancel/close. Concrete microphone authorization and platform permission
    APIs remain provisional until G8.
 
 **Not frozen:** ModelAsset(id, location), concrete model provider/config
 and cache-budget strategy, fine-grained error subtypes, numeric limits
-and detection horizon/threshold, and concrete microphone authorization.
+and exact detection horizon, empirical threshold tuning beyond the accepted
+initial configurable 0.5 default, and concrete microphone authorization.
 These remain later design/verification gates. Acceptance freezes the
 core caller shape and semantics, not a shipped SDK or tested production
 implementation. The compiled spike is historical proposal evidence;
