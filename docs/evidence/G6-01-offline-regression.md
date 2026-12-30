@@ -104,7 +104,8 @@ Toolchain0.15.0/Kotlin2.5.0, existing isolated caches.
 - Actual commonTest on clean committed source at
   `752cba1d6df0ab4765754ff7a35a228b2e98ac31` and repeated after
   alias-exclusion correction at
-  `ea25de39bcfcec9fb1c3016497f8cfb376690842`: **58/58** both,
+  `ea25de39bcfcec9fb1c3016497f8cfb376690842`, and after implicit
+  default alias correction at `b3b239193e05d91af76eecd9f3aacda6de08d028`: **58/58** each,
   no skips/aborts/failures, existing exact isolated pinned bootstrap
   path forwarded to the wrapper and local browser GC disabled. Ran
   with macOS sandbox explicitly denying all network operations so
