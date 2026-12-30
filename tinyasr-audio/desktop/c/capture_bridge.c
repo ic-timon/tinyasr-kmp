@@ -50,7 +50,8 @@ void tc_backend_release(tc_session *s) {
 
 static bool valid_fault(tc_result reason) {
     return reason==TC_ABORTED || reason==TC_OVERRUN || reason==TC_INVALID_PCM ||
-           reason==TC_DEVICE_LOST || reason==TC_INTERRUPTED || reason==TC_PERMISSION_REVOKED;
+           reason==TC_DEVICE_LOST || reason==TC_INTERRUPTED || reason==TC_PERMISSION_REVOKED ||
+           reason==TC_PRIVACY_MUTED || reason==TC_DRIVER_ERROR || reason==TC_HOST_INACTIVE;
 }
 static bool live(int state) {
     return state==TC_OK || state==TC_STOPPED || state==TC_NOT_STARTED;
@@ -283,5 +284,7 @@ tc_result tc_close(tc_handle token,tc_result *terminal) {
     while(s->active>0) pthread_cond_wait(&settled,&registry);
     for(size_t i=0;i<TC_MAX_SESSIONS;i++) if(slots[i]==s) {slots[i]=NULL;break;}
     pthread_mutex_unlock(&registry);
+    /* Clear owned volatile PCM after all leases settle, never in callback. */
+    for(volatile float *cell=s->cells;cell<s->cells+s->capacity;cell++)*cell=0.0f;
     free(s->cells);free(s);return TC_OK;
 }

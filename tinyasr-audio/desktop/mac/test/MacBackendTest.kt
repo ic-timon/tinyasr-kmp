@@ -1,0 +1,125 @@
+package tinyasr.audio.proposal
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlin.test.*
+import kotlin.concurrent.atomics.*
+
+@OptIn(ExperimentalAtomicApi::class)
+class MacBackendTest {
+    private class Host:MacHostAccess {
+        override val snapshot=MutableStateFlow(MacAccess(PermissionObservation.Granted,true))
+        var requests=0
+        override suspend fun requestForUserAction():MacAccess {requests++;return snapshot.value}
+    }
+    private class Calls(private val fake:DesktopCalls=desktopHarnessCalls()):MacCalls {
+        val prepares=AtomicInt(0);val starts=AtomicInt(0);val closes=AtomicInt(0)
+        val closed=CompletableDeferred<Unit>()
+        var acquiredBarrier:CompletableDeferred<Unit>?=null
+        val acquired=CompletableDeferred<Unit>()
+        override fun version()=fake.version()
+        override fun prepare(format:IntArray):Long {
+            prepares.incrementAndFetch()
+            val token=fake.create(48000,1,4096)
+            if(token>0){format[0]=48000;format[1]=1;acquired.complete(Unit);acquiredBarrier?.let{runBlocking{it.await()}}}
+            return token
+        }
+        override fun start(token:Long):Int {
+            starts.incrementAndFetch()
+            val r=fake.start(token)
+            check(r==DesktopResult.OK)
+            check(fake.pushFake(token,0,FloatArray(480){.125f},480)==DesktopResult.OK)
+            return r
+        }
+        override fun read(token:Long,destination:FloatArray,metadata:LongArray)=fake.read(token,destination,metadata)
+        override fun status(token:Long)=fake.status(token)
+        override fun seal(token:Long)=fake.seal(token)
+        override fun abort(token:Long,reason:Int)=fake.abort(token,reason)
+        override fun close(token:Long,terminal:IntArray):Int {
+            closes.incrementAndFetch()
+            return fake.close(token,terminal).also{closed.complete(Unit)}
+        }
+    }
+    @Test fun actualRealLinkedBindingRejectsUnknownTokensWithoutOpening() {
+        // Real JNI/static binding, only invalid IDs; no prepare/start with
+        // valid token, no OS call or permission path.
+        val calls=macHarnessCalls()
+        assertEquals(1,calls.version())
+        assertEquals(DesktopResult.STALE,calls.status(0))
+        assertEquals(DesktopResult.STALE,calls.start(0))
+        assertEquals(DesktopResult.STALE,calls.seal(0))
+        assertEquals(DesktopResult.STALE,calls.abort(0,DesktopResult.ABORTED))
+        val receipt=IntArray(1)
+        assertEquals(DesktopResult.STALE,calls.close(0,receipt))
+        assertEquals(DesktopResult.STALE,receipt[0])
+        val meta=LongArray(2){99}
+        assertEquals(DesktopResult.STALE,calls.read(0,FloatArray(2),meta))
+        assertContentEquals(longArrayOf(0,0),meta)
+    }
+    @Test fun denyNeverPreparesAndInspectNeverRequests()=runBlocking{
+        val h=Host();val c=Calls();h.snapshot.value=MacAccess(PermissionObservation.Denied,true)
+        val backend=MacCaptureBackend(h,c)
+        assertEquals(PermissionObservation.Denied,backend.inspect().permission)
+        assertEquals(0,h.requests)
+        val r=backend.prepare(MicrophoneRequest())
+        assertEquals(CaptureFault.PermissionDenied,assertIs<Preparation.Rejected>(r).reason)
+        assertEquals(1,h.requests);assertEquals(0,c.prepares.load())
+    }
+    @Test fun explicitScopeDrainsThroughSameCommonResampler()=runBlocking {
+        val h=Host();val c=Calls()
+        var frames=0L
+        var final:Microphone?=null
+        MicrophoneHost(MacCaptureBackend(h,c)).withMicrophone { m->
+            final=m
+            m.stop()
+            m.chunks.collect{frames+=it.frameCount}
+        }
+        assertEquals(160L,frames)
+        assertEquals(CaptureOutcome.Delivered(160),final!!.state.value.outcome)
+        assertEquals(CaptureRelease.Released,final!!.state.value.release)
+        assertEquals(1,c.prepares.load());assertEquals(1,c.starts.load());assertEquals(1,c.closes.load())
+    }
+    @Test fun cancelledBlockingPrepareReleasesLateTokenNeverStarts()=runBlocking {
+        val h=Host();val c=Calls();val unblock=CompletableDeferred<Unit>();c.acquiredBarrier=unblock
+        val backend=MacCaptureBackend(h,c)
+        val job=launch { backend.prepare(MicrophoneRequest()) }
+        withTimeout(5000){c.acquired.await()}
+        job.cancel();unblock.complete(Unit)
+        withTimeout(5000){job.join();c.closed.await()}
+        assertEquals(0,c.starts.load());assertEquals(1,c.closes.load())
+    }
+    @Test fun unclaimedPermitExpiresAndClosesOnce()=runBlocking {
+        val h=Host();val c=Calls()
+        val prepared=assertIs<Preparation.Prepared>(MacCaptureBackend(h,c).prepare(MicrophoneRequest()))
+        withTimeout(5000){c.closed.await()}
+        assertEquals(CaptureFault.ScopeExpired,assertFailsWith<CaptureException>{prepared.permit.start()}.fault)
+        prepared.permit.abandon()
+        assertEquals(1,c.closes.load())
+    }
+    @Test fun foregroundLossAfterTransferIsStickyAndReleasesWithoutDelivery()=runBlocking {
+        val h=Host();val c=Calls();var mic:Microphone?=null
+        val failure=assertFailsWith<CaptureException> {
+          MicrophoneHost(MacCaptureBackend(h,c)).withMicrophone { m->
+            mic=m
+            // Host foreground grant is not a renewable authorization: even
+            // when currently active again, terminal reason remains latched.
+            h.snapshot.value=MacAccess(PermissionObservation.Granted,true,CaptureFault.HostInactive)
+            withTimeout(5000){c.closed.await()}
+            m.chunks.collect()
+          }
+        }
+        assertEquals(CaptureFault.HostInactive,failure.fault)
+        assertEquals(CaptureOutcome.Aborted(CaptureFault.HostInactive),mic!!.state.value.outcome)
+        assertEquals(CaptureRelease.Released,mic!!.state.value.release)
+        assertEquals(1,c.closes.load())
+    }
+    @Test fun revokedPreparedPermitNeverTransfers()=runBlocking {
+        val h=Host();val c=Calls()
+        val prepared=assertIs<Preparation.Prepared>(MacCaptureBackend(h,c).prepare(MicrophoneRequest()))
+        h.snapshot.value=MacAccess(PermissionObservation.Denied,true)
+        withTimeout(5000){c.closed.await()}
+        assertFailsWith<CaptureException>{prepared.permit.start()}
+        prepared.permit.abandon()
+        assertEquals(1,c.closes.load())
+    }
+}

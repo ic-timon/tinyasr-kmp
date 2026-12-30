@@ -24,6 +24,11 @@ internal object DesktopResult {
     const val UNSUPPORTED=14
     const val LIMIT=15
     const val NO_MEMORY=16
+    const val PRIVACY_MUTED=17
+    const val DRIVER_ERROR=18
+    const val DEVICE_UNAVAILABLE=19
+    const val PERMISSION_DENIED=20
+    const val HOST_INACTIVE=21
     fun fault(status:Int):CaptureFault? = when(status) {
         OK,EMPTY,DRAINED,STOPPED,ABORTED,STALE -> null
         OVERRUN -> CaptureFault.Overrun
@@ -31,12 +36,16 @@ internal object DesktopResult {
         DEVICE_LOST -> CaptureFault.DeviceLost
         INTERRUPTED -> CaptureFault.Interrupted
         PERMISSION_REVOKED -> CaptureFault.PermissionRevoked
+        PRIVACY_MUTED -> CaptureFault.PrivacyMuted
+        DEVICE_UNAVAILABLE -> CaptureFault.DeviceUnavailable
+        PERMISSION_DENIED -> CaptureFault.PermissionDenied
+        HOST_INACTIVE -> CaptureFault.HostInactive
         UNSUPPORTED -> CaptureFault.Unsupported
         else -> CaptureFault.BackendFailure
     }
 }
 
-/** Internal synthetic test bridge only. Real open/auth/loader not implemented. */
+/** Internal native ring calls; fake and actual host owner adapters are separate. */
 internal interface DesktopCalls {
     fun version(): Int
     fun create(rate:Int,channels:Int,capacity:Int): Long
@@ -57,7 +66,7 @@ internal expect fun desktopHarnessCalls():DesktopCalls
  * into preallocated ring in callback; the worker reads a bounded array.
  */
 @OptIn(ExperimentalAtomicApi::class)
-internal class DesktopFakeInput private constructor(
+internal class DesktopRingInput private constructor(
     override val format:NativeAudioFormat,
     private val calls:DesktopCalls,
     token:Long,
@@ -69,14 +78,20 @@ internal class DesktopFakeInput private constructor(
     private var nextRead=0L
 
     companion object {
-        fun open(format:NativeAudioFormat,capacity:Int,calls:DesktopCalls=desktopHarnessCalls()):DesktopFakeInput {
+        /** Internal transfer only; the explicit host prepare already started the real driver. */
+        fun adoptStarted(format:NativeAudioFormat,calls:DesktopCalls,token:Long):DesktopRingInput {
+            require(token>0 && calls.version()==1)
+            return DesktopRingInput(format,calls,token)
+        }
+
+        fun open(format:NativeAudioFormat,capacity:Int,calls:DesktopCalls=desktopHarnessCalls()):DesktopRingInput {
             check(calls.version()==1){"desktop capture ABI mismatch"}
             val token=calls.create(format.rate,format.channels,capacity)
             if(token<=0)throw CaptureException(DesktopResult.fault((-token).toInt())?:CaptureFault.BackendFailure)
             try {
                 val result=calls.start(token)
                 if(result!=DesktopResult.OK)throw CaptureException(DesktopResult.fault(result)?:CaptureFault.BackendFailure)
-                return DesktopFakeInput(format,calls,token)
+                return DesktopRingInput(format,calls,token)
             }catch(failure:Throwable){
                 runCatching{calls.close(token,IntArray(1))}.exceptionOrNull()?.let { if(it!==failure)failure.addSuppressed(it) }
                 throw failure
@@ -101,7 +116,8 @@ internal class DesktopFakeInput private constructor(
         val token=handle.load()
         return if(token==0L)DesktopResult.STALE else calls.pushFake(token,firstFrame,interleaved,frames)
     }
-    fun fakeFault(reason:Int):Int {
+    fun fakeFault(reason:Int):Int = signalFault(reason)
+    fun signalFault(reason:Int):Int {
         val token=handle.load()
         return if(token==0L)DesktopResult.STALE else calls.abort(token,reason)
     }
@@ -154,3 +170,6 @@ internal class DesktopFakeInput private constructor(
             throw CaptureException(DesktopResult.fault(result)?:CaptureFault.BackendFailure)
     }
 }
+
+/** Legacy synthetic test name, not a separate ring implementation. */
+internal typealias DesktopFakeInput = DesktopRingInput
