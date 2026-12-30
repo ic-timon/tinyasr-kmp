@@ -1,6 +1,8 @@
 product:
   type: kmp/lib
   platforms: [jvm, android, macosArm64, wasmJs]
+dependencies:
+  - org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0
 plugins:
   tinyasr-build: enabled
 settings:
