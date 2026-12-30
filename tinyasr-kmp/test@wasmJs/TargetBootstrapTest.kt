@@ -1,0 +1,11 @@
+package tinyasr.bootstrap
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class TargetBootstrapTest {
+    @Test
+    fun selectsExactFragment() {
+        assertEquals("tinyasr-kmp:wasmJs", bootstrapIdentity())
+    }
+}

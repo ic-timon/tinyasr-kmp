@@ -1,0 +1,7 @@
+tasks:
+  checkBootstrap:
+    action: !tinyasr.build.checkBootstrap
+      projectFile: ${module.rootDir}/../toolchain.lock.json
+      outputFile: ${taskOutputDir}/bootstrap.txt
+commands:
+  - checkBootstrap

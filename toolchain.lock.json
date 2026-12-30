@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "kotlin_toolchain": {
+    "version": "0.15.0",
+    "revision": "cfb9126615ffd3adedafb203fb58ed9edfd70a6f",
+    "url": "https://packages.jetbrains.team/maven/p/amper/amper/org/jetbrains/kotlin/kotlin-cli/0.15.0/kotlin-cli-0.15.0-dist.tgz",
+    "size": 433565702,
+    "sha256": "b1bbd3fa495771d4c0f1f35ad45d2457efbde68b0b4dadaa98cf8790db45e3f0",
+    "wrapper_sha256_normalized_lf": {
+      "kotlin": "b99647a39578d20ba932cc53d19523ee0a398bb9333f0faa4906c00fb58ef136",
+      "kotlin.bat": "026b7883926c5466840b66399e23ffeecc70c505fbf59910138b375349b0db66"
+    }
+  },
+  "kotlin": "2.5.0",
+  "host_validated": {
+    "os": "macOS 27.2.1",
+    "arch": "arm64",
+    "jdk": "Temurin 21.0.12",
+    "cli_jre": "Zulu 25.0.5.1 (25.38+201-CA)",
+    "cli_jre_macos_arm64_sha256": "fd5472b22068508afa656ac46da8ea984e180500882dfab8f9fe6253a2acd70e",
+    "kotlin_native_macos_arm64_archive_sha256": "70c5e9fd067b3f687ab9f176842b353972cbd675945cf2ed4a1f298c21112d19",
+    "rust": "1.98.0 (88d9e12ae)",
+    "cargo": "1.98.0 (797e8a9bc)",
+    "xcode": "27.2 (27B52)",
+    "clang": "Apple clang 21.0.0",
+    "ndk": "28.2.13676358",
+    "android_sdk": 36,
+    "android_build_tools": "36.0.0",
+    "python": "3.14.7",
+    "node": "26.10.0"
+  },
+  "spike_consumers": {
+    "gradle": "9.8.0",
+    "agp": "9.2.1",
+    "chrome": "159.0.8154.113"
+  },
+  "targets": [
+    "jvm",
+    "android",
+    "macosArm64",
+    "wasmJs"
+  ],
+  "scope": "G0 host-local pins; external toolchain installations require explicit user action; not a release lock or support declaration.",
+  "sdk_license": "Apache-2.0",
+  "rust_toolchain": "1.98.0",
+  "test_runner": {
+    "junit_platform_console": "6.1.3"
+  }
+}

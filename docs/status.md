@@ -1,10 +1,22 @@
 # Engineering status
 
-Last confirmed baseline: 2026-12-30.
+Last confirmed checkpoint: 2026-12-30.
 
 - G0-01: repository baseline, [evidence](evidence/G0-01.md).
-- Next critical paths: G0-02 upstream/model license lock and G0-03 executable build feasibility.
-- All ASR and audio platforms: P0, not yet verified.
-- No SDK version has been published. No release date promised.
+- G0-02: verified upstream C API v10 / source / model pins and separate
+  third-party license inventory, [evidence](evidence/G0-02.md).
+- G0-03: host-local feasibility accepted, [original controls](evidence/G0-03.md)
+  and [approved adapters](evidence/G0-03-adapters.md). Direct JNI nesting
+  and implicit Web asset injection still fail; the approved alternatives
+  worked with actual independent stub consumption.
+- G0-04: actual model language metadata and licensed offline reproducible
+  PCM fixtures, [evidence](evidence/G0-04.md).
+- G0-05: minimal main library/build plugin and build/test evidence in this
+  increment, [evidence](evidence/G0-05.md); G1 starts after independent acceptance.
+- All ASR and audio capabilities remain P0; see [matrix](platform-matrix.md).
+  Windows/Linux real cross-host producer/aggregate validation is deferred
+  to the specific G4/G6 issues #37/#39/#40/#41, not silently passed.
+- No public SDK API, SDK version, native runtime package or release date.
 
-Live status is tracked in [GitHub Issues](https://github.com/ic-timon/tinyasr-kmp/issues) and [Milestones](https://github.com/ic-timon/tinyasr-kmp/milestones); update this file only at verified gate checkpoints, not as another task tracker.
+Live issues and milestones are the work tracker; update this file only at
+verified gate checkpoints. See [roadmap](../ROADMAP.md).

@@ -1,0 +1,90 @@
+# Development and verification
+
+## Prerequisites
+
+The source of truth is [toolchain.lock.json](../toolchain.lock.json):
+Kotlin Toolchain 0.15.0 (official generated wrappers, pinned archive
+SHA-256), Kotlin 2.5.0, JDK 21 (actual Temurin 21.0.12), macOS arm64/Xcode
+27.2, Android SDK Platform 36/build-tools 36.0.0. Rust/Cargo, NDK, Node,
+and consumer tooling versions are the observed G0 pins for later native
+integration, not requirements that this scaffold pretends to exercise.
+No dependency on a second library build system.
+
+Use existing installations, and resolve missing prerequisites explicitly;
+do not install or mutate global SDKs as part of a test. First wrapper
+invocation downloads and verifies the pinned distribution, then Toolchain
+provisions its compiler dependencies. Windows batch launcher is generated
+by the same pinned version but has not been run on Windows.
+
+## Build and test
+
+    export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+    export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+    export ANDROID_SDK_ROOT="$ANDROID_HOME"
+    python3 scripts/verify-toolchain-lock.py
+    ./kotlin --version
+    ./kotlin show modules
+    ./kotlin do checkBootstrap -m tinyasr-kmp
+    ./kotlin build
+    python3 scripts/test-project.py -p jvm -p macosArm64
+
+Use the repository test entry rather than a bare Toolchain test command.
+The default runs only JVM tests; pass explicit platform flags for other
+targets. Every invocation overrides PLAYWRIGHT_BROWSERS_PATH with the
+repository-local ignored .test-cache/playwright path and sets
+PLAYWRIGHT_SKIP_BROWSER_GC=1, plus local npm/XDG caches. Never use a shared
+or personal browser profile/cache for Web tests. The official wrapper
+remains unmodified. Windows entry is not yet host-tested.
+
+    python3 -m unittest discover -s scripts -p 'test_test_project.py'
+
+The internal bootstrap test verifies shared code reaches the real target
+actual declaration. No recognition, native code, or resource distribution
+is implemented by it. Android host-only unit tests also passed using the mockable platform JAR.
+Wasm test sources compile; actual Wasm unit runtime is not verified. None
+of these are ASR runtime tests.
+
+For an isolated clean run:
+
+    work="$(mktemp -d /tmp/tinyasr-build.XXXXXX)"
+    ./kotlin do checkBootstrap -m tinyasr-kmp --build-dir="$work/build"
+    ./kotlin build --build-dir="$work/build"
+    python3 scripts/test-project.py -p jvm -p macosArm64 --build-dir="$work/build"
+
+Set KOTLIN_CLI_BOOTSTRAP_CACHE_DIR to an isolated cache if desired.
+KOTLIN_CLI_JAVA_OPTIONS can point user.home and MavenLocal at a disposable
+directory; use the existing pinned dependency cache for warm repeats.
+Toolchain may need access to query its compiler subprocesses; the observed
+restricted macOS executor sysctl failure was environmental, not a compiler
+failure. Do not grant broad access or change other projects.
+
+## Offline fixture verification
+
+Python standard library tests, from repository root:
+
+    python3 -m unittest discover -s tests/fixtures -p 'test_*.py'
+    work="$(mktemp -d /tmp/tinyasr-fixture.XXXXXX)"
+    python3 tests/fixtures/prepare.py --output "$work/pcm-a"
+    python3 tests/fixtures/prepare.py --output "$work/pcm-b"
+    diff -qr "$work/pcm-a" "$work/pcm-b"
+
+Actual model metadata probe instructions are in [fixture README](../tests/fixtures/README.md).
+Model weights are not committed; verify exact cached bytes and source lock.
+G1 performs actual recognition. No microphone is needed for the tests.
+
+## Packaging experiments
+
+The separate [G0-03 fixture](../spikes/g0-03/README.md) verifies native
+and publication paths; it is **not a production module**. Its adapter tests:
+
+    (cd spikes/g0-03 && python3 -m unittest test_adapters -v)
+
+Use the fixture README's actual two-local-publication regression for the
+complete graph/manifest/atomic merge proof. Review [ADR-0001](adr/0001-amper-packaging-adapters.md)
+before implementing real G2/G5 packaging. Do not use the fixture's stub
+adapter on actual SDK artifacts. No publication/tag or private audio allowed.
+
+For every ticket record exact command, host/OS/arch, selected toolchain
+versions, input/fixture and output hashes where applicable, actual result
+and unsupported/untested scope in docs/evidence/. See
+[CONTRIBUTING](../CONTRIBUTING.md).

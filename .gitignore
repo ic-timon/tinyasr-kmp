@@ -1,0 +1,10 @@
+/.toolchain/
+/build/
+**/build/
+**/.gradle/
+**/.idea/
+**/__pycache__/
+*.pyc
+.DS_Store
+
+/.test-cache/

@@ -1,22 +1,57 @@
 # TinyASR KMP
 
-A planned Kotlin Multiplatform SDK for the on-device [TinyASR](https://github.com/dkaraush/tinyasr) speech recognition engine.
+A Kotlin Multiplatform SDK in development for the on-device
+[TinyASR](https://github.com/dkaraush/tinyasr) speech recognition engine.
 
-**Status: engineering planning / feasibility.** No runnable SDK or published package yet. Planned API examples are design sketches, not available interfaces.
+**Status: M0 engineering foundation.** This repository builds a minimal
+Kotlin library and local build plugin; it does not yet implement speech
+recognition, microphone capture, or a public SDK API. No package is published.
 
-## Scope
+## Build the foundation
 
-- Offline transcription and streaming recognition with a task-oriented, coroutine-friendly Kotlin API.
-- Android and iOS, JVM desktop (macOS, Linux, Windows), supported Kotlin/Native targets and browser via Rust Wasm + Worker; each target requires real inference and independent consumer verification.
-- Optional `tinyasr-audio` microphone capture and explicit WAV output. Core recognition never requires microphone permission.
-- Amper / Kotlin Toolchain as the proposed single build manager, subject to a reproducible feasibility gate.
+Use the checked-in Kotlin Toolchain 0.15.0 wrapper (Amper standalone), JDK 21,
+and host tooling from [toolchain.lock.json](toolchain.lock.json). On macOS
+with the validated Android SDK/Xcode prerequisites already installed:
 
-## Project management
+    export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+    ./kotlin --version
+    ./kotlin build
+    python3 scripts/test-project.py -p jvm -p macosArm64
+    ./kotlin do checkBootstrap -m tinyasr-kmp
+
+See [testing and setup](docs/testing.md) for isolated runs and fixture checks.
+The four configured build targets are JVM, Android, macOS ARM64 and WasmJS.
+This is a compilation scaffold, not a supported-platform claim:
+[platform matrix](docs/platform-matrix.md). Windows wrapper is pinned, but
+Windows/Linux hosts and iOS devices are not yet verified.
+
+## Planned scope
+
+- Offline transcription and streaming recognition with a task-oriented,
+  coroutine-friendly Kotlin API.
+- Android and iOS, JVM desktop (macOS, Linux, Windows), selected
+  Kotlin/Native targets and browser via Rust Wasm + Worker. Every stable
+  target requires real inference and an independent SDK consumer.
+- Optional tinyasr-audio microphone capture and explicit WAV output;
+  core recognition never requires microphone permission.
+- Single Kotlin Toolchain build system; approved narrow Android and Web
+  packaging adapters ([ADR-0001](docs/adr/0001-amper-packaging-adapters.md)).
+  No Gradle library build or production publishing path.
+
+## Progress and contributions
 
 - [Technical plan and acceptance criteria](docs/plan.md)
 - [Roadmap and release gates](ROADMAP.md)
-- [Milestones](https://github.com/ic-timon/tinyasr-kmp/milestones)
-- [Issue backlog](https://github.com/ic-timon/tinyasr-kmp/issues)
+- [Engineering status](docs/status.md)
+- [Milestones](https://github.com/ic-timon/tinyasr-kmp/milestones) and
+  [issue backlog](https://github.com/ic-timon/tinyasr-kmp/issues)
 - [Execution and evidence protocol](CONTRIBUTING.md)
 
-Upstream source, model and third-party license verification is part of G0. No model weights or native artifacts are distributed at this stage.
+## License
+
+Original TinyASR KMP project code: [Apache-2.0](LICENSE).
+[NOTICE](NOTICE), [upstream inventory](docs/third-party/NOTICE.md), and
+[fixture NOTICE](tests/fixtures/NOTICE.md) record separate third-party
+terms and attributions, including CC BY 4.0 speech and CC BY-SA 4.0
+references. The SDK license does not relicense those files or model inputs.
+No model weights or production native artifacts are distributed here.

@@ -1,6 +1,6 @@
 # Roadmap & milestones
 
-当前：规划基线，所有功能尚未验证。查看 [GitHub Milestones](https://github.com/ic-timon/tinyasr-kmp/milestones) 和 [Issues](https://github.com/ic-timon/tinyasr-kmp/issues)。技术设计见 [实施计划](docs/plan.md)。
+当前：M0 工程基础；最小工程及本机工具链已验证，ASR/录音功能尚未验证。查看 [GitHub Milestones](https://github.com/ic-timon/tinyasr-kmp/milestones) 和 [Issues](https://github.com/ic-timon/tinyasr-kmp/issues)。技术设计见 [实施计划](docs/plan.md)。
 
 ## 阶段关口（以证据而非日历推进）
 
