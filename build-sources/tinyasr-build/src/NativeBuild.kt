@@ -1,0 +1,59 @@
+package tinyasr.build
+
+import org.jetbrains.amper.plugins.ExecutionAvoidance
+import org.jetbrains.amper.plugins.Input
+import org.jetbrains.amper.plugins.Output
+import org.jetbrains.amper.plugins.TaskAction
+import java.nio.file.Path
+
+// Amper cannot track external installed compiler/sysroot bytes by YAML paths.
+// Opt out of its outer execution avoidance. The native builder always
+// validates an input-derived manifest, actual toolchain and cached artifact
+// before allowing the platform task to consume the output.
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
+fun buildNative(
+    @Input script: Path,
+    @Input upstreamLock: Path,
+    @Input toolchainLock: Path,
+    @Input rustToolchain: Path,
+    @Input sourceDir: Path,
+    target: String,
+    @Output outputDir: Path,
+) {
+    val command = listOf(
+        "python3", script.toString(),
+        "--upstream-lock", upstreamLock.toString(),
+        "--toolchain-lock", toolchainLock.toString(),
+        "--rust-toolchain", rustToolchain.toString(),
+        "build", "--source", sourceDir.toString(), "--target", target,
+        "--output", outputDir.toString(),
+    )
+    val process = ProcessBuilder(command).inheritIO().start()
+    check(process.waitFor() == 0) { "Native build failed for $target; inspect pinned inputs and use a fresh build directory for stale or damaged outputs" }
+}
+
+// Toolchain 0.15 requires an exact declared @Output file for generated
+// cinteropDefinitions; a child path of an output directory is not enough.
+@TaskAction
+fun registerMacCinterop(
+    @Input nativeDir: Path,
+    @Output definition: Path,
+) {
+    val source = nativeDir.resolve("tinyasr.def")
+    val bytes = java.nio.file.Files.readAllBytes(source)
+    java.nio.file.Files.createDirectories(definition.parent)
+    check(!java.nio.file.Files.isSymbolicLink(definition)) { "Generated definition may not be a symlink" }
+    if (java.nio.file.Files.exists(definition)) {
+        check(java.nio.file.Files.readAllBytes(definition).contentEquals(bytes)) { "Stale generated cinterop definition" }
+        return
+    }
+    val temporary = java.nio.file.Files.createTempFile(definition.parent, "tinyasr-", ".def.tmp")
+    try {
+        java.nio.file.Files.write(temporary, bytes)
+        // Same-parent hard link installs atomically without replacing a
+        // racing destination, unlike ATOMIC_MOVE replacement semantics.
+        java.nio.file.Files.createLink(definition, temporary)
+    } finally {
+        java.nio.file.Files.deleteIfExists(temporary)
+    }
+}

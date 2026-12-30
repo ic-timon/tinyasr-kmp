@@ -19,6 +19,13 @@ Last confirmed checkpoint: 2026-12-30.
   Accepted initial configurable LID minimum confidence default 0.5; exact
   detection horizon and evidence-based future threshold tuning remain open.
   Production implementation and provisional model/capture details remain open.
+- G1-03 through G1-06: parser/reducer, transport, scoped lifecycle and
+  canonical PCM boundary accepted; [G1-03](evidence/G1-03.md),
+  [G1-04](evidence/G1-04.md), [G1-05](evidence/G1-05.md),
+  [G1-06](evidence/G1-06.md). G1 completed, no real Kotlin ASR yet.
+- G2-01 native static build and model-free Mac cinterop ABI proof in this
+  increment ([evidence](evidence/G2-01.md)); Android static archive/link
+  checks only, JNI bridge/runtime packaging remain separate gates.
 - All ASR and audio capabilities remain P0; see [matrix](platform-matrix.md).
   Windows/Linux real cross-host producer/aggregate validation is deferred
   to the specific G4/G6 issues #37/#39/#40/#41, not silently passed.

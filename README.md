@@ -3,9 +3,11 @@
 A Kotlin Multiplatform SDK in development for the on-device
 [TinyASR](https://github.com/dkaraush/tinyasr) speech recognition engine.
 
-**Status: M0 engineering foundation.** This repository builds a minimal
-Kotlin library and local build plugin; it does not yet implement speech
-recognition, microphone capture, or a public SDK API. No package is published.
+**Status: G2 native integration in progress.** G0 foundation and G1
+reference/common contract gates are complete. The Kotlin library now
+includes internal contract code and a pinned native static build path;
+it does not yet implement public speech recognition or microphone capture.
+No package is published.
 
 ## Build the foundation
 
@@ -15,11 +17,16 @@ with the validated Android SDK/Xcode prerequisites already installed:
 
     export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
     ./kotlin --version
+    python3 native-build/build.py prepare --source /path/to/pinned-checkout
     ./kotlin build
     python3 scripts/test-project.py -p jvm -p macosArm64
     ./kotlin do checkBootstrap -m tinyasr-kmp
+    ./kotlin do nativeAndroidArm64 -m tinyasr-kmp
+    ./kotlin do nativeAndroidX64 -m tinyasr-kmp
 
-See [testing and setup](docs/testing.md) for isolated runs and fixture checks.
+See [native build setup](native-build/README.md) for the explicit source
+pin, Rust/NDK prerequisites and cache verification; [testing and setup](docs/testing.md)
+for isolated runs and fixture checks.
 The four configured build targets are JVM, Android, macOS ARM64 and WasmJS.
 This is a compilation scaffold, not a supported-platform claim:
 [platform matrix](docs/platform-matrix.md). Windows wrapper is pinned, but

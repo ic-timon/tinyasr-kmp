@@ -1,26 +1,32 @@
 # Local build plugin boundary
 
-This is the production project's **minimal executable plugin skeleton**.
-It is not the native build or publishing pipeline. Run from repository root:
+This production project's pinned Toolchain 0.15.0 plugin exposes the
+bootstrap check and G2-01 native static build tasks. See the
+[native build setup](../../native-build/README.md), including explicit
+source preparation and installed-tool prerequisites.
 
     ./kotlin do checkBootstrap -m tinyasr-kmp
+    ./kotlin do nativeMacArm64 -m tinyasr-kmp
+    ./kotlin do nativeAndroidArm64 -m tinyasr-kmp
+    ./kotlin do nativeAndroidX64 -m tinyasr-kmp
 
-The task reads the local toolchain lock and writes a bounded marker beneath
-the Toolchain-managed task output directory. No network or native build is
-triggered by this task. The plugin itself uses the pinned JDK major version.
+The native actions use separate declarative inputs and target-specific
+outputs; automatic Amper execution avoidance is disabled only for these
+actions, because the backend independently verifies pinned installation
+and actual cache bytes every time. `registerMacCinterop` references the
+Mac static output as an input and supplies the exact generated `.def`
+file registered for `@macosArm64`. Do not package intermediate `.a` files
+as resources. Future JNI linker tasks consume the corresponding
+`nativeMacArm64`, `nativeAndroidArm64` or `nativeAndroidX64` action
+output and register actual shared library payload paths.
 
-Future integration must follow [ADR-0001](../../docs/adr/0001-amper-packaging-adapters.md):
-- G2: Cargo/Clang/NDK target tasks and generated target-specific cinterop
-  definitions; keep inputs/outputs explicit and architecture-specific.
-- Android: after unsigned Toolchain AAR production and before final Maven
-  metadata/signatures/checksums, invoke a narrow deterministic adapter
-  to relocate declared JNI payloads. Validate final AAR and consumer APK.
-- G5: publish explicit same-version Web asset artifact before signing;
-  consumer resolves and verifies its separate worker/Wasm files.
+Remaining integration must follow [ADR-0001](../../docs/adr/0001-amper-packaging-adapters.md):
+- G2: JNI/native wrapper, runtime shared-library links and resources;
+  Android unsigned AAR narrow relocation only after actual JNI linkage.
+- G5: explicit same-version Web asset artifact before signing.
 - G6: single authoritative producer roles and atomic verified assembly.
 
-The tested fixture adapter at spikes/g0-03/package_adapters.py deliberately
+The tested fixture adapter at `spikes/g0-03/package_adapters.py` deliberately
 pins fixture group, paths, version and stub names. Do not point it at real
-SDK artifacts or copy the fixture unchanged into this module. Adapt its
-verified contracts when real G2/G5/G6 artifacts exist. Native build commands
-and production publication are intentionally not wired here.
+SDK artifacts or copy the fixture unchanged. No release/publishing task
+is wired here.

@@ -3,5 +3,44 @@ tasks:
     action: !tinyasr.build.checkBootstrap
       projectFile: ${module.rootDir}/../toolchain.lock.json
       outputFile: ${taskOutputDir}/bootstrap.txt
+  nativeMacArm64:
+    action: !tinyasr.build.buildNative
+      script: ${module.rootDir}/../native-build/build.py
+      upstreamLock: ${module.rootDir}/../upstream.lock
+      toolchainLock: ${module.rootDir}/../toolchain.lock.json
+      rustToolchain: ${module.rootDir}/../rust-toolchain.toml
+      sourceDir: ${module.rootDir}/../.native-input/source
+      target: macos-arm64
+      outputDir: ${taskOutputDir}/native
+  nativeAndroidArm64:
+    action: !tinyasr.build.buildNative
+      script: ${module.rootDir}/../native-build/build.py
+      upstreamLock: ${module.rootDir}/../upstream.lock
+      toolchainLock: ${module.rootDir}/../toolchain.lock.json
+      rustToolchain: ${module.rootDir}/../rust-toolchain.toml
+      sourceDir: ${module.rootDir}/../.native-input/source
+      target: android-arm64-v8a
+      outputDir: ${taskOutputDir}/native
+  nativeAndroidX64:
+    action: !tinyasr.build.buildNative
+      script: ${module.rootDir}/../native-build/build.py
+      upstreamLock: ${module.rootDir}/../upstream.lock
+      toolchainLock: ${module.rootDir}/../toolchain.lock.json
+      rustToolchain: ${module.rootDir}/../rust-toolchain.toml
+      sourceDir: ${module.rootDir}/../.native-input/source
+      target: android-x86_64
+      outputDir: ${taskOutputDir}/native
+  registerMacCinterop:
+    action: !tinyasr.build.registerMacCinterop
+      nativeDir: ${tasks.nativeMacArm64.action.outputDir}
+      definition: ${taskOutputDir}/tinyasr.def
 commands:
   - checkBootstrap
+  - nativeMacArm64
+  - nativeAndroidArm64
+  - nativeAndroidX64
+generated:
+  cinteropDefinitions:
+    - defFile: ${tasks.registerMacCinterop.action.definition}
+      fragment:
+        modifier: "@macosArm64"
