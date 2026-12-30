@@ -3,6 +3,9 @@
 **Core principles accepted by Timon on 2026-12-30 at 22:29 (UTC+08), after independent review.** This is an isolated compileable Kotlin proposal and fake-only lifecycle proof, not a production SDK or platform-support declaration; no actual microphone access,
 OS permission request, source converter, recording sink or production module is added.
 The accepted core contract in [api-contract.md](api-contract.md) remains unchanged.
+This records the G8-01 approval; G8-02 now adds an actual staged common
+[data plane and explicit sink](../tinyasr-audio/README.md), still without a
+physical platform port or published API change.
 
 ## Dependency and calling shape
 

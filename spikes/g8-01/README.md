@@ -29,3 +29,9 @@ Only the tested Mac arm64 host supports the macosArm64 run above; no
 platform capture adapter or physical test is present. Never invoke browser
 runtime or a bare all-platform test for this spike. The separate
 `--core-only` graph deliberately has no audio dependency at all.
+
+
+For the subsequent actual common data-plane proof, use
+`prepare.py --data-plane --all-targets` as documented in
+[optional audio source](../../tinyasr-audio/README.md). The default graph
+above remains the original G8-01 proof.
