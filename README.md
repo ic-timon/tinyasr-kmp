@@ -10,6 +10,8 @@ development Wasm), and the supplemental Android ARM64 16KiB emulator
 ordinary public SDK probe. Android x86_64 and physical ARM64 runtime
 plus full native reference/lifecycle requirements remain open. No stable
 platform or release-date promise.
+Next priority: prepare the **v0.1.0-alpha.1 local core candidate** (Mac ARM64 JVM/Native), with Android ARM64 emulator evaluation and iOS/Chromium development previews only. No release, tag or public distribution has been approved. See the [candidate scope and checklist](ROADMAP.md#alpha1-候选范围与检查清单).
+
 See the [evidence matrix](docs/platform-matrix.md) and [current status](docs/status.md).
 
 ## Quickstart
