@@ -19,7 +19,5 @@ android {
 }
 dependencies {
     implementation("org.tinyasr.g2check:tinyasr-kmp:0.0.1-g2-05")
-    // Public Flow APIs require coroutines on the host compile classpath;
-    // staged GMM currently declares it in the SDK runtime variant.
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    // Flow API coroutines dependency is exported by the SDK itself.
 }

@@ -85,18 +85,18 @@ class PomContractTest(unittest.TestCase):
         libs={
             "": [(self.group,self.root+"-jvm",self.version,"compile")],
             "-android": [("org.jetbrains.kotlinx","kotlinx-serialization-json-jvm","1.11.0","runtime"),
-                         ("org.jetbrains.kotlinx","kotlinx-coroutines-core-jvm","1.10.2","runtime"),
+                         ("org.jetbrains.kotlinx","kotlinx-coroutines-core-jvm","1.10.2","compile"),
                          ("org.jetbrains.kotlin","kotlin-stdlib","2.5.0","runtime"),
                          ("org.jetbrains.kotlin","kotlin-stdlib-jdk7","2.5.0","runtime"),
                          ("org.jetbrains.kotlin","kotlin-stdlib-jdk8","2.5.0","runtime")],
             "-jvm": [("org.jetbrains.kotlinx","kotlinx-serialization-json-jvm","1.11.0","runtime"),
-                     ("org.jetbrains.kotlinx","kotlinx-coroutines-core-jvm","1.10.2","runtime"),
+                     ("org.jetbrains.kotlinx","kotlinx-coroutines-core-jvm","1.10.2","compile"),
                      ("org.jetbrains.kotlin","kotlin-stdlib","2.5.0","runtime")],
             "-macosarm64": [("org.jetbrains.kotlinx","kotlinx-serialization-json-macosarm64","1.11.0","runtime"),
-                           ("org.jetbrains.kotlinx","kotlinx-coroutines-core-macosarm64","1.10.2","runtime"),
+                           ("org.jetbrains.kotlinx","kotlinx-coroutines-core-macosarm64","1.10.2","compile"),
                            ("org.jetbrains.kotlin","kotlin-stdlib","2.5.0","runtime")],
             "-wasm-js": [("org.jetbrains.kotlinx","kotlinx-serialization-json-wasm-js","1.11.0","runtime"),
-                          ("org.jetbrains.kotlinx","kotlinx-coroutines-core-wasm-js","1.10.2","runtime"),
+                          ("org.jetbrains.kotlinx","kotlinx-coroutines-core-wasm-js","1.10.2","compile"),
                           ("org.jetbrains.kotlin","kotlin-stdlib-wasm-js","2.5.0","runtime")],
         }[suffix]
         packaging={"":"pom","-android":"aar","-jvm":None,"-macosarm64":"klib","-wasm-js":"klib"}[suffix]
@@ -122,6 +122,21 @@ class PomContractTest(unittest.TestCase):
             old=f"<groupId>{self.group}</groupId><artifactId>{module}</artifactId>"
             new=f"\n  <artifactId> {module} </artifactId> <!-- harmless -->\n<groupId> {self.group} </groupId>\n"
             self.verify(text.replace(old,new),module)
+
+    def test_coroutine_api_export_exact(self):
+        deps = [a.dependency("org.jetbrains.kotlinx", "kotlinx-coroutines-core", "1.10.2")]
+        graph = a.graph(self.group, self.version)
+        for module, variant in ((self.root, "metadataApiElements"),
+                                (self.root+"-android", "androidApiElements-published"),
+                                (self.root+"-jvm", "jvmApiElements-published"),
+                                (self.root+"-wasm-js", "wasmJsApiElements-published")):
+            self.assertEqual(graph[module][variant]["dependencies"], deps)
+        module = self.root+"-android"
+        text = self.actual_shape(module).replace(
+            "<artifactId>kotlinx-coroutines-core-jvm</artifactId><version>1.10.2</version><scope>compile</scope>",
+            "<artifactId>kotlinx-coroutines-core-jvm</artifactId><version>1.10.2</version><scope>runtime</scope>")
+        with self.assertRaisesRegex(ValueError, "POM dependency mismatch"):
+            self.verify(text, module)
 
     def test_marker_presence_actual_direct_comment_only(self):
         text=self.actual_shape(self.root)
