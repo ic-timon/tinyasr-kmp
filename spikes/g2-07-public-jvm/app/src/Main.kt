@@ -37,6 +37,25 @@ fun main() = runBlocking {
         val chunks = asr.transcribeChunks(PcmSource.fromSamples(input), language).toList()
         check(chunks.filterIsInstance<TranscriptChunk.Text>().flatMap { it.units } == file.units)
         check(chunks.last() is TranscriptChunk.Completed)
+        // The public collection lease includes every downstream callback, even
+        // the terminal one. Its close must fail without closing the model.
+        var liveCallbacks = 0
+        flow { asr.recognize(PcmSource.fromSamples(input), language).collect { emit(it) } }
+            .collect { update ->
+                coroutineScope {
+                    check(runCatching { asr.close() }.exceptionOrNull() is AsrException.Protocol)
+                }
+                if (update.completion != null) check(liveCallbacks > 0)
+                liveCallbacks++
+            }
+        check(liveCallbacks > 1)
+        var chunkTerminal = false
+        asr.transcribeChunks(PcmSource.fromSamples(input), language).collect {
+            check(runCatching { asr.close() }.exceptionOrNull() is AsrException.Protocol)
+            if (it is TranscriptChunk.Completed) chunkTerminal = true
+        }
+        check(chunkTerminal)
+        check(asr.transcribe(PcmSource.fromSamples(input), language).units == file.units)
         val once = PcmSource.singleUse(flowOf(PcmChunk.copyOf(0, input.copyOf(1600))))
         asr.transcribe(once, language)
         check(runCatching { asr.transcribe(once, language) }.exceptionOrNull() is AsrException.InputConsumed)
@@ -59,5 +78,26 @@ fun main() = runBlocking {
     }
     check(runCatching { result.transcribe(PcmSource.fromSamples(input), language) }.exceptionOrNull() is AsrException.Closed)
     result.close()
-    println("PASS public JVM artifact FILE/LIVE/chunks/cancel/reuse/close")
+    // External close cancels and waits for a suspended downstream delivery,
+    // but does not cancel the unrelated sibling or the caller.
+    val owner = openTinyAsr(config)
+    val receiving = CompletableDeferred<Unit>()
+    val sibling = launch { awaitCancellation() }
+    val collector = launch {
+        owner.recognize(PcmSource.fromSamples(input), language).collect {
+            receiving.complete(Unit)
+            awaitCancellation()
+        }
+    }
+    try {
+        withTimeout(10_000) { receiving.await() }
+        owner.close()
+        check(collector.isCancelled && sibling.isActive)
+        withTimeout(10_000) { collector.join() }
+    } finally {
+        collector.cancelAndJoin()
+        sibling.cancelAndJoin()
+        owner.close()
+    }
+    println("PASS public JVM artifact FILE/LIVE/chunks/cancel/reuse/close/self-close/external-close")
 }

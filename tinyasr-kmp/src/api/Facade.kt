@@ -2,6 +2,7 @@ package tinyasr
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.channels.ProducerScope
 import tinyasr.internal.events.*
 import tinyasr.internal.lifecycle.*
 import tinyasr.internal.pcm.PcmInput
@@ -138,7 +139,19 @@ private class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo
         catch (e: TransportFailure) { throw transportError(e) }
     }
 
-    override fun transcribeChunks(audio: PcmSource, language: Language, options: TranscriptionOptions): Flow<TranscriptChunk> = channelFlow {
+    private fun <T> collection(producer: suspend ProducerScope<T>.() -> Unit): Flow<T> = flow {
+        active()
+        try {
+            owner.withCollection {
+                channelFlow(producer).buffer(0).collect { emit(it) }
+            }
+        } catch (e: LifecycleViolation) {
+            if (e.message == "owner closing") throw AsrException.Closed()
+            throw AsrException.Protocol("invalid scoped lifecycle")
+        }
+    }
+
+    override fun transcribeChunks(audio: PcmSource, language: Language, options: TranscriptionOptions): Flow<TranscriptChunk> = collection {
         val code = exact(language)
         var speech = false
         ingest(audio, code, TransportMode.FILE, options.beamWidth) { packet ->
@@ -149,7 +162,7 @@ private class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo
             }
         }
         send(TranscriptChunk.Completed(code, if (speech) Completion.SPEECH else Completion.NO_SPEECH))
-    }.buffer(0)
+    }
 
     override suspend fun transcribe(audio: PcmSource, language: Language, options: TranscriptionOptions): Transcript {
         val units = mutableListOf<TimedText>()
@@ -165,7 +178,7 @@ private class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo
         return Transcript(render(snapshot), snapshot, result.language, result.completion)
     }
 
-    override fun recognize(audio: AudioInput, language: Language, options: StreamingOptions): Flow<RecognitionUpdate> = channelFlow {
+    override fun recognize(audio: AudioInput, language: Language, options: StreamingOptions): Flow<RecognitionUpdate> = collection {
         val code = exact(language)
         val reducer = RecognitionReducer()
         var speech = false
@@ -176,7 +189,7 @@ private class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo
             }
         }
         send(PublicUpdate(reducer.finish(if (speech) RecognitionCompletion.SPEECH else RecognitionCompletion.NO_SPEECH), code))
-    }.buffer(0)
+    }
 
     override suspend fun detectLanguage(audio: PcmSource, options: LanguageDetectionOptions): LanguageDetection {
         active()

@@ -20,7 +20,7 @@ internal class SessionOwner(
     private val transport: RecognitionTransport,
     private val dispose: suspend () -> Unit = {},
 ) {
-    private class Lease(val job: Job) {
+    private class Lease(val job: Job, val collection: Boolean = false) {
         val done = CompletableDeferred<Throwable?>()
     }
 
@@ -90,13 +90,49 @@ internal class SessionOwner(
         }
     }
 
+    /**
+     * A lease for the public flow boundary, including downstream callbacks.
+     * Use coroutineScope (not withContext with a new marker): SafeCollector
+     * accepts structured scope jobs but rejects unrelated context elements.
+     */
+    suspend fun <T> withCollection(block: suspend () -> T): T = coroutineScope {
+        val lease = Lease(currentCoroutineContext().job, collection = true)
+        gate.withLock {
+            if (closing) throw LifecycleViolation("owner closing")
+            leases.add(lease)
+        }
+        try {
+            currentCoroutineContext().ensureActive()
+            coroutineScope { block() }
+        } finally {
+            withContext(NonCancellable) {
+                gate.withLock { leases.remove(lease) }
+                lease.done.complete(null)
+            }
+        }
+    }
+
+    private fun containsJob(root: Job, target: Job): Boolean {
+        val pending = ArrayDeque<Job>()
+        pending.add(root)
+        while (pending.isNotEmpty()) {
+            val candidate = pending.removeLast()
+            if (candidate === target) return true
+            candidate.children.forEach { pending.add(it) }
+        }
+        return false
+    }
+
     /** Reject close from any descendant of this owner's active lease. */
     suspend fun close() {
         if (currentCoroutineContext()[LeaseContext]?.owners?.any { it === this } == true)
             throw LifecycleViolation("cannot close owner from its active lease")
+        val caller = currentCoroutineContext().job
         val ancestors = currentCoroutineContext()[LeaseContext]?.owners.orEmpty()
         withContext(NonCancellable + LeaseContext(ancestors + this@SessionOwner)) {
             val active = gate.withLock {
+                if (leases.any { it.collection && containsJob(it.job, caller) })
+                    throw LifecycleViolation("cannot close owner from its active collection")
                 if (closing) null else {
                     closing = true
                     leases.toList()
@@ -110,7 +146,10 @@ internal class SessionOwner(
                     else if (failure !== error) failure.addSuppressed(error)
                 }
                 active.forEach { it.job.cancel(CancellationException("recognition owner closing")) }
-                for (lease in active) collect(lease.done.await())
+                for (lease in active) {
+                    collect(lease.done.await())
+                    if (lease.collection) lease.job.join()
+                }
                 collect(runCatching { dispose() }.exceptionOrNull())
                 closed.complete(failure?.let { Result.failure(it) } ?: Result.success(Unit))
             }
