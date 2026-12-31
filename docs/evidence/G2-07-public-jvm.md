@@ -58,3 +58,34 @@ runtime actuals explicitly reject; public Native and Android consumption,
 normal root publication metadata, device acceptance, and complete #22 remain
 outstanding. No microphone, personal recording, device/AVD, ASR quality
 threshold, expanded corpus, release, or platform support claim.
+
+## Independent review correction
+
+Review reproduced two actual public-artifact failures on the initial build:
+a downstream recognition callback could close its own owner (then collect
+cancelled and reuse failed Closed); unrelated external close could return
+while the suspended downstream callback remained active. The channel producer
+lease did not cover the downstream collection boundary.
+
+Commit `41601ac` registers the entire public collection in a structured
+owner lease, including terminal delivery. Self-close by the collecting job
+or a structured descendant now fails Protocol without destroying the owner.
+External close cancels and waits for that scoped collection and releases the
+owner without cancelling unrelated siblings. Normal composed Flow emission
+does not add a foreign context element (SafeCollector compatibility).
+Caller-created detached jobs or downstream buffered/operator stages outside
+the SDK flow's collection are not treated as its owned collection.
+
+Fresh network-denied JVM producer build, identical attested archive and
+dylib, actual verified JAR SHA256
+`a2e5ec52fcba3defab952295dc27e646553321f57d9cb15d9564c6df57f8a4f6`
+(1,180,077 bytes). Both newly staged public independent Amper and Gradle
+consumers printed
+`PASS public JVM artifact FILE/LIVE/chunks/cancel/reuse/close/self-close/external-close`.
+The same fixture now covers self-close from composed recognition updates
+(including terminal), FILE chunks (including Completed), successful owner
+reuse, external close while downstream is suspended, and sibling survival.
+A deterministic model-free test held cancellation cleanup behind a barrier
+and confirmed disposal waits for it, plus structured-descendant self-close
+and closed admission. Exact committed common suite **61/61**.
+No change to public signatures, native archive, fixture set, or other gates.
