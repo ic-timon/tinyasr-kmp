@@ -20,6 +20,14 @@ by the same pinned version but has not been run on Windows.
 
 ## Build and test
 
+Historical evidence and receipts retain their original commit and bytes.
+For an exact historical reproduction, check out the cited reviewed PR
+head/merge commit and use its corresponding isolated inputs; do not use
+a pre-normalization artifact with the current Kotlin package.
+Current executable samples and generators use
+`io.github.ictimon.tinyasr`; rebuild matching dependencies in fresh
+private staging. Native C names, resource names and model pins are unchanged.
+
 For separate CI commonTest, compile, artifact checks and explicit actual
 inference, see [rolling CI matrix](ci-matrix.md). A hosted common-test pass
 or a local Mac artifact does not establish another host's actual inference.

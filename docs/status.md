@@ -106,6 +106,12 @@ Current checkpoint: **v0.1.0-alpha.1 local core candidate generated and consumed
   release reproducibility, namespace ownership, distribution notices,
   source/docs artifacts, signing/staging and release authorization
   remain unverified. This coordinate is **not publicly available**.
+  Maintainer-approved pre-release package normalization now uses
+  `io.github.ictimon.tinyasr` (optional audio/pack namespaces). The
+  [new private candidate receipt](../spikes/alpha1-local-maven/normalized-local-receipt.json)
+  supersedes the old bytes for current local use; fresh actual root
+  consumers passed JVM/Native FILE17/LIVE17 after the rename. The exact
+  #129/#130 receipts remain historical, not interchangeable.
 - Owner-approved [v0.1 fixed local Mac ARM64 baseline](evidence/G6-01.md#owner-approved-v01-local-mac-baseline)
   has actual compile/artifact/inference evidence. Separate hosted Mac
   automatic compile-only CI remains blocked by native archive input-key

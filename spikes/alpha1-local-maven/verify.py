@@ -9,6 +9,8 @@ GROUP="io.github.ic-timon"
 V="0.1.0-alpha.1"
 BASE="tinyasr-kmp"
 NAMES=(BASE,BASE+"-jvm",BASE+"-macosarm64")
+PACKAGE="io.github.ictimon.tinyasr"
+CLASS_PREFIX=PACKAGE.replace(".","/")+"/"
 def require(ok,why):
     if not ok:raise ValueError(why)
 def digest(p,algo="sha256"):
@@ -52,9 +54,18 @@ def verify(repo,build,out):
     require(m["unique_name"]==r"io.github.ic-timon\:tinyasr-kmp" and i["unique_name"]==r"io.github.ic-timon\:tinyasr-kmp-cinterop-tinyasr" and i["unique_name"] in m["depends"].split(),"wrong Native identity")
     common=group/BASE/V/(BASE+"-"+V+".jar")
     with zipfile.ZipFile(common) as z:require("META-INF/kotlin-project-structure-metadata.json" in z.namelist(),"missing common metadata")
+    with zipfile.ZipFile(j) as z:
+        classes={x for x in z.namelist() if x.endswith(".class")}
+        require({CLASS_PREFIX+"TinyAsr.class",CLASS_PREFIX+"internal/jni/JniBindings.class"}<=classes
+                and all(x.startswith(CLASS_PREFIX) for x in classes),"wrong Kotlin JVM package")
+    for p in (main,interop,common):
+        with zipfile.ZipFile(p) as z:
+            packages={part for x in z.namelist() for part in x.split("/") if part.startswith("package_")}
+            required=PACKAGE+".internal.capi" if p==interop else PACKAGE
+            require("package_"+required in packages and not any(x=="package_tinyasr" or x.startswith("package_tinyasr.") for x in packages),"wrong Native/common Kotlin package")
     for p in (j,main,interop,common):
         with zipfile.ZipFile(p) as z:
-            require(not any("io/github/ictimon/tinyasr/audio/" in x or x.endswith((".tzf",".onnx",".tpar",".gz",".bin")) for x in z.namelist()),"unexpected models/audio payload")
+            require(not any("io/github/ictimon/tinyasr/audio/" in x or "package_"+PACKAGE+".audio" in x or x.startswith("tinyasr/audio/") or x.endswith((".tzf",".onnx",".tpar",".gz",".bin")) for x in z.namelist()),"unexpected models/audio payload")
     require(not out.exists() and out.resolve().is_relative_to(pathlib.Path("/tmp").resolve()),"new private evidence required")
     out.mkdir(mode=0o700)
     for name in ("LICENSE","NOTICE","docs/third-party/NOTICE.md","docs/third-party/licenses/tinyasr-source-Apache-2.0.txt"):
