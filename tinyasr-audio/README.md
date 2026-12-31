@@ -4,13 +4,42 @@ This is the optional, one-way `tinyasr-audio → tinyasr-kmp` production
 Kotlin module for JVM and macOS ARM64, compiled against the actual SDK.
 The owner-approved [G8-01 contract](../docs/audio-contract-proposal.md)
 scopes authorization, capture and stop/drain independently of inference.
-The core has no reverse audio dependency. A concrete public hardware
-factory is not yet registered in this module; the existing Mac native
-capture harnesses remain separate. No permission, device, storage or
-network action is performed by importing or building the module.
+The core has no reverse audio dependency. The macOS ARM64 JVM
+candidate now has a provisional public host factory and opt-in local JAR
+packaging. Native hardware factory and additional platform packaging
+remain separate. Import/build does not query permissions or open devices.
 
-A platform host adapter eventually supplies the `MicrophoneHost`.
-Its caller explicitly acts in the foreground and owns permission UI:
+## macOS ARM64 JVM: host-owned foreground action
+
+Create one `MacMicrophoneAccess` per explicit attempt and supply it to
+`createMacMicrophoneHost(access)`. The host app owns its signed identity,
+microphone usage description/entitlements, actual OS permission request,
+and foreground/focus events. SDK methods only consume caller-supplied
+observations, never query or change TCC/system privacy settings.
+
+```kotlin
+val access = MacMicrophoneAccess()
+val micHost = createMacMicrophoneHost(access)
+// In host UI events:
+access.foreground(true)
+check(access.beginPermissionCheck())
+// Host checks/requests permission independently; callback supplies the result:
+access.permissionResult(observedPermission)
+// A separate foreground Start after the grant, or the original explicit
+// action when permission was already granted:
+check(access.explicitStart())
+```
+
+Wire actual focus loss to `access.foreground(false)`, revocation to
+`access.revoke()`, and user cancel to `access.cancel()` plus cancellation
+of the owning coroutine. A first permission dialog may deactivate the
+window; its grant does not start recording. An armed/consumed attempt is
+terminal after focus loss/revoke/cancel, even if focus/grant later returns.
+No automatic retry or resume. The factory is inert until a valid
+explicit action consumes the authorization; a potentially blocking
+driver call admitted before cancellation must settle on return.
+
+In the explicitly armed action, use the same scoped recognizer:
 
 ```kotlin
 micHost.withMicrophone { mic ->
@@ -123,5 +152,7 @@ No private recordings, user-selected devices or microphone access.
 The historical [desktop C/JNI/cinterop harnesses](desktop/README.md)
 remain in their own archived proposal graph; their prior foreground Mac
 physical capture evidence is separate from the production common module.
-Real hardware factory registration, independent packaged audio artifact,
-privacy-negative actual tests and additional platforms remain open.
+The ordinary public Mac JVM factory/packaged JNI no-device consumer
+now passes; actual physical capture with this artifact and app identity,
+physical privacy-negative tests, Native hardware packaging and additional
+platforms remain open. See [Mac JVM local packaging and verification](../docs/evidence/G8-mac-jvm-factory.md).

@@ -27,6 +27,10 @@ if not args.core_only:
     # ownership seam (the G1-02 contract here is intentionally a stub).
     for tree, dest in (("src", "src"), ("test", "test"), ("test@jvm", "test@jvm")):
         for file in (root / "tinyasr-audio" / tree).glob("*.kt"):
+            # The archived JVM projection supports only its original scratch
+            # WAV test, not production-only factory/packaged-runtime tests.
+            if tree == "test@jvm" and file.name != "ExplicitScratchWavTest.kt":
+                continue
             contract = file.name in {"CaptureContract.kt", "CaptureScope.kt", "CaptureScopeTest.kt"}
             if not contract and not args.data_plane:
                 continue

@@ -1,4 +1,4 @@
-package tinyasr.audio.proposal
+package tinyasr.audio
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -44,7 +44,6 @@ internal interface MacCalls:DesktopCalls {
     override fun create(rate:Int,channels:Int,capacity:Int):Long = -DesktopResult.UNSUPPORTED.toLong()
     override fun pushFake(token:Long,firstFrame:Long,interleaved:FloatArray,frames:Int):Int = DesktopResult.UNSUPPORTED
 }
-internal expect fun macHarnessCalls():MacCalls
 
 /** Physical release must be attempted even when abort signals throw.
  * Retain abort as first cleanup failure and close as suppressed, without
@@ -66,8 +65,9 @@ private suspend fun settleRelease(abort:()->Unit,close:suspend ()->Unit):Result<
 @OptIn(ExperimentalAtomicApi::class)
 internal class MacCaptureBackend(
     private val host:MacHostAccess,
-    private val native:MacCalls=macHarnessCalls(),
+    private val native:MacCalls,
     private val permitClock:TimeSource=TimeSource.Monotonic,
+    private val beforeDriverCall:(Job)->Unit={it.ensureActive()},
 ):CaptureBackend {
     override val capabilities=CaptureCapabilities(CaptureSupport.Available,AuthorizationPath.PrepareStream)
     override suspend fun inspect()=AccessSnapshot(host.snapshot.value.permission)
@@ -85,11 +85,13 @@ internal class MacCaptureBackend(
                 currentCoroutineContext().ensureActive()
                 host.snapshot.value.fault()?.let { throw CaptureException(it) }
                 check(native.version()==1)
+                beforeDriverCall(currentCoroutineContext().job)
                 val acquired=native.prepare(format)
                 if(acquired<=0)throw CaptureException(DesktopResult.fault((-acquired).toInt())?:CaptureFault.BackendFailure)
                 token.store(acquired)
                 currentCoroutineContext().ensureActive()
                 host.snapshot.value.fault()?.let{throw CaptureException(it)}
+                beforeDriverCall(currentCoroutineContext().job)
                 val result=native.start(acquired)
                 if(result!=DesktopResult.OK)throw CaptureException(DesktopResult.fault(result)?:CaptureFault.BackendFailure)
                 val mark=permitClock.markNow()

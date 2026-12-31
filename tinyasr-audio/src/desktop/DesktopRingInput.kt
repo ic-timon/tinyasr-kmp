@@ -1,4 +1,4 @@
-package tinyasr.audio.proposal
+package tinyasr.audio
 
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong
@@ -57,7 +57,6 @@ internal interface DesktopCalls {
     fun abort(token:Long,reason:Int):Int
     fun close(token:Long,terminal:IntArray):Int
 }
-internal expect fun desktopHarnessCalls():DesktopCalls
 
 /**
  * Direct C mono ingress into the approved common data plane. No additional
@@ -84,7 +83,7 @@ internal class DesktopRingInput private constructor(
             return DesktopRingInput(format,calls,token)
         }
 
-        fun open(format:NativeAudioFormat,capacity:Int,calls:DesktopCalls=desktopHarnessCalls()):DesktopRingInput {
+        fun open(format:NativeAudioFormat,capacity:Int,calls:DesktopCalls):DesktopRingInput {
             check(calls.version()==1){"desktop capture ABI mismatch"}
             val token=calls.create(format.rate,format.channels,capacity)
             if(token<=0)throw CaptureException(DesktopResult.fault((-token).toInt())?:CaptureFault.BackendFailure)

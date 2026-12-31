@@ -1,4 +1,4 @@
-package tinyasr.audio.proposal
+package tinyasr.audio
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,7 +55,9 @@ internal class MacForegroundPermission : MacHostAccess {
         state.value=state.value.copy(permission=PermissionObservation.Denied,
             terminal=state.value.terminal?:CaptureFault.PermissionRevoked)
     }
-    override suspend fun requestForUserAction():MacAccess {
+    override suspend fun requestForUserAction():MacAccess = consume()
+
+    internal fun consume():MacAccess {
         // Host calls this entry from its serialized explicit Start action,
         // not from an arbitrary worker. Repeated/non-armed entry rejects.
         val observed=state.value
