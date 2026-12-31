@@ -1,9 +1,8 @@
 product:
   type: kmp/lib
-  platforms: [jvm, android, macosArm64, iosArm64, iosSimulatorArm64, wasmJs]
+  platforms: [jvm, android, macosArm64, wasmJs]
 aliases:
   jni: [jvm, android]
-  appleNative: [macosArm64, iosArm64, iosSimulatorArm64]
 dependencies:
   - org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0
   - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2:
