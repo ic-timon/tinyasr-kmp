@@ -88,3 +88,95 @@ staging, source/docs and applicable notices packaged for distribution,
 reproducibility including Native cinterop metadata (compilerOpts retains
 scratch include path), final release authorization and publication are
 unverified; no public registry, tag or official release made.
+
+## Relocated Native consumer: path metadata is not a runtime dependency
+
+The reviewed local cinterop KLIB still contains two producer-specific
+properties, `compilerOpts=-I"<producer build>/.../include"` and
+`libraryPaths="<producer build>/.../native"`. Neither is a linker path
+in the exported `linkerOpts` (only Security and CoreFoundation). Do not
+strip or rewrite a compiled KLIB to hide this reproducibility issue.
+
+A separate fresh scratch repository copied the exact #129 publication.
+All 13 artifact/metadata sizes and SHA256 values matched the reviewed
+receipt. The Native consumer's module and three Kotlin source files
+matched the committed source-free sample byte-for-byte. The compiler,
+dependencies and pinned JDK25 provisioning state were from existing
+project-isolated caches, not the old producer's build or a user cache.
+The former entire producer scratch directory (including original Maven
+repository, build outputs and headers) was denied for reads by macOS
+Seatbelt. A direct read of the old generated definition actually failed
+with `Operation not permitted`. The fresh compiler/linker command logs
+resolved both SDK KLIBs from the **new** Maven repository.
+
+Reproduce using private, reviewed input paths only:
+
+    cp -R "$PRIOR_PRIVATE_MAVEN" "$NEW_PRIVATE_MAVEN"
+    # As above, check every file against verified-local-receipt.json.
+    # Prepare the source-free Native consumer as above in fresh scratch.
+    mkdir -p "$NEW_BUILD/incremental.state"
+    cp "$VERIFIED_JDK_STATE"/jdk-* "$NEW_BUILD/incremental.state/"
+    # PRIOR_SCRATCH is the physical (pwd -P) prior publication directory.
+    printf '(version 1)(allow default)(deny network*)(deny file-read* (subpath "%s"))\n' "$PRIOR_SCRATCH" > "$PRIVATE_POLICY"
+    # Confirm the old definition is actually denied before running.
+    sandbox-exec -f "$PRIVATE_POLICY" /bin/cat "$PRIOR_DEF"
+    # Expected nonzero exit; continue only after confirming access denied.
+    # Set isolated bootstrap, shared cache, user.home, maven.repo.local
+    # (the new repository) and TINYASR_PUBLIC_FIXTURES as above.
+    sandbox-exec -f "$PRIVATE_POLICY" ./kotlin --shared-cache-dir="$ISOLATED_KOTLIN_CACHE" run -m app --build-dir="$NEW_BUILD"
+
+The first network-denied attempt had no JDK25 state and attempted
+provisioning (no permitted network); it was stopped. With existing
+verified JDK25 state copied to the new build the actual ordinary
+source-free Native consumer compiled, linked and ran:
+
+    PASS root-coordinate ABI10 FILE17 LIVE17
+
+Some pinned compiler system-cache debug-symbol warnings also appeared
+(as in #129), not link or runtime failures. The JVM publication was
+byte-identical and not rerun. No model or source archive download.
+This verifies **consumer relocation on the existing Mac baseline**,
+not a fully relocatable/reproducible producer or another host's SDK.
+
+### Actual compiler-supported route, not yet an integrated publication
+
+The installed Kotlin/Native 2.5.0 cinterop CLI exposes
+`-compiler-option` and `-libraryPath`. A separate compiler-only
+experiment copied the exact attested archive and its locked headers
+into a new private directory. Its definition contained no path fields:
+
+    headers = tinyasr.h tinylid.h
+    headerFilter = tinyasr.h tinylid.h
+    package = tinyasr.internal.capi
+    staticLibraries = libtinyasr.a
+    linkerOpts = -framework Security -framework CoreFoundation
+
+Using the existing pinned cinterop and isolated environment (including
+`JAVA_OPTS=-Duser.home=<private home>` and the same read/network deny):
+
+    cinterop -target macos_arm64 -def "$PROBE/tinyasr.def" \
+      -compiler-option "-I$PROBE/include" -libraryPath "$PROBE" \
+      -Xkonan-data-dir "$KONAN_DATA_DIR" -o "$PROBE/direct.klib"
+
+Actual generated (not edited) KLIB manifest had **neither**
+`compilerOpts` nor `libraryPaths`; the header identities matched
+#129, target remained macos_arm64, linker options and embedded
+`libtinyasr.a` remained present. Embedded archive SHA256 was exactly
+`bcff676bb9076582524c7a6eb0f85a7a6e47784d16552b9b89e4784fc8bb3e5f`.
+The compiler-only KLIB SHA256 was
+`f5197d69700688118ff98b97eb0d47370f30e0ad6272601a837d3db864cda485`;
+its unique name was `direct`, not the published module identity.
+
+However, inspecting the installed Toolchain 0.15.0 schema with
+`javap -classpath "$TOOLCHAIN_LIB/*" org.jetbrains.amper.frontend.plugins.GeneratedCInteropDefinition`
+showed only `getDefFile()` on the generated cinterop definition
+(fragment is inherited from FragmentScopedOutput); no separate
+compiler/library flags in that registration. The actual published
+definition therefore retains its producer paths. We did not substitute
+the direct KLIB, republish altered metadata, change the attested native
+builder, or introduce a second build system. A future supported
+Toolchain integration must pass these build-only flags separately
+(or provide an equivalent relocatable registration) and independently
+verify the real published outputs. Until then, local consumer relocation
+is proven, but path-free publication and producer reproducibility are
+still explicit release gates. No release or publication authorized.
