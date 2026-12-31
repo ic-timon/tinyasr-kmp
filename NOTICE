@@ -32,5 +32,6 @@ The original full license and separate provenance are retained in
 docs/third-party/licenses/miniaudio-0.11.26-LICENSE.txt and
 tinyasr-audio/desktop/miniaudio-candidate.lock.json. No miniaudio source
 implementation or binary is committed in this repository; exact source
-verified on demand for the opt-in local Mac JVM audio JAR packaging. Dependency inclusion does not approve capture, SDK
+verified on demand for the opt-in local Mac JVM JAR and Native KLIB audio
+packaging. Dependency inclusion does not approve capture, SDK
 distribution or release.

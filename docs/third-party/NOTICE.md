@@ -64,9 +64,10 @@ and Git blob 2f9423addfe68aa01449ba885d56d832f04b5e8e.
 The [dependency lock](../../tinyasr-audio/desktop/miniaudio-candidate.lock.json)
 records exact source files, hash and blob; fetch on demand in isolated
 build scratch and verify before compile. No miniaudio source or binary
-is committed. The explicit local Mac JVM audio JAR stage includes the
-verified compiled dependency with its MIT-0 attribution/license and the
-SDK Apache-2.0 license; no release, model, recording or playback.
+is committed. The explicit local Mac JVM audio JAR and Native KLIB stages include the
+verified compiled dependency, with its MIT-0 attribution/license and the
+SDK Apache-2.0 license (license sidecars in the local Native locator);
+no release, model, recording or playback.
 Linux/Windows actual
 system dependencies and release notices still need host-specific review.
 Dependency inclusion/license approval is not microphone or release

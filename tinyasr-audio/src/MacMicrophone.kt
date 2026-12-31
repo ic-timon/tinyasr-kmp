@@ -18,27 +18,27 @@ import kotlinx.coroutines.flow.StateFlow
  * a new attempt only for a new explicit user action, never auto-resume.
  */
 class MacMicrophoneAccess {
-    private val gate = Any()
+    private val gate = MacAdmissionGate()
     private val permission = MacForegroundPermission()
-    fun foreground(active: Boolean) = synchronized(gate) { permission.focus(active) }
-    fun beginPermissionCheck(): Boolean = synchronized(gate) { permission.beginPermission() }
+    fun foreground(active: Boolean) = gate.locked { permission.focus(active) }
+    fun beginPermissionCheck(): Boolean = gate.locked { permission.beginPermission() }
     fun permissionResult(observed: PermissionObservation): Boolean =
-        synchronized(gate) { permission.permissionResult(observed) }
-    fun explicitStart(): Boolean = synchronized(gate) { permission.explicitStart() }
-    fun cancel() = synchronized(gate) { permission.cancel() }
-    fun revoke() = synchronized(gate) { permission.revoke() }
+        gate.locked { permission.permissionResult(observed) }
+    fun explicitStart(): Boolean = gate.locked { permission.explicitStart() }
+    fun cancel() = gate.locked { permission.cancel() }
+    fun revoke() = gate.locked { permission.revoke() }
 
     internal val host: MacHostAccess = object : MacHostAccess {
         override val snapshot: StateFlow<MacAccess> get() = permission.snapshot
         override suspend fun requestForUserAction(): MacAccess =
-            synchronized(gate) { permission.consume() }
+            gate.locked { permission.consume() }
     }
 
     /** Linearizes before admitting each driver call. Never hold a host
      * gate across a potentially blocking driver operation. Cancellation
      * after actual admission settles the returned token, not a hard OS
      * interruption promise. No OS observation happens here. */
-    internal fun admit(job: Job): Unit = synchronized(gate) {
+    internal fun admit(job: Job): Unit = gate.locked {
         job.ensureActive()
         permission.snapshot.value.fault()?.let { fault ->
             if (fault == CaptureFault.Cancelled) throw CancellationException("explicit host cancel")
@@ -47,21 +47,14 @@ class MacMicrophoneAccess {
     }
 }
 
-/**
- * Creates an optional foreground capture host on macOS ARM64 JVM. It is
- * inert until the caller supplies an explicitly armed host-owned grant
- * and enters withMicrophone/withAuthorization. No arbitrary native path,
- * automatic permission prompt, recording destination or retry.
- */
-fun createMacMicrophoneHost(access: MacMicrophoneAccess): MicrophoneHost {
-    val os = System.getProperty("os.name", "")
-    val arch = System.getProperty("os.arch", "")
-    if (os != "Mac OS X" || arch !in setOf("aarch64", "arm64"))
-        return MicrophoneHost(object : CaptureBackend {
-            override val capabilities = CaptureCapabilities(CaptureSupport.Unsupported, null)
-            override suspend fun inspect() = AccessSnapshot(PermissionObservation.NotApplicable)
-            override suspend fun prepare(request: MicrophoneRequest): Preparation =
-                Preparation.Rejected(CaptureFault.Unsupported, AccessSnapshot(PermissionObservation.NotApplicable))
-        })
-    return MicrophoneHost(MacCaptureBackend(access.host, PackagedMacCalls, beforeDriverCall = access::admit))
+/** Short synchronous host-state gate; never held during driver I/O. */
+internal expect class MacAdmissionGate() {
+    fun <T> locked(block: () -> T): T
 }
+internal expect fun platformMacCaptureBackend(access: MacMicrophoneAccess): CaptureBackend
+
+/** Creates the optional foreground capture host. On unsupported JVM
+ * hosts it reports Unsupported, never attempts native resource loading.
+ * No driver admission until the explicit host-owned authorization. */
+fun createMacMicrophoneHost(access: MacMicrophoneAccess): MicrophoneHost =
+    MicrophoneHost(platformMacCaptureBackend(access))

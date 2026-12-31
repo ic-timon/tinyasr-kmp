@@ -3,72 +3,25 @@
 import argparse
 import hashlib
 import os
-import platform
-import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-DESKTOP = ROOT / "desktop"
+from mac_audio_build import ROOT, DESKTOP, FRAMEWORKS, call, require, compile_objects
+
 PREFIX = "tinyasr/audio/runtime/macos-arm64/"
 LIBRARY = "libtinyasr-mac-capture.dylib"
 METHODS = ("version", "prepare", "start", "read", "status", "seal", "abort", "close")
 JNI = "_Java_tinyasr_audio_MacJniBindings_"
-FLAGS = [
-    "-DMA_ENABLE_ONLY_SPECIFIC_BACKENDS", "-DMA_ENABLE_COREAUDIO", "-DMA_NO_NULL",
-    "-DMA_NO_DECODING", "-DMA_NO_ENCODING", "-DMA_NO_ENGINE", "-DMA_NO_RESOURCE_MANAGER",
-    "-DMA_NO_NODE_GRAPH", "-DMA_NO_GENERATION", "-DMA_NO_RUNTIME_LINKING",
-]
-FRAMEWORKS = ["-framework", "CoreFoundation", "-framework", "CoreAudio", "-framework", "AudioToolbox"]
-
-
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
-
-
-def call(*args, capture=False):
-    return subprocess.run([str(a) for a in args], check=True, text=True,
-                          stdout=subprocess.PIPE if capture else None,
-                          stderr=None).stdout
-
-
-def verify_source(source):
-    call(sys.executable, DESKTOP / "verify-miniaudio.py", source)
 
 
 def link(work, source):
-    require(platform.system() == "Darwin" and platform.machine() == "arm64",
-            "macOS ARM64 only")
-    require(call("xcodebuild", "-version", capture=True).strip() == "Xcode 27.2\nBuild version 27B52",
-            "exact Xcode pin required")
     jdk = Path(os.environ["JAVA_HOME"])
     require("21.0.12" in subprocess.check_output([jdk / "bin/java", "-version"],
              stderr=subprocess.STDOUT, text=True), "pinned JDK21 required")
-    verify_source(source)
-    inputs = work / "miniaudio"
-    inputs.mkdir()
-    for name in ("miniaudio.c", "miniaudio.h", "LICENSE", "README.md", "CHANGES.md"):
-        shutil.copyfile(source / name, inputs / name)
-    verify_source(inputs)
-    c = DESKTOP / "c"
-    cc = ["xcrun", "clang", "-arch", "arm64", "-std=c11", "-O2", "-fvisibility=hidden",
-          "-Wall", "-Wextra", "-Werror", "-I" + str(c),
-          "-fmacro-prefix-map=" + str(work) + "=/tinyasr-audio/build",
-          "-fmacro-prefix-map=" + str(ROOT) + "=/tinyasr-audio/source"]
-    objects = []
-    for name in ("capture_bridge", "mac_capture", "mac_miniaudio", "miniaudio"):
-        obj = work / (name + ".o")
-        path = inputs / "miniaudio.c" if name == "miniaudio" else c / (name + ".c")
-        flags = [*FLAGS, "-I" + str(inputs)] if name in {"mac_miniaudio", "miniaudio"} else []
-        if name == "miniaudio":
-            call(*[arg for arg in cc if arg not in {"-Wall", "-Wextra", "-Werror"}], *flags, "-c", path, "-o", obj)
-        else:
-            call(*cc, *flags, "-c", path, "-o", obj)
-        objects.append(obj)
+    cc, objects = compile_objects(work, source)
     library = work / LIBRARY
     aliases = ["-DJava_tinyasr_audio_proposal_MacJni_" + method + "=Java_tinyasr_audio_MacJniBindings_" + method
                for method in METHODS]

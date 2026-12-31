@@ -5,11 +5,14 @@ Kotlin module for JVM and macOS ARM64, compiled against the actual SDK.
 The owner-approved [G8-01 contract](../docs/audio-contract-proposal.md)
 scopes authorization, capture and stop/drain independently of inference.
 The core has no reverse audio dependency. The macOS ARM64 JVM
-candidate now has a provisional public host factory and opt-in local JAR
-packaging. Native hardware factory and additional platform packaging
-remain separate. Import/build does not query permissions or open devices.
+and Native candidates share the provisional public Mac host factory and
+authorization latch. JVM has opt-in local JAR packaging; Native hardware
+is an explicitly opted-in local KLIB producer. The normal Native
+data-plane build (without miniaudio) reports Unsupported at the factory.
+Additional platforms remain separate. Import/build never queries
+permissions or opens devices.
 
-## macOS ARM64 JVM: host-owned foreground action
+## macOS ARM64 JVM / Native: host-owned foreground action
 
 Create one `MacMicrophoneAccess` per explicit attempt and supply it to
 `createMacMicrophoneHost(access)`. The host app owns its signed identity,
@@ -152,7 +155,9 @@ No private recordings, user-selected devices or microphone access.
 The historical [desktop C/JNI/cinterop harnesses](desktop/README.md)
 remain in their own archived proposal graph; their prior foreground Mac
 physical capture evidence is separate from the production common module.
-The ordinary public Mac JVM factory/packaged JNI no-device consumer
-now passes; actual physical capture with this artifact and app identity,
-physical privacy-negative tests, Native hardware packaging and additional
-platforms remain open. See [Mac JVM local packaging and verification](../docs/evidence/G8-mac-jvm-factory.md).
+Ordinary public Mac JVM and opt-in Native artifact consumers pass
+no-device tests. Actual physical capture with these artifacts and host app
+identities, physical privacy-negative tests and additional platforms
+remain open. See [Mac JVM packaging](../docs/evidence/G8-mac-jvm-factory.md)
+and [Mac Native local packaging](../docs/evidence/G8-mac-native-factory.md)
+for actual source-free consumer instructions and limits.
