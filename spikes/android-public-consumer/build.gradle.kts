@@ -1,8 +1,9 @@
-plugins {
-    id("com.android.application") version "9.2.1"
-    // AGP built-in Kotlin, with existing pinned KGP on its plugin classpath.
-    id("org.jetbrains.kotlin.android") version "2.5.0" apply false
+// AGP built-in Kotlin uses this explicit pinned compiler on its classpath.
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0") }
 }
+plugins { id("com.android.application") version "9.2.1" }
 android {
     namespace = "spike.publicsdk"
     compileSdk = 36
