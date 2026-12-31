@@ -166,7 +166,7 @@ interface TinyAsr {
     val capabilities: AsrCapabilities
     suspend fun transcribe(audio: PcmSource, language: Language, options: TranscriptionOptions = TranscriptionOptions()): Transcript
     fun transcribeChunks(audio: PcmSource, language: Language, options: TranscriptionOptions = TranscriptionOptions()): Flow<TranscriptChunk>
-    fun recognize(audio: AudioInput, language: Language, options: StreamingOptions = StreamingOptions()): Flow<RecognitionUpdate>
+    fun recognize(audio: AudioInput, language: Language = Language.auto(), options: StreamingOptions = StreamingOptions()): Flow<RecognitionUpdate>
     suspend fun detectLanguage(audio: PcmSource, options: LanguageDetectionOptions = LanguageDetectionOptions()): LanguageDetection
     suspend fun prewarm(language: LanguageCode)
     suspend fun close()

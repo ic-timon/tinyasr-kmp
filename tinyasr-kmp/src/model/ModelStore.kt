@@ -55,6 +55,7 @@ sealed interface ModelInput {
 class InstalledModel internal constructor(
     internal val store: ModelStore,
     val manifest: ModelManifest,
+    internal val shared: ResolvedPack? = null,
 )
 
 internal val ROLE_FILES = mapOf("asr" to "asr.tzf", "vad" to "vad.onnx", "paragraph" to "paragraph.tpar", "lid" to "tinylid.bin")
@@ -304,9 +305,134 @@ class ModelStore internal constructor(
         return InstalledModel(this, manifest)
     }
 
-    internal suspend fun config(manifest: ModelManifest): TinyAsrConfig {
-        verifyInstalled(manifest)
-        return TinyAsrConfig(manifest.files.map { ModelAsset(it.role, "${revisionPath(manifest)}/${ROLE_FILES.getValue(it.role)}") })
+    internal suspend fun config(manifest: ModelManifest, shared: ResolvedPack? = null): TinyAsrConfig {
+        if (shared == null) verifyInstalled(manifest)
+        else {
+            for (binding in shared.bindings) verifyPack(binding)
+            for (file in shared.assets.map { it.file() }) verifyBlob(file)
+        }
+        return TinyAsrConfig(manifest.files.map { ModelAsset(it.role,
+            if (shared != null) blobPath(it) else "${revisionPath(manifest)}/${ROLE_FILES.getValue(it.role)}") })
+    }
+
+    // A separate namespace avoids changing legacy revision semantics. Completed
+    // blobs are immutable host-private content; a failed set may retain earlier
+    // verified blobs for retry, never an incomplete successful pack.
+    private val blobs get() = "$root/.tinyasr-blobs-v1"
+    private fun blobDir(file: ModelFile) = "$blobs/${file.sha256}"
+    private fun blobPath(file: ModelFile) = "${blobDir(file)}/content"
+    private val packGate = Mutex()
+    private val composed get() = "$root/.tinyasr-packs-v1"
+    private fun packDir(pack: PackBinding) = "$composed/${pack.revision}"
+
+    private fun verifyPack(pack: PackBinding) {
+        fs.checkDirectory(composed)
+        val dir = packDir(pack)
+        fs.checkDirectory(dir)
+        if (!directoryExists("$dir/ready"))
+            throw AsrException.ModelCorrupt("incomplete composed model pack")
+        fs.read("$dir/manifest").use { verifyReceipt(it, pack.marker) }
+    }
+
+    private suspend fun commitPack(pack: PackBinding) {
+        val dir = packDir(pack)
+        if (directoryExists(dir)) { verifyPack(pack); return }
+        fs.createDirectory(dir)
+        var owned = false
+        try {
+            fs.writeNew("$dir/manifest").use {
+                owned = true
+                val bytes = pack.marker
+                it.write(bytes, bytes.size)
+            }
+            fs.read("$dir/manifest").use { verifyReceipt(it, pack.marker) }
+            currentCoroutineContext().ensureActive()
+            fs.createDirectory("$dir/ready")
+        } catch (failure: Throwable) {
+            if (owned) try { fs.removeFile("$dir/manifest") }
+            catch (cleanup: Throwable) { if (cleanup !== failure) failure.addSuppressed(cleanup) }
+            try { fs.removeDirectory(dir) }
+            catch (cleanup: Throwable) { if (cleanup !== failure) failure.addSuppressed(cleanup) }
+            throw failure
+        }
+    }
+
+    suspend fun install(set: ModelSet, source: ModelSource? = null): InstalledModelSet {
+        val ancestry = currentCoroutineContext()[DownloadContext]?.owners.orEmpty()
+        if (ancestry.any { it === this }) throw AsrException.Protocol("recursive model install")
+        val assets = set.resolved.flatMap { it.assets }.distinct()
+        val sources = assets.associateWith { source ?: set.sources[it]
+            ?: throw AsrException.ModelMissing("model asset source missing") }
+        // Validate all resolved manifests before touching disk.
+        val manifests = set.resolved.mapIndexed { i, p ->
+            ModelManifest(p.revision, p.languages, p.assets.filter { i == 0 || it.role != ModelRole.LID }.map { it.file() })
+        }
+        return packGate.withLock {
+            withContext(DownloadContext(ancestry + this@ModelStore)) {
+                fs.checkDirectory(root)
+                if (!directoryExists(blobs)) fs.createDirectory(blobs)
+                if (!directoryExists(composed)) fs.createDirectory(composed)
+                val bindings = set.resolved.flatMap { it.bindings }.distinctBy { it.revision }
+                for (pack in bindings) if (directoryExists(packDir(pack))) verifyPack(pack)
+                for (asset in assets) {
+                    val file = asset.file()
+                    if (directoryExists(blobDir(file))) verifyBlob(file)
+                    else installBlob(asset, sources.getValue(asset))
+                }
+                for (pack in bindings) commitPack(pack)
+                InstalledModelSet(manifests.mapIndexed { i, manifest ->
+                    InstalledModel(this@ModelStore, manifest, shared = set.resolved[i])
+                })
+            }
+        }
+    }
+
+    private suspend fun verifyBlob(file: ModelFile) {
+        fs.checkDirectory(blobs)
+        fs.checkDirectory(blobDir(file))
+        if (!directoryExists("${blobDir(file)}/ready"))
+            throw AsrException.ModelCorrupt("incomplete shared model asset")
+        fs.read(blobPath(file)).use { verify(file, it) }
+    }
+
+    private suspend fun installBlob(asset: PackAsset, source: ModelSource) {
+        val file = asset.file()
+        val dir = blobDir(file)
+        fs.createDirectory(dir)
+        val owned = mutableListOf<String>()
+        try {
+            val path = blobPath(file)
+            val encoded = asset.gzip
+            val incoming = if (encoded == null) path else "$dir/compressed.part"
+            fs.writeNew(incoming).use { writer ->
+                owned.add(incoming)
+                // Reuse the bounded/cancellation-safe existing stream receiver;
+                // the source name is explicit, not interpreted as a URL.
+                fetchCompressed(CompressedModelFile(file.role, asset.name,
+                    encoded?.sizeBytes ?: file.sizeBytes, encoded?.sha256 ?: file.sha256),
+                    ModelFetcher { source.open(asset) }, writer)
+            }
+            if (encoded != null) {
+                fs.read(incoming).use { verify(ModelFile(file.role, encoded.sizeBytes, encoded.sha256), it) }
+                fs.writeNew(path).use { writer ->
+                    owned.add(path)
+                    fs.read(incoming).use { input ->
+                        GzipReader(input, decoder()).use { decoded -> verify(file, decoded, writer) }
+                    }
+                }
+                fs.removeFile(incoming)
+                owned.remove(incoming)
+            }
+            fs.read(path).use { verify(file, it) }
+            currentCoroutineContext().ensureActive()
+            fs.createDirectory("$dir/ready")
+        } catch (failure: Throwable) {
+            for (path in owned.asReversed()) try { fs.removeFile(path) }
+            catch (cleanup: Throwable) { if (cleanup !== failure) failure.addSuppressed(cleanup) }
+            try { fs.removeDirectory(dir) }
+            catch (cleanup: Throwable) { if (cleanup !== failure) failure.addSuppressed(cleanup) }
+            throw failure
+        }
     }
 
     private fun revisionPath(manifest: ModelManifest) = "$root/${manifest.revision}"
@@ -452,7 +578,7 @@ private class BytesReader(private val bytes: ByteArray) : StoreReader {
 
 /** Reverify the installed pack at each open and check actual language metadata. */
 suspend fun openTinyAsr(installed: InstalledModel): TinyAsr {
-    val asr = openTinyAsr(installed.store.config(installed.manifest))
+    val asr = openTinyAsr(installed.store.config(installed.manifest, installed.shared))
     if (asr.capabilities.availableLanguages != installed.manifest.languages.toSet()) {
         val failure = AsrException.ModelRevisionMismatch("model language metadata differs")
         try { asr.close() } catch (cleanup: Throwable) { if (cleanup !== failure) failure.addSuppressed(cleanup) }

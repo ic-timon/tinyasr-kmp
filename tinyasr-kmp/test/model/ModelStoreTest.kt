@@ -57,6 +57,62 @@ class ModelStoreTest {
         }
     }
 
+    @Test fun composedPacksShareVerifiedContentAndFailClosed() = runTest {
+        val fs = MemoryFs()
+        val store = ModelStore("/store", fs)
+        val a = byteArrayOf(1)
+        val v = byteArrayOf(2)
+        val l = byteArrayOf(3)
+        val b = byteArrayOf(4)
+        fun asset(role: ModelRole, name: String, bytes: ByteArray) =
+            PackAsset(role, name, bytes.size.toLong(), checksum(bytes))
+        var reads = 0
+        val source = ModelSource { f -> flow {
+            reads++
+            emit(mapOf("a" to a, "b" to b, "v" to v, "l" to l).getValue(f.name))
+        } }
+        val common = ModelPack("common", assets = listOf(asset(ModelRole.VAD, "v", v),
+            asset(ModelRole.LID, "l", l)), source = source)
+        fun pack(revision: String, code: String, bytes: ByteArray) = ModelPack(revision,
+            listOf(LanguageCode(code)), listOf(asset(ModelRole.ASR, revision, bytes)),
+            listOf(common), source = source)
+        val en = pack("a", "en", a)
+        val zh = pack("b", "zh-Hans", b)
+        assertFailsWith<AsrException.InvalidInput> { ModelSet.auto(en, en) }
+        assertFailsWith<AsrException.ModelMissing> {
+            ModelSet.auto(ModelPack("missing", listOf(LanguageCode("en")), en.assets))
+        }
+        val set = ModelSet.auto(en, zh)
+        val installed = store.install(set)
+        assertEquals(4, reads)
+        assertEquals(4, fs.files.keys.count { it.endsWith("/content") })
+        val configs = installed.packs.map { store.config(it.manifest, it.shared) }
+        assertEquals(configs[0].models.single { it.id == "vad" }, configs[1].models.single { it.id == "vad" })
+        assertEquals(1, configs.count { config -> config.models.any { it.id == "lid" } })
+        store.install(set)
+        assertEquals(4, reads)
+        store.install(ModelSet.auto(zh, en)) // detector owner independent of persisted pack identity
+        assertFailsWith<AsrException.ModelRevisionMismatch> { store.install(ModelSet.auto(pack("a", "en", b), zh)) }
+        val replacement = ModelPack("common", assets = listOf(asset(ModelRole.VAD, "different", b),
+            asset(ModelRole.LID, "l", l)), source = source)
+        val newPack = ModelPack("new", listOf(LanguageCode("yue")), en.assets, listOf(replacement), source = source)
+        assertFailsWith<AsrException.ModelRevisionMismatch> { store.install(ModelSet.auto(newPack)) }
+        val failedFs = MemoryFs()
+        val failedStore = ModelStore("/store", failedFs)
+        assertFailsWith<AsrException.ModelUnavailable> {
+            failedStore.install(set, ModelSource { asset ->
+                if (asset.name == "b") error("source unavailable")
+                source.open(asset)
+            })
+        }
+        assertTrue(failedFs.files.keys.none { it.contains(".tinyasr-packs-v1") })
+        failedStore.install(set)
+        assertEquals(4, failedFs.files.keys.count { it.endsWith("/content") })
+        fs.files[configs[0].models.single { it.id == "vad" }.location] = byteArrayOf(0)
+        assertFailsWith<AsrException.ModelCorrupt> { store.install(set) }
+        assertFailsWith<AsrException.ModelCorrupt> { store.config(installed.packs[0].manifest, installed.packs[0].shared) }
+    }
+
     @Test fun manifestAndBytesSnapshotRejectUnsafeFields() = runTest {
         val languages = mutableListOf(LanguageCode("en"))
         val files = manifest().files.toMutableList()
