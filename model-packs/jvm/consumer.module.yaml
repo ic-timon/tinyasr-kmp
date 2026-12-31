@@ -1,0 +1,14 @@
+product: jvm/app
+repositories:
+  - url: mavenLocal
+dependencies:
+  - org.tinyasr.localpacks:tinyasr-model-latin:0.0.2-local
+  - org.tinyasr.localpacks:tinyasr-model-mandarin:0.0.2-local
+settings:
+  kotlin:
+    version: 2.5.0
+  jvm:
+    jdk:
+      version: 21
+      selectionMode: javaHome
+    release: 21

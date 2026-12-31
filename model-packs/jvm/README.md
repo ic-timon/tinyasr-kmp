@@ -14,16 +14,36 @@ For a private local locator, add only the desired language coordinates, e.g.:
 
 ```yaml
 dependencies:
-  - org.tinyasr.localpacks:tinyasr-model-latin:0.0.1-local
-  - org.tinyasr.localpacks:tinyasr-model-mandarin:0.0.1-local
+  - org.tinyasr.localpacks:tinyasr-model-latin:0.0.2-local
+  - org.tinyasr.localpacks:tinyasr-model-mandarin:0.0.2-local
 ```
 
 Each language pack includes one compressed ASR weight and its small generated
-typed binding. All have the **same single** transitive common pack (VAD, LID,
-TinyPar) and core SDK dependency. No common weights or core code are copied into
+typed binding. All have the **same single** transitive common pack (VAD and LID) and core SDK dependency. No common weights or core code are copied into
 the language JARs. To use Cantonese, add the corresponding coordinate and
 import `CantonesePack`. The names identify the exact pinned packs, not arbitrary
 language combinations or a promise of new model support.
+
+To enable optional paragraph formatting, additionally declare
+`org.tinyasr.localpacks:tinyasr-model-paragraph:0.0.2-local` and import
+`tinyasr.packs.ParagraphPack`:
+
+```kotlin
+val formatted = store.install(
+    ModelSet.auto(LatinPack, MandarinPack, shared = listOf(ParagraphPack))
+)
+```
+
+Default common is VAD/LID only. The new paragraph pack contains only the
+exact TinyPar gzip; common is a code-source helper dependency, not a
+second model graph entry. New private coordinates use 0.0.2-local and
+all descriptor revision identities end in `-v2-<name>`. Prior private
+0.0.1-local artifacts and markers are not overwritten or rebound.
+Decoded SHA content identities are unchanged, allowing the existing
+ModelStore content cache to verify/reuse old matching blobs across
+compositions. No migration/delete of an existing store. Use the new
+family together, not a mixture of v1 and v2 private coordinates.
+
 
 ```kotlin
 import tinyasr.*
@@ -41,8 +61,8 @@ Here `mic` is a previously host-authorized owned audio input. No automatic
 microphone request, network access, or manual model filenames/directories:
 only the host's private store directory. `ModelSet.auto` uses the explicit
 catalog; callers may still pass an exact language or configured Auto options.
-This first bundled implementation is JVM JAR only. Android packaged assets,
-Apple bundle resources, and Web assets are separate platform work. No public
+This JVM JAR layout now mirrors explicit optional Web paragraph composition.
+Android and Apple layout alignment remains separate work. No public
 coordinates or frozen API are asserted. Profiles are not needed to select a
 subset; use these explicit language dependencies.
 
@@ -68,12 +88,12 @@ python3 model-packs/jvm/packs.py stage --build "$SCRATCH/build" \
 
 Set the existing pinned isolated bootstrap/cache environment as in the SDK
 staging procedure; run with external network denied. The script builds no
-models: `prepare` generates four Kotlin/Amper binding modules from the
+models: `prepare` generates five Kotlin/Amper binding modules from the
 checked-in lock. The separate `stage` validates compressed and decoded
 size/SHA256, exact binding JAR entry set, includes preserved license/notice
 sidecars and writes the six raw gzip members as ZIP_STORED entries in their
 individual JARs. It rechecks actual staged bytes and writes
-`pack-receipt.json` only after all four artifacts have passed. Never consume
+`pack-receipt.json` only after all five artifacts have passed. Never consume
 a failed stage or a partial output lacking that receipt; use a fresh scratch
 output. The tool trusts the exclusive local build tree and already reviewed
 compiler output, not arbitrary untrusted class files. The exact pinned
@@ -98,7 +118,7 @@ the encoded and decoded streams through existing bounded install logic.
 The trusted stable local artifact assumption remains; this is not an
 arbitrary hostile-classloader/container or JAR signing scheme.
 
-## Actual local verification
+## Historical v1 local verification (prior common including TinyPar)
 
 Mac ARM64, network denied, using the actual staged SDK from the model-set
 implementation (JAR SHA256
@@ -124,3 +144,43 @@ source did not invoke that source. Cantonese artifact bytes/typed binding
 were compiled and validated, but no Cantonese runtime was required for this
 small sample. No new model evaluation, recordings, device access, release,
 publication, or other platform proof.
+
+## Actual v2 selectable paragraph verification
+
+Actual fresh current SDK JVM build on macOS ARM64 with existing pinned
+ABI10 archive and verified production JNI resource, offline:
+SDK JAR 1,464,600B SHA256
+`ad9102bd890a293683b58799eec867552c634172d8fb6ed5bc4d91f55eb56225`;
+archive key `4983302686c9ab909dc575eb02e161470801a9e4c30cb56c2f4c942f1c925999`,
+dylib SHA256 `eef60c4e5084a8d1443069e2985bfc157b0a8415fc0abcf4697f5e031fafd216`.
+
+Five actual private staged JARs, with exact gzip input/decoded
+verification, actual ZIP payload partition and original NOTICE:
+
+| Pack | Payload bytes | JAR bytes | SHA256 |
+|---|---:|---:|---|
+| common | 5,814,857 | 5,863,184 | `96229491aeeffae45fcf4b4ec257da7b3861960c1d4ed094576460b6aa9eda19` |
+| latin | 32,201,841 | 32,236,463 | `555ceb52c3a4dc326d5c4ade32a3e0133576145ac7acc8e1d832014c95c21d15` |
+| mandarin | 37,248,428 | 37,283,055 | `49786a037667549d9839eabc94e8af823e663ab25493901a2d02e5785c06e057` |
+| cantonese | 39,728,127 | 39,762,690 | `a7e1c3df5e6aa6f4b9239eed500a5134bc37613ecbdadca8c6f884de6aacbb9b` |
+| paragraph | 714,826 | 749,207 | `00d990dd7db165b65d3d6a5c860cd07d5ff38fdbde32ac33a7793b735eafa459` |
+
+Run the existing separate source-free Amper consumer with
+[Usage.kt](Usage.kt), [consumer.module.yaml](consumer.module.yaml), and
+the PCM helper from the prior procedure. Set a fresh physical private
+store (macOS `/tmp` is a symlink, use its resolved directory) and
+existing fixture root. For the optional consumer use
+[ParagraphUsage.kt](ParagraphUsage.kt) and
+[paragraph-consumer.module.yaml](paragraph-consumer.module.yaml).
+Actual compile+run with only two vs three pack coordinates:
+default English 17/Mandarin 11 LIVE units same-mode Auto/exact;
+optional English FILE 17 baseline/17 formatted raw timed words equal.
+Default store has four verified SHA blobs and three v2 markers; optional
+store contains exactly the same four content SHA filenames plus
+TinyPar `0a1d94dd4580a67ba3a38946ff66681e2640bf02e411604410a12b6103896ac9`,
+with four v2 markers. Explicit cache-hit throwing source not invoked
+for either optional/default installation. Two model-free stage tests
+passed. The old v1 layout was not rewritten or installed over; no
+actual migration of a prior v1 store attempted in this smoke.
+No new downloads, actual Cantonese inference, Android/Apple changes,
+device/mic, public artifact distribution or release.

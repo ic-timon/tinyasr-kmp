@@ -16,7 +16,7 @@ from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[2]
 GROUP = "org.tinyasr.localpacks"
-VERSION = "0.0.1-local"
+VERSION = "0.0.2-local"
 CORE = ("org.tinyasr.g2check", "tinyasr-kmp-jvm", "0.0.1-g2-07")
 PINS = {
     "common": ("CommonPack", (), ("silero_vad.onnx.gz", "tinylid.bin.gz", "tinypar.tpar.gz")),
@@ -24,6 +24,11 @@ PINS = {
     "mandarin": ("MandarinPack", ("zh-Hans", "zh-Hant"), ("zh.tzf.gz",)),
     "cantonese": ("CantonesePack", ("yue",), ("yue.tzf.gz",)),
 }
+# Keep historical shared pin inventory for existing Android/Apple/Web
+# generators; the new selectable layout has distinct descriptor identities.
+OPTIONAL_PINS = {name: (symbol, languages, tuple(f for f in files if f != "tinypar.tpar.gz"))
+                 for name, (symbol, languages, files) in PINS.items()}
+OPTIONAL_PINS["paragraph"] = ("ParagraphPack", (), ("tinypar.tpar.gz",))
 ROLES = {"asr": "ASR", "vad": "VAD", "lid": "LID", "paragraph": "PARAGRAPH"}
 LOCK = json.loads((ROOT / "upstream.lock").read_text())
 MODELS = LOCK["models"]
@@ -59,9 +64,9 @@ def verify(path, pin, decoded=None):
                 raise ValueError(f"decoded pin differs: {path.name}")
 
 
-def asset_records(name):
+def asset_records(name, pins=PINS):
     records = []
-    for file in PINS[name][2]:
+    for file in pins[name][2]:
         compressed, decoded, role = pinned(file)
         records.append(
             f'    PackAsset(ModelRole.{role}, "{file}", {decoded["size"]}L, '
@@ -69,21 +74,26 @@ def asset_records(name):
     return records
 
 
+def optional_revision(name):
+    return f"{PIN}-v2-{name}"
+
+
 def descriptor(name):
-    symbol, languages, _ = PINS[name]
-    records = asset_records(name)
+    symbol, languages, _ = OPTIONAL_PINS[name]
+    records = asset_records(name, OPTIONAL_PINS)
     codes = ", ".join(f'LanguageCode("{code}")' for code in languages)
-    dependency = "" if name == "common" else "    dependencies = listOf(CommonPack),\n"
+    dependency = "" if name in ("common","paragraph") else "    dependencies = listOf(CommonPack),\n"
     return (f"package tinyasr.packs\n\nimport tinyasr.*\n\nprivate class {symbol}Anchor\n"
             f"val {symbol}: ModelPack = ModelPack(\n"
-            f'    revision = "{PIN}-{name}",\n    languages = listOf({codes}),\n'
+            f'    revision = "{optional_revision(name)}",\n    languages = listOf({codes}),\n'
             "    assets = listOf(\n" + "\n".join(records) + "\n    ),\n" + dependency +
             f'    source = BundledModelSource.jar({symbol}Anchor::class.java, "{name}"),\n)\n')
 
 
 def prepare(output):
+    outside_checkout(output)
     output.mkdir(mode=0o700)
-    for name, (symbol, _, _) in PINS.items():
+    for name, (symbol, _, _) in OPTIONAL_PINS.items():
         module = output / name
         (module / "src").mkdir(parents=True)
         (module / "src" / f"{symbol}.kt").write_text(descriptor(name))
@@ -95,7 +105,7 @@ def prepare(output):
             f"  - {':'.join(CORE)}\n  - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2\n" + dep +
             "settings:\n  kotlin:\n    version: 2.5.0\n  jvm:\n    jdk:\n"
             "      version: 21\n      selectionMode: javaHome\n    release: 21\n")
-    (output / "project.yaml").write_text("modules:\n" + "".join(f"  - {name}\n" for name in PINS))
+    (output / "project.yaml").write_text("modules:\n" + "".join(f"  - {name}\n" for name in OPTIONAL_PINS))
     shutil.copyfile(ROOT / "kotlin", output / "kotlin")
     (output / "kotlin").chmod(0o755)
 
@@ -154,7 +164,7 @@ def stage(build, models, output):
     licenses = verify_inputs(models)
     output.mkdir(mode=0o700)
     report = {}
-    for name, (symbol, _, files) in PINS.items():
+    for name, (symbol, _, files) in OPTIONAL_PINS.items():
         raw = build / "tasks" / f"_{name}_jarJvm" / f"{name}-jvm.jar"
         coord = output / GROUP.replace(".", "/") / f"tinyasr-model-{name}" / VERSION
         coord.mkdir(parents=True)
@@ -203,6 +213,7 @@ def stage(build, models, output):
             report[name] = hash_stream(stream, jar.stat().st_size)
         report[name]["payloadBytes"] = sum(pinned(f)[0]["size"] for f in files)
         report[name]["revision"] = PIN
+        report[name]["descriptorRevision"] = optional_revision(name)
     (output / "pack-receipt.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     print(json.dumps(report, indent=2, sort_keys=True))
 
