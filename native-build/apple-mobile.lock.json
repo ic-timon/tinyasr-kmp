@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "host": {"os": "27.2.1", "build": "26B131", "arch": "arm64"},
+  "xcode": "27.2 (27B52)",
+  "sdk_version": "27.2",
+  "sdk_build": "24B8118",
+  "deployment": "15.0",
+  "targets": {
+    "ios-arm64": {"rust": "aarch64-apple-ios", "sdk": "iphoneos", "clang": "arm64-apple-ios15.0", "macho_platform": 2},
+    "ios-simulator-arm64": {"rust": "aarch64-apple-ios-sim", "sdk": "iphonesimulator", "clang": "arm64-apple-ios15.0-simulator", "macho_platform": 7}
+  },
+  "scope": "Host-local compile/link-only candidate; not a minimum supported iOS or runtime declaration."
+}

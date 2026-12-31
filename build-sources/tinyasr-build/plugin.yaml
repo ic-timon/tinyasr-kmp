@@ -13,6 +13,30 @@ tasks:
       sourceDir: ${module.rootDir}/../.native-input/source
       target: macos-arm64
       outputDir: ${taskOutputDir}/native
+  nativeIosArm64:
+    action: !tinyasr.build.buildIosNative
+      script: ${module.rootDir}/../native-build/apple-mobile.py
+      baseBuilder: ${module.rootDir}/../native-build/build.py
+      archiveAttestations: ${module.rootDir}/../native-build/apple-mobile-attestations.json
+      mobileLock: ${module.rootDir}/../native-build/apple-mobile.lock.json
+      upstreamLock: ${module.rootDir}/../upstream.lock
+      toolchainLock: ${module.rootDir}/../toolchain.lock.json
+      rustToolchain: ${module.rootDir}/../rust-toolchain.toml
+      sourceDir: ${module.rootDir}/../.native-input/source
+      target: ios-arm64
+      outputDir: ${taskOutputDir}/native
+  nativeIosSimulatorArm64:
+    action: !tinyasr.build.buildIosNative
+      script: ${module.rootDir}/../native-build/apple-mobile.py
+      baseBuilder: ${module.rootDir}/../native-build/build.py
+      archiveAttestations: ${module.rootDir}/../native-build/apple-mobile-attestations.json
+      mobileLock: ${module.rootDir}/../native-build/apple-mobile.lock.json
+      upstreamLock: ${module.rootDir}/../upstream.lock
+      toolchainLock: ${module.rootDir}/../toolchain.lock.json
+      rustToolchain: ${module.rootDir}/../rust-toolchain.toml
+      sourceDir: ${module.rootDir}/../.native-input/source
+      target: ios-simulator-arm64
+      outputDir: ${taskOutputDir}/native
   nativeAndroidArm64:
     action: !tinyasr.build.buildNative
       script: ${module.rootDir}/../native-build/build.py
@@ -55,6 +79,8 @@ tasks:
 commands:
   - checkBootstrap
   - nativeMacArm64
+  - nativeIosArm64
+  - nativeIosSimulatorArm64
   - nativeAndroidArm64
   - nativeAndroidX64
   - packageAndroid
