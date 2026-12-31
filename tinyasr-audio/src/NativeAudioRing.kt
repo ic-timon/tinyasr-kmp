@@ -48,9 +48,13 @@ private enum class InputState { Open, Sealed, Aborted, InvalidPcm, Overrun }
 internal class NativeAudioRing(
     override val format: NativeAudioFormat,
     val capacityFrames: Int,
+    private val maxOfferFrames:Int=MAX_CALLBACK_FRAMES,
 ) : MonoCaptureInput {
-    companion object { const val MAX_CALLBACK_FRAMES = 4096 }
-    init { require(capacityFrames in 1..262_144) }
+    companion object {
+        const val MAX_CALLBACK_FRAMES = 4096
+        internal const val MAX_BOUNDED_PLATFORM_OFFER = 19200
+    }
+    init { require(capacityFrames in 1..262_144 && maxOfferFrames in 1..MAX_BOUNDED_PLATFORM_OFFER) }
     private val cells = FloatArray(capacityFrames)
     private val write = AtomicLong(0)
     private val read = AtomicLong(0)
@@ -99,7 +103,7 @@ internal class NativeAudioRing(
             val admitted = state.load()
             if (admitted != InputState.Open) return result(admitted)
             val start = write.load()
-            if (firstFrame != start || firstFrame < 0 || frames !in 1..MAX_CALLBACK_FRAMES || offset < 0 ||
+            if (firstFrame != start || firstFrame < 0 || frames !in 1..maxOfferFrames || offset < 0 ||
                 offset > interleaved.size || frames > (interleaved.size - offset) / format.channels ||
                 firstFrame > Long.MAX_VALUE - frames)
                 return fail(InputState.InvalidPcm)

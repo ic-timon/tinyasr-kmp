@@ -19,6 +19,7 @@ internal class ForegroundAccessController {
     fun muted() = gate.locked { permission.terminate(CaptureFault.PrivacyMuted) }
     fun deviceLost() = gate.locked { permission.terminate(CaptureFault.DeviceLost) }
     fun interrupted() = gate.locked { permission.terminate(CaptureFault.Interrupted) }
+    fun configurationLost() = gate.locked { permission.terminate(CaptureFault.HostConfiguration) }
 
     internal val host: MacHostAccess = object : MacHostAccess {
         override val snapshot: StateFlow<MacAccess> get() = permission.snapshot
