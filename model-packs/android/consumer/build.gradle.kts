@@ -18,6 +18,8 @@ android {
     packaging { jniLibs { useLegacyPackaging = false; keepDebugSymbols += "**/libtinyasr-jni.so" } }
 }
 dependencies {
-    implementation("org.tinyasr.localpacks:tinyasr-model-latin-android:0.0.1-local")
-    implementation("org.tinyasr.localpacks:tinyasr-model-mandarin-android:0.0.1-local")
+    implementation("org.tinyasr.localpacks:tinyasr-model-latin-android:0.0.2-local")
+    implementation("org.tinyasr.localpacks:tinyasr-model-mandarin-android:0.0.2-local")
+    if (providers.gradleProperty("withParagraph").orNull == "true")
+        implementation("org.tinyasr.localpacks:tinyasr-model-paragraph-android:0.0.2-local")
 }
