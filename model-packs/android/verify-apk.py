@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "model-packs/jvm"))
 from packs import OPTIONAL_PINS, pinned, hash_stream
 
 
-def verify(core, apk, paragraph=False):
+def verify(core, apk, paragraph=False, consumer_symbol=b"Lspike/models/UsageKt;"):
     subprocess.run([sys.executable, str(ROOT / "spikes/g2-05-android-consumer/verify-apk.py"),
                     str(core), str(apk)], check=True)
     selected = ("common", "latin", "mandarin") + (("paragraph",) if paragraph else ())
@@ -55,7 +55,7 @@ def verify(core, apk, paragraph=False):
         dex = [archive.read(name) for name in names if name.endswith(".dex")]
         for symbol in (b"Ltinyasr/packs/AndroidModelPacks;", b"Ltinyasr/packs/LatinPackKt;",
                        b"Ltinyasr/packs/MandarinPackKt;", b"Ltinyasr/packs/CommonPackKt;",
-                       b"Ltinyasr/ModelSet;", b"Lspike/models/UsageKt;"):
+                       b"Ltinyasr/ModelSet;", consumer_symbol):
             if not any(symbol in body for body in dex):
                 raise ValueError(f"missing Android binding symbol {symbol}")
         if any(b"Ltinyasr/packs/ParagraphPackKt;" in body for body in dex) != paragraph:
