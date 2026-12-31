@@ -18,6 +18,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ("wasm","fixtures","browser-root","work"):
         p.add_argument("--"+name,type=Path,required=True)
+    p.add_argument("--cache-models",type=Path,help="explicit verified gzip directory for G5-03 cache smoke")
     a=p.parse_args()
     tmp=Path("/tmp").resolve();root=a.browser_root.resolve();work=a.work.absolute()
     if not root.is_relative_to(tmp) or not work.parent.resolve().is_relative_to(tmp) or work.exists() or work.is_symlink():
@@ -40,6 +41,12 @@ def main():
         "/vad":(2204103,"f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"),
         "/pcm":(482560,"06cc04ae48489b7b21000a2c3bfb6f21d687757791824dd16a5288998aaeed3f"),
     }
+    if a.cache_models is not None:
+        data.update({"/asr-gzip":a.cache_models/"en-es-it-pt.tzf.gz","/vad-gzip":a.cache_models/"silero_vad.onnx.gz"})
+        pins.update({
+            "/asr-gzip":(32201841,"7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20"),
+            "/vad-gzip":(1936861,"4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"),
+        })
     for key,path in data.items():
         if path.is_symlink() or not path.is_file() or path.stat().st_size!=pins[key][0]:
             raise ValueError("fixture size differs")
@@ -48,12 +55,16 @@ def main():
         dest=work/key[1:]
         shutil.copyfile(path,dest)
         files[key]={"path":str(dest),"type":"application/octet-stream"}
-    for url,path in {"/":Path(__file__).with_name("index.html"),
+    scripts={"/":Path(__file__).with_name("index.html"),
                       "/smoke.mjs":Path(__file__).with_name("smoke.mjs"),
                       "/broken-worker.mjs":Path(__file__).with_name("broken-worker.mjs"),
                       "/silent-worker.mjs":Path(__file__).with_name("silent-worker.mjs"),
                       "/client.mjs":ROOT/"tinyasr-web/client.mjs","/worker.mjs":ROOT/"tinyasr-web/worker.mjs",
-                      "/abi.js":ROOT/"spikes/g5-01-wasm/abi.js"}.items():
+                      "/abi.js":ROOT/"spikes/g5-01-wasm/abi.js"}
+    if a.cache_models is not None:
+        scripts["/smoke.mjs"]=ROOT/"spikes/g5-03-model-store/smoke.mjs"
+        scripts["/model-store.mjs"]=ROOT/"tinyasr-web/model-store.mjs"
+    for url,path in scripts.items():
         dest=work/path.name;shutil.copyfile(path,dest)
         files[url]={"path":str(dest),"type":"text/html" if url=="/" else "text/javascript"}
     env={"PATH":"/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin","HOME":str(work/"home"),

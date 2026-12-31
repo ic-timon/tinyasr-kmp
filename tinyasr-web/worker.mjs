@@ -109,9 +109,13 @@ async function dispatch(op, data) {
         const receipt = globalThis.checkTinyAsrWasm(bytes);
         const module = new WebAssembly.Module(bytes);
         api = new WebAssembly.Instance(module, { env: { now: () => performance.now() / 1000 } }).exports;
-        return receipt;
+        return {...receipt,memoryBytes:api.memory.buffer.byteLength};
     }
     requireProtocol(!!api, "worker not initialized");
+    if (op === "stats") {
+        return {memoryBytes:api.memory.buffer.byteLength,models:[...handles.values()].filter(h=>h.kind==="model").length,
+            tasks:[...handles.values()].filter(h=>h.kind!=="model").length};
+    }
     if (op === "openModel") {
         requireProtocol(handles.size < 10 && [...handles.values()].filter(h => h.kind === "model").length < 2, "model or handle limit");
         const asr = await checkedBlob(data.asr), vad = await checkedBlob(data.vad);

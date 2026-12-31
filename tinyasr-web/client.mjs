@@ -63,6 +63,7 @@ export class WorkerClient {
             return Promise.reject(new WorkerFailure("protocol","invalid model buffers"));
         return this.request("openModel",{asr,vad},[asr.bytes,vad.bytes]);
     }
+    stats() { return this.request("stats"); }
     create(model,mode,language,beam=0) { return this.request("create",{model,mode,language,beam}); }
     push(handle,pcm,{transfer=false}={}) {
         if (!(pcm instanceof Float32Array) || !(pcm.buffer instanceof ArrayBuffer) ||
