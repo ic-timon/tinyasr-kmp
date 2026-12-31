@@ -1,4 +1,4 @@
-package tinyasr.audio.proposal
+package io.github.ictimon.tinyasr.audio.proposal
 
 /** Test-only explicit scratch library path; never a public/packaged loader. */
 internal object DesktopJni : DesktopCalls {

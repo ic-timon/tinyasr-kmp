@@ -72,7 +72,7 @@ def main():
         print(capture("xcrun","otool","-L",binary))
         print(hashlib.sha256(binary.read_bytes()).hexdigest(),binary)
     exported={line.split()[-1] for line in capture("xcrun","nm","-gU",jni).splitlines() if line.strip()}
-    expected={"_Java_tinyasr_audio_proposal_MacJni_"+name for name in
+    expected={"_Java_io_github_ictimon_tinyasr_audio_proposal_MacJni_"+name for name in
               ("version","prepare","start","read","status","seal","abort","close")}
     if {name for name in exported if name.startswith("_Java_")}!=expected:
         raise ValueError("unexpected JNI exports")

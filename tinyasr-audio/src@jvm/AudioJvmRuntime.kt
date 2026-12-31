@@ -1,4 +1,4 @@
-package tinyasr.audio
+package io.github.ictimon.tinyasr.audio
 
 import java.io.InputStream
 import java.nio.ByteBuffer

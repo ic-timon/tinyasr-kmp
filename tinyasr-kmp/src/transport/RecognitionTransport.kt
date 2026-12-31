@@ -1,8 +1,8 @@
-package tinyasr.internal.transport
+package io.github.ictimon.tinyasr.internal.transport
 
-import tinyasr.RecognitionContext
-import tinyasr.internal.events.NativeEvent
-import tinyasr.internal.events.TimedUnit
+import io.github.ictimon.tinyasr.RecognitionContext
+import io.github.ictimon.tinyasr.internal.events.NativeEvent
+import io.github.ictimon.tinyasr.internal.events.TimedUnit
 
 /** Internal boundary, not the SDK facade. Platform implementations are later gates. */
 internal enum class TransportMode { FILE, LIVE }

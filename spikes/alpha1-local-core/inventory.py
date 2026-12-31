@@ -36,7 +36,7 @@ def inventory(a):
     require(m["unique_name"]=="tinyasr-kmp" and i["unique_name"]=="tinyasr-kmp-cinterop-tinyasr" and i["unique_name"] in m["depends"].split(),"wrong native identity")
     for p in (a.jvm_build/JAR,main,interop):
         with zipfile.ZipFile(p) as z:
-            require(not any("tinyasr/audio/" in x or "tinyasr-audio" in x or x.endswith((".tzf",".onnx",".tpar",".gz",".bin")) for x in z.namelist()),"unexpected audio/weight payload")
+            require(not any("io/github/ictimon/tinyasr/audio/" in x or "tinyasr-audio" in x or x.endswith((".tzf",".onnx",".tpar",".gz",".bin")) for x in z.namelist()),"unexpected audio/weight payload")
     a.output.mkdir(mode=0o700)
     # Existing narrow stagers, unchanged artifact bytes and private versions.
     subprocess.run([sys.executable,str(ROOT/"spikes/g2-07-public-jvm/stage-jvm.py"),"--build-dir",str(a.jvm_build),"--repo",str(a.output/"jvm")],check=True)

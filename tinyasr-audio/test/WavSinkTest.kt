@@ -1,9 +1,9 @@
-package tinyasr.audio
+package io.github.ictimon.tinyasr.audio
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.test.*
-import tinyasr.PcmChunk
+import io.github.ictimon.tinyasr.PcmChunk
 import kotlin.test.*
 
 /** Explicit bounded synthetic staging transaction, not a filesystem. */

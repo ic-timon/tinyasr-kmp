@@ -1,4 +1,4 @@
-package tinyasr.audio
+package io.github.ictimon.tinyasr.audio
 
 import kotlin.math.PI
 import kotlin.math.abs

@@ -1,4 +1,4 @@
-package tinyasr.audio
+package io.github.ictimon.tinyasr.audio
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job

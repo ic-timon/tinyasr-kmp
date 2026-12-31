@@ -1,4 +1,4 @@
-package tinyasr.internal.pcm
+package io.github.ictimon.tinyasr.internal.pcm
 
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -6,8 +6,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
-import tinyasr.internal.lifecycle.SessionOwner
-import tinyasr.internal.transport.*
+import io.github.ictimon.tinyasr.internal.lifecycle.SessionOwner
+import io.github.ictimon.tinyasr.internal.transport.*
 
 /** Only returned after normal EOF, finish, complete transport drain and
  * successful scoped release. Not a semantic recognition/no-speech result.

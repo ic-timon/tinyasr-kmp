@@ -169,7 +169,7 @@ def relocate(source, native):
         require(jar[p] == native[p], "native source digest mismatch")
         elf(jar[p], NATIVE[p])
         entries[p] = jar.pop(p)
-    require("tinyasr/internal/jni/JniBindings.class" in jar and "tinyasr/internal/jni/AndroidRuntime.class" in jar, "wrong Android classes")
+    require("io/github/ictimon/tinyasr/internal/jni/JniBindings.class" in jar and "io/github/ictimon/tinyasr/internal/jni/AndroidRuntime.class" in jar, "wrong Android classes")
     nonclasses = {p for p in jar if not p.endswith(".class")}
     require(len(nonclasses)==2 and "META-INF/MANIFEST.MF" in nonclasses and
             any(re.fullmatch(r"META-INF/(?:[A-Za-z0-9_.]+_)?tinyasr-kmp\.kotlin_module",p) for p in nonclasses),

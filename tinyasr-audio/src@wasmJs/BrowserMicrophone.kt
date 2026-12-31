@@ -1,5 +1,5 @@
 @file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
-package tinyasr.audio
+package io.github.ictimon.tinyasr.audio
 
 import kotlinx.coroutines.*
 import kotlin.js.JsAny

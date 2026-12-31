@@ -7,6 +7,74 @@ MavenLocal; core only, JVM and macosArm64, no model weights/audio or other
 target payload. No fabricated metadata and no modifications to the normal
 project or wider target declarations.
 
+The exact receipt and command observations below predate the namespace
+migration (reproduce the old bytes only from the reviewed #129 commit
+`1106059f796accda6af80b620e346797b0b8f8e4`; #130 additionally proves
+relocation). Current sources now use `io.github.ictimon.tinyasr`.
+Build in a new isolated repository, never overwrite or mix prior artifacts.
+The attested native builder's intermediate definition is unchanged;
+the generated cinterop registration normalizes only the Kotlin package.
+
+## Rebuilt candidate after Kotlin package normalization
+
+The maintainer approved the new base package `io.github.ictimon.tinyasr`
+before release, with optional `.audio`, `.packs` and non-public
+`.internal` subpackages. Maven group remains `io.github.ic-timon`;
+artifact families are `tinyasr-kmp`, `tinyasr-audio` and
+`tinyasr-model-<pack>`. Existing private pack staging identities
+are not public coordinate claims. No API behavior, C ABI, native library
+name, asset path, upstream pin or attestation table changed.
+
+From source commit `2ceeb206c884d2eba50f92ec9ce0997ea2763cfb`, the
+same private projection/build below generated a fresh **different**
+repository at the approved local alpha.1 coordinate. The
+[new exact receipt](normalized-local-receipt.json) records all 13 actual
+files, SHA256 `e1423749b08d6863f998ecfecdc4df4a1e9a9c90768d1e7f1cd53faf84f37eb8`.
+The earlier receipt remains byte-identical historical evidence.
+Actual JVM JAR size 1,488,495, SHA256
+`5b16a7df57c06e610930a39896426fcabd0d097c260022f794fdbbaca18cc974`.
+Actual Native cinterop KLIB size 7,429,497, SHA256
+`a17a26e29691388fd280fdd4f56b2d049f2486e7f3f626cf06f7208626be26bb`.
+The verifier now checks JVM class names and Native/common metadata
+packages, and the embedded archive remains exactly attested (Mac SHA256
+`bcff676bb9076582524c7a6eb0f85a7a6e47784d16552b9b89e4784fc8bb3e5f`).
+The unchanged attested native builder still generates its legacy
+intermediate .def; the actual Toolchain registration changes exactly
+the package line, and the compiled cinterop manifest declares
+`io.github.ictimon.tinyasr.internal.capi`. The new Mac JNI dylib has
+12 exact normalized JNI exports, SHA256
+`8fb12c99fae19412c549e30b6cd5c8d9eb7a943c83ba3bfb393deeba14c333c8`.
+
+Actual network-denied private rebuild and finite regression:
+
+- All 80 model-free common JVM tests passed.
+- Separate ordinary JVM and Native Kotlin Toolchain root-coordinate
+  consumers compiled/linked/ran; independent Gradle KMP common metadata,
+  JVM and Native executable tasks also passed. All four runs reported
+  `PASS root-coordinate ABI10 FILE17 LIVE17` with the same pinned English PCM.
+- Full normal Toolchain `build` compiled core and optional audio main/test
+  sources for JVM, Android, macosArm64, iosArm64, iosSimulatorArm64 and
+  wasmJs (tests compiled, not all executed). Android arm64-v8a/x86_64
+  JNI links each had 12 normalized exports and all PT_LOAD alignments
+  16 KiB. Existing strict AAR adapter produced actual 2,345,842-byte
+  AAR SHA256 `3fcb788c6ae1f627fbf67e05030d10039210716a517e978d3ac6bc47fa8c0b70`.
+- Separate optional Mac JVM audio stage linked the existing exact pinned
+  miniaudio source, 8 normalized JNI exports, JAR SHA256
+  `a4f49f4ea1c05f96d7df34b254c2258cf9c47efce998e716e657e4b4a254d171`.
+  Five generated JVM model descriptor modules compiled against freshly
+  built core via an isolated private core locator, no model asset
+  packaging. Android packaging unit tests 10/10 and JVM model pack
+  staging guard tests 2/2 passed.
+
+All wrapper commands used existing pinned isolated bootstrap/cache,
+explicit own home and Maven repo, network denied (Gradle loopback only).
+The model-free common test used the existing safe test environment
+with the global shared-cache flag placed before `test`. No new
+dependencies downloaded. No Android/iOS device or emulator, microphone,
+browser, or other actual platform runtime exercised. No formal signing,
+public registry, upload or release. The previous path-metadata producer
+reproducibility gap and all original platform/release gates still apply.
+
 ## Reproduce private publication
 
 Use [prepare.py](prepare.py) from a clean committed checkout. It creates

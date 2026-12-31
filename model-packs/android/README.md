@@ -23,8 +23,8 @@ dependencies {
 ```
 
 ```kotlin
-import tinyasr.*
-import tinyasr.packs.*
+import io.github.ictimon.tinyasr.*
+import io.github.ictimon.tinyasr.packs.*
 
 val packs = AndroidModelPacks(applicationContext)
 val installed = ModelStore(privateExistingStore)

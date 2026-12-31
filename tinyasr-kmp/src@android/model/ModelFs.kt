@@ -1,4 +1,4 @@
-package tinyasr
+package io.github.ictimon.tinyasr
 
 import android.os.Build
 import android.system.ErrnoException

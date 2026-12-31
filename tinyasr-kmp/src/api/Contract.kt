@@ -1,7 +1,7 @@
-package tinyasr
+package io.github.ictimon.tinyasr
 
 import kotlinx.coroutines.flow.Flow
-import tinyasr.internal.pcm.PcmChunk as InternalChunk
+import io.github.ictimon.tinyasr.internal.pcm.PcmChunk as InternalChunk
 import kotlin.time.Duration
 import kotlin.jvm.JvmInline
 
@@ -63,7 +63,7 @@ class PcmChunk private constructor(internal val snapshot: InternalChunk) {
     companion object {
         fun copyOf(firstFrame: Long, samples: FloatArray): PcmChunk =
             try { PcmChunk(InternalChunk.copyOf(firstFrame, samples)) }
-            catch (e: tinyasr.internal.pcm.PcmFailure) { throw AsrException.InvalidInput(e.message ?: "invalid PCM") }
+            catch (e: io.github.ictimon.tinyasr.internal.pcm.PcmFailure) { throw AsrException.InvalidInput(e.message ?: "invalid PCM") }
         internal fun wrap(chunk: InternalChunk) = PcmChunk(chunk)
     }
 }

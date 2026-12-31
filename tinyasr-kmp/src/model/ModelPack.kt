@@ -1,4 +1,4 @@
-package tinyasr
+package io.github.ictimon.tinyasr
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow

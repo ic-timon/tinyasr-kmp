@@ -1,7 +1,7 @@
-package tinyasr.audio.proposal
+package io.github.ictimon.tinyasr.audio.proposal
 
 import kotlinx.cinterop.*
-import tinyasr.desktop.capi.*
+import io.github.ictimon.tinyasr.desktop.capi.*
 
 @OptIn(ExperimentalForeignApi::class)
 private object DesktopNative : DesktopCalls {

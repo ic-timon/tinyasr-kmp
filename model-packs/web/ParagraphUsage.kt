@@ -1,7 +1,7 @@
 @file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 
-import tinyasr.*
-import tinyasr.packs.*
+import io.github.ictimon.tinyasr.*
+import io.github.ictimon.tinyasr.packs.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlin.js.JsAny

@@ -1,5 +1,5 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
-package tinyasr
+package io.github.ictimon.tinyasr
 
 import kotlinx.cinterop.*
 import platform.CoreCrypto.*

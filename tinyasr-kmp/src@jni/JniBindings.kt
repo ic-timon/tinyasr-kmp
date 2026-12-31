@@ -1,4 +1,4 @@
-package tinyasr.internal.jni
+package io.github.ictimon.tinyasr.internal.jni
 
 /** JNI signatures are internal implementation details shared by JVM/Android.
  * Positive opaque tokens, never C pointers; raw handles do not cross the

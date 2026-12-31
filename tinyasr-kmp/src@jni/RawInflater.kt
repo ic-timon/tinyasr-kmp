@@ -1,4 +1,4 @@
-package tinyasr
+package io.github.ictimon.tinyasr
 
 import java.util.zip.DataFormatException
 import java.util.zip.Inflater

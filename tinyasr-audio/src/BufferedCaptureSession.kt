@@ -1,11 +1,11 @@
-package tinyasr.audio
+package io.github.ictimon.tinyasr.audio
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import tinyasr.PcmChunk
+import io.github.ictimon.tinyasr.PcmChunk
 
 /**
  * Actual in-memory data plane for the accepted CaptureBackendSession seam.

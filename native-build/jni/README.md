@@ -102,9 +102,9 @@ existing licensed public PCM preparer; output models directory has a
 BMP + supplementary Unicode path to exercise real filesystem encoding.
 No model weights, new audio, transcriptions or binaries committed.
 
-    python3 scripts/test-project.py -p jvm -m tinyasr-kmp --include-classes=tinyasr.internal.jni.JniBridgeTest \
+    python3 scripts/test-project.py -p jvm -m tinyasr-kmp --include-classes=io.github.ictimon.tinyasr.internal.jni.JniBridgeTest \
       --jvm-args="-Dtinyasr.jni.test.library=$work/libtinyasr-jni-test.dylib -Dtinyasr.jni.test.fixtureRoot=$work/smoke -Dtinyasr.jni.test.referenceRoot=$PWD/spikes/g1-01/results -Xcheck:jni" --build-dir="$work/build"
-    python3 scripts/test-project.py -p jvm -m tinyasr-kmp --include-classes=tinyasr.internal.jni.ProductionJniSmokeTest \
+    python3 scripts/test-project.py -p jvm -m tinyasr-kmp --include-classes=io.github.ictimon.tinyasr.internal.jni.ProductionJniSmokeTest \
       --jvm-args="-Dtinyasr.jni.production.library=$work/libtinyasr-jni.dylib -Dtinyasr.jni.test.fixtureRoot=$work/smoke -Xcheck:jni" --build-dir="$work/build"
 
 Production smoke must run in a **separate JVM** from test-hook library

@@ -59,7 +59,7 @@ def descriptor(name, layout="v1"):
         source = "source"
         dependency = "" if name == "paragraph" else "    dependencies = listOf(common),\n"
     revision = optional_revision(name) if layout == "v2" else f"{PIN}-{name}"
-    return (f"package tinyasr.packs\n\nimport tinyasr.*\n\n{declaration} = ModelPack(\n"
+    return (f"package io.github.ictimon.tinyasr.packs\n\nimport io.github.ictimon.tinyasr.*\n\n{declaration} = ModelPack(\n"
             f'    revision = "{revision}",\n    languages = listOf({codes}),\n'
             "    assets = listOf(\n" + "\n".join(asset_records(name, pins)) + "\n    ),\n" + dependency +
             f'    source = {source}("{name}"),\n)\n')

@@ -18,14 +18,14 @@ import java.security.MessageDigest
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
-import tinyasr.internal.jni.JniTransport
-import tinyasr.internal.jni.AndroidTransport
-import tinyasr.internal.jni.AndroidRuntime
-import tinyasr.internal.jni.JniBindings
-import tinyasr.internal.events.*
-import tinyasr.internal.lifecycle.*
-import tinyasr.internal.pcm.*
-import tinyasr.internal.transport.*
+import io.github.ictimon.tinyasr.internal.jni.JniTransport
+import io.github.ictimon.tinyasr.internal.jni.AndroidTransport
+import io.github.ictimon.tinyasr.internal.jni.AndroidRuntime
+import io.github.ictimon.tinyasr.internal.jni.JniBindings
+import io.github.ictimon.tinyasr.internal.events.*
+import io.github.ictimon.tinyasr.internal.lifecycle.*
+import io.github.ictimon.tinyasr.internal.pcm.*
+import io.github.ictimon.tinyasr.internal.transport.*
 import kotlin.math.abs
 import kotlin.time.Duration
 

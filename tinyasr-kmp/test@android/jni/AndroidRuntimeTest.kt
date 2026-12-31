@@ -1,7 +1,7 @@
-package tinyasr.internal.jni
+package io.github.ictimon.tinyasr.internal.jni
 
-import tinyasr.internal.transport.TransportFailure
-import tinyasr.internal.transport.TransportFailureKind
+import io.github.ictimon.tinyasr.internal.transport.TransportFailure
+import io.github.ictimon.tinyasr.internal.transport.TransportFailureKind
 import kotlin.test.*
 
 class AndroidRuntimeTest {

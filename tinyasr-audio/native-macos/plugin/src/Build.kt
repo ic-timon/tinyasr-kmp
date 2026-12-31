@@ -1,4 +1,4 @@
-package tinyasr.audio.build
+package io.github.ictimon.tinyasr.audio.build
 
 import org.jetbrains.amper.plugins.*
 import java.nio.file.Path

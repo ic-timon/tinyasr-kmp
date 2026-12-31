@@ -38,7 +38,7 @@ def inspect(path, interop):
              "KLIB platform/compiler mismatch")
         included = {n for n in names if "/included/" in n and not n.endswith("/")}
         if interop:
-            need(manifest["interop"] == "true" and manifest["package"] == "tinyasr.internal.capi"
+            need(manifest["interop"] == "true" and manifest["package"] == "io.github.ictimon.tinyasr.internal.capi"
                  and included == {ARCHIVE}, "wrong cinterop payload")
             records = json.loads((ROOT / "native-build/archive-attestations.json").read_text())["archives"]
             record = next(r["archive"] for r in records.values() if r["target"] == "macos-arm64")

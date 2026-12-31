@@ -1,6 +1,6 @@
-import tinyasr.*
-import tinyasr.packs.LatinPack
-import tinyasr.packs.MandarinPack
+import io.github.ictimon.tinyasr.*
+import io.github.ictimon.tinyasr.packs.LatinPack
+import io.github.ictimon.tinyasr.packs.MandarinPack
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 

@@ -1,11 +1,11 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
-package tinyasr.internal.nativebridge
+package io.github.ictimon.tinyasr.internal.nativebridge
 
 import kotlinx.cinterop.*
 import kotlin.test.*
-import tinyasr.internal.events.NativeEventParser
-import tinyasr.internal.transport.*
+import io.github.ictimon.tinyasr.internal.events.NativeEventParser
+import io.github.ictimon.tinyasr.internal.transport.*
 
 /** Model-free tests of the actual Native C-string ownership boundary.
  * Real model contract tests run in the independent artifact consumer.

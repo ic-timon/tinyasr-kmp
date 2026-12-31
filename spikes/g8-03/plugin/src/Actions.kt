@@ -27,7 +27,7 @@ fun nativeFake(@Input sourceDir:Path,@Output definition:Path,@Output libraryDir:
     val dir=libraryDir.toAbsolutePath().toString()
     check(!dir.contains('"') && !dir.contains('\n'))
     definition.writeText(
-        "headers = capture_bridge.h\nheaderFilter = capture_bridge.h\npackage = tinyasr.desktop.capi\n"+
+        "headers = capture_bridge.h\nheaderFilter = capture_bridge.h\npackage = io.github.ictimon.tinyasr.desktop.capi\n"+
         "compilerOpts = -I\"$dir\"\nstaticLibraries = libtinyasr-capture-fake.a\n"+
         "libraryPaths = \"$dir\"\n"
     )

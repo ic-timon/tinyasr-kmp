@@ -1,9 +1,9 @@
-package tinyasr.audio.consumer.proposal
+package io.github.ictimon.tinyasr.audio.consumer.proposal
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
-import tinyasr.proposal.*
-import tinyasr.audio.proposal.*
+import io.github.ictimon.tinyasr.proposal.*
+import io.github.ictimon.tinyasr.audio.proposal.*
 
 /** Host owns its explicit start action, permission UI and backend factory.
  * This compiles against the exact core contract; the recognizer is not run. */

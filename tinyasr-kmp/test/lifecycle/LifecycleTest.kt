@@ -1,9 +1,9 @@
-package tinyasr.internal.lifecycle
+package io.github.ictimon.tinyasr.internal.lifecycle
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import kotlin.test.*
-import tinyasr.internal.transport.*
+import io.github.ictimon.tinyasr.internal.transport.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LifecycleTest {

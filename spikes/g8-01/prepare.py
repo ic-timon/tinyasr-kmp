@@ -40,12 +40,12 @@ if not args.core_only:
             if not contract and tree != "test@jvm":
                 target = target / "data"
             target.mkdir(parents=True, exist_ok=True)
-            text = file.read_text().replace("tinyasr.audio", "tinyasr.audio.proposal")
-            text = text.replace("import tinyasr.", "import tinyasr.proposal.")
-            text = text.replace("import tinyasr.proposal.audio.", "import tinyasr.audio.")
+            text = file.read_text().replace("io.github.ictimon.tinyasr.audio", "io.github.ictimon.tinyasr.audio.proposal")
+            text = text.replace("import io.github.ictimon.tinyasr.", "import io.github.ictimon.tinyasr.proposal.")
+            text = text.replace("import io.github.ictimon.tinyasr.proposal.audio.", "import io.github.ictimon.tinyasr.audio.")
             if file.name in {"CaptureScope.kt", "WavSink.kt"}:
                 for name in ("PcmSource", "OwnedAudioInput", "AsrException"):
-                    text = text.replace(f"import tinyasr.proposal.{name}\n", "")
+                    text = text.replace(f"import io.github.ictimon.tinyasr.proposal.{name}\n", "")
             if file.name == "CaptureScope.kt":
                 text = text.replace(") : Microphone, OwnedAudioInput {", ") : Microphone {")
                 text = text.replace("private val captureChunks: Flow<PcmChunk>", "override val chunks: Flow<PcmChunk>")
