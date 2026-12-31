@@ -13,6 +13,38 @@ tasks:
       sourceDir: ${module.rootDir}/../.native-input/source
       target: macos-arm64
       outputDir: ${taskOutputDir}/native
+  nativeIosArm64:
+    action: !tinyasr.build.buildIosNative
+      script: ${module.rootDir}/../native-build/apple-mobile.py
+      baseBuilder: ${module.rootDir}/../native-build/build.py
+      archiveAttestations: ${module.rootDir}/../native-build/apple-mobile-attestations.json
+      mobileLock: ${module.rootDir}/../native-build/apple-mobile.lock.json
+      upstreamLock: ${module.rootDir}/../upstream.lock
+      toolchainLock: ${module.rootDir}/../toolchain.lock.json
+      rustToolchain: ${module.rootDir}/../rust-toolchain.toml
+      sourceDir: ${module.rootDir}/../.native-input/source
+      target: ios-arm64
+      outputDir: ${taskOutputDir}/native
+  registerIosArm64Cinterop:
+    action: !tinyasr.build.registerMacCinterop
+      nativeDir: ${tasks.nativeIosArm64.action.outputDir}
+      definition: ${taskOutputDir}/tinyasr.def
+  nativeIosSimulatorArm64:
+    action: !tinyasr.build.buildIosNative
+      script: ${module.rootDir}/../native-build/apple-mobile.py
+      baseBuilder: ${module.rootDir}/../native-build/build.py
+      archiveAttestations: ${module.rootDir}/../native-build/apple-mobile-attestations.json
+      mobileLock: ${module.rootDir}/../native-build/apple-mobile.lock.json
+      upstreamLock: ${module.rootDir}/../upstream.lock
+      toolchainLock: ${module.rootDir}/../toolchain.lock.json
+      rustToolchain: ${module.rootDir}/../rust-toolchain.toml
+      sourceDir: ${module.rootDir}/../.native-input/source
+      target: ios-simulator-arm64
+      outputDir: ${taskOutputDir}/native
+  registerIosSimulatorArm64Cinterop:
+    action: !tinyasr.build.registerMacCinterop
+      nativeDir: ${tasks.nativeIosSimulatorArm64.action.outputDir}
+      definition: ${taskOutputDir}/tinyasr.def
   nativeAndroidArm64:
     action: !tinyasr.build.buildNative
       script: ${module.rootDir}/../native-build/build.py
@@ -55,6 +87,8 @@ tasks:
 commands:
   - checkBootstrap
   - nativeMacArm64
+  - nativeIosArm64
+  - nativeIosSimulatorArm64
   - nativeAndroidArm64
   - nativeAndroidX64
   - packageAndroid
@@ -70,3 +104,9 @@ generated:
     - defFile: ${tasks.registerMacCinterop.action.definition}
       fragment:
         modifier: "@macosArm64"
+    - defFile: ${tasks.registerIosArm64Cinterop.action.definition}
+      fragment:
+        modifier: "@iosArm64"
+    - defFile: ${tasks.registerIosSimulatorArm64Cinterop.action.definition}
+      fragment:
+        modifier: "@iosSimulatorArm64"

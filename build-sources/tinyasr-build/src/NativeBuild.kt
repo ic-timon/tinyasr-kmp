@@ -34,6 +34,34 @@ fun buildNative(
     check(process.waitFor() == 0) { "Native build failed for $target; inspect pinned inputs and use a fresh build directory for stale or damaged outputs" }
 }
 
+// Separate Apple-mobile identity domain; G2 native builder/lock bytes stay
+// unchanged. Until archive identities are independently reviewed, each
+// normal candidate build independently recompiles before cached reuse.
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
+fun buildIosNative(
+    @Input script: Path,
+    @Input baseBuilder: Path,
+    @Input archiveAttestations: Path,
+    @Input mobileLock: Path,
+    @Input upstreamLock: Path,
+    @Input toolchainLock: Path,
+    @Input rustToolchain: Path,
+    @Input sourceDir: Path,
+    target: String,
+    @Output outputDir: Path,
+) {
+    val parent = script.toAbsolutePath().normalize().parent
+    check(baseBuilder.toAbsolutePath().normalize() == parent.resolve("build.py"))
+    check(archiveAttestations.toAbsolutePath().normalize() == parent.resolve("apple-mobile-attestations.json"))
+    check(mobileLock.toAbsolutePath().normalize() == parent.resolve("apple-mobile.lock.json"))
+    val process = ProcessBuilder(
+        "python3", script.toString(), "--upstream-lock", upstreamLock.toString(),
+        "--toolchain-lock", toolchainLock.toString(), "--rust-toolchain", rustToolchain.toString(),
+        "build", "--source", sourceDir.toString(), "--target", target, "--output", outputDir.toString(),
+    ).inheritIO().start()
+    check(process.waitFor() == 0) { "iOS native build/link failed for $target; inspect pinned inputs" }
+}
+
 // Toolchain 0.15 requires an exact declared @Output file for generated
 // cinteropDefinitions; a child path of an output directory is not enough.
 @TaskAction
