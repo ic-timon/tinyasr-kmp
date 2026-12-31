@@ -1,5 +1,8 @@
 # Kotlin/Wasm automatic model-set development slice
 
+Historical Auto evidence. Current context and explicit optional TinyPar
+support: [Web context/TinyPar](../g5-04-web-context/README.md).
+
 Related #40, #25 and #41. Explicit browser host configuration, the common
 model graph, and the same task API as JVM/Native:
 

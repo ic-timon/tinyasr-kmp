@@ -97,7 +97,7 @@ private suspend fun runSmoke() = coroutineScope {
             }
         })
         check(runCatching { asr.transcribe(single,Language.auto()) }.exceptionOrNull() is AsrException.Unsupported)
-        check(runCatching { asr.recognize(single,Language.English,StreamingOptions(context=RecognitionContext(title="test"))).toList() }.exceptionOrNull() is AsrException.Unsupported)
+        check(runCatching { asr.recognize(single,Language.English,StreamingOptions(context=RecognitionContext(title="x\u0000"))).toList() }.exceptionOrNull() is AsrException.InvalidInput)
         check(starts==0)
         val file=asr.transcribe(single,Language.English)
         check(file.completion==Completion.SPEECH && file.units.size==17 && starts==1)

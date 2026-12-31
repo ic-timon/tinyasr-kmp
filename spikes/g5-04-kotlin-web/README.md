@@ -1,5 +1,9 @@
 # Typed Kotlin/Wasm browser SDK development slice (Related #40)
 
+Historical first-slice evidence. Current context support is covered by
+[Web context/TinyPar](../g5-04-web-context/README.md); the smoke now uses
+invalid context (rather than valid-but-unsupported) for the preclaim check.
+
 This is Kotlin **wasmJs**, not JS-IR. The ordinary Kotlin consumer in
 [Main.kt](Main.kt) uses the same public PCM, task, result, Flow and
 lifecycle types as the native/JVM SDK, without friend access.

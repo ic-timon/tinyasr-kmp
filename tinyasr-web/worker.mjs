@@ -100,6 +100,35 @@ function closeAll() {
     for (const [n,h] of handles) if (["live","file"].includes(h.kind)) closeHandle(n);
     for (const [n] of handles) closeHandle(n);
 }
+function contextInput(context) {
+    if(context==null) return {fields:[null,null,null],score:0};
+    requireProtocol(context && typeof context==="object" && Number.isFinite(context.score) &&
+        Number.isFinite(Math.fround(context.score)), "invalid context score");
+    const fields=["title","description","caption"].map(key=>{
+        const value=context[key];
+        if(value==null) return null;
+        requireProtocol(typeof value==="string" && value.length<=4096 && !value.includes("\0"),"invalid context field");
+        // Reject lone UTF-16 surrogates before TextEncoder could replace them;
+        // preserve valid U+FEFF and supplementary characters verbatim.
+        for(let i=0;i<value.length;i++) {
+            const c=value.charCodeAt(i);
+            if(c>=0xd800 && c<=0xdbff) {
+                const low=value.charCodeAt(++i);
+                requireProtocol(low>=0xdc00 && low<=0xdfff,"invalid context Unicode");
+            } else requireProtocol(c<0xdc00 || c>0xdfff,"invalid context Unicode");
+        }
+        const bytes=encoder.encode(value);
+        requireProtocol(bytes.length<=4096,"invalid context UTF-8");
+        const terminated=new Uint8Array(bytes.length+1); terminated.set(bytes);
+        return terminated;
+    });
+    return {fields,score:context.score};
+}
+function contextPointers(fields,block) {
+    const run=(i,args)=>i===fields.length?block(...args):fields[i]===null
+        ?run(i+1,[...args,0]):allocated(fields[i],p=>run(i+1,[...args,p]));
+    return run(0,[]);
+}
 async function dispatch(op, data) {
     requireProtocol(data && typeof data === "object", "invalid request data");
     if (op === "init") {
@@ -120,10 +149,17 @@ async function dispatch(op, data) {
     if (op === "openModel") {
         requireProtocol(handles.size < 10 && [...handles.values()].filter(h => h.kind === "model").length < 2, "model or handle limit");
         const asr = await checkedBlob(data.asr), vad = await checkedBlob(data.vad);
-        requireProtocol(asr.length + vad.length <= MAX_BLOB, "model byte budget exceeded");
+        const paragraph = data.paragraph == null ? null : await checkedBlob(data.paragraph);
+        requireProtocol(asr.length + vad.length + (paragraph?.length || 0) <= MAX_BLOB, "model byte budget exceeded");
         const p = allocated(asr, (a, an) => allocated(vad, (v, vn) =>
             withError((err,n) => api.tinyasr_load(a,an,v,vn,err,n))));
         try {
+            // Model is private and has no children yet. Never mutate optional
+            // paragraph configuration on a shared/active model.
+            if (paragraph) allocated(paragraph,(ptr,n)=>allocated(new Uint8Array(512),(err,en)=>{
+                if(api.tinyasr_set_para(p,ptr,n,err,en)!==1)
+                    modelError(text(err,en-1)||"paragraph model rejected");
+            }));
             const count = api.tinyasr_lang_count(p) >>> 0;
             if (!count || count > 4096) throw new WebAssembly.RuntimeError("invalid native language count");
             const languages = Array.from({length:count}, (_,i) => text(api.tinyasr_lang(p,i),128));
@@ -182,10 +218,17 @@ async function dispatch(op, data) {
         requireProtocol(handles.size < 10 && ["live","file"].includes(data.mode) &&
             typeof data.language === "string" && m.languages.includes(data.language) &&
             Number.isInteger(data.beam) && data.beam >= 0 && data.beam <= 64, "invalid task options");
+        const context=contextInput(data.context);
         const lang = encoder.encode(data.language + "\0");
-        const p = allocated(lang, l => withError((err,n) => data.mode === "live"
-            ? api.tinyasr_session_new(m.pointer,l,api.tinyasr_clock(),data.beam,0,err,n)
-            : api.tinyasr_file_new(m.pointer,l,data.beam,err,n)));
+        const p = allocated(lang, l => contextPointers(context.fields,(title,description,caption)=>{
+            const ptr=withError((err,n) => data.mode === "live"
+                ? api.tinyasr_session_new(m.pointer,l,api.tinyasr_clock(),data.beam,0,err,n)
+                : api.tinyasr_file_new(m.pointer,l,data.beam,err,n));
+            // Always set/clear only this new task, before any PCM.
+            const set=data.mode==="live"?api.tinyasr_session_set_context:api.tinyasr_file_set_context;
+            set(ptr,title,description,caption,context.score);
+            return ptr;
+        }));
         const h = id();
         handles.set(h, {kind:data.mode, pointer:p, owner:data.model, finished:false, drained:false, needsDrain:false});
         return {handle:h};
