@@ -232,3 +232,8 @@ and ASan/UBSan; no models, upstream fetches or real ABI proof. For the
 separate authorized local exact-header test, use `--header
 /path/to/pinned/include/tinyasr.h`, which verifies the upstream SHA256.
 Never include the synthetic header or stub in production/native builds.
+
+For the still-unverified physical ARM64 leg, see the separate
+[dedicated handset preparation and approval gate](PHYSICAL.md).
+This is an offline-only checker and guarded prospective operator
+runbook; it does not remove or bypass the emulator-only guards.
