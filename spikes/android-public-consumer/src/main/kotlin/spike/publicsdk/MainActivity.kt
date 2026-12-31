@@ -65,11 +65,18 @@ private suspend fun runFixture(appRoot: File): String {
         ModelFile("vad", 2204103, "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"),
         ModelFile("lid", 4443098, "fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc"),
     ))
-    val installed = ModelStore(storeRoot.canonicalPath).install(manifest, mapOf(
-        "asr" to ModelInput.LocalFile(File(inputs, "en-es-it-pt.tzf").absolutePath),
-        "vad" to ModelInput.LocalFile(File(inputs, "silero_vad.onnx").absolutePath),
-        "lid" to ModelInput.LocalFile(File(inputs, "tinylid.bin").absolutePath),
-    ), revision)
+    val store = ModelStore(storeRoot.canonicalPath)
+    val installed = try {
+        store.open(manifest, revision)
+    } catch (_: AsrException.ModelMissing) {
+        // First use only: install takes an exclusive revision directory;
+        // an incomplete/corrupt existing revision is never replaced.
+        store.install(manifest, mapOf(
+            "asr" to ModelInput.LocalFile(File(inputs, "en-es-it-pt.tzf").absolutePath),
+            "vad" to ModelInput.LocalFile(File(inputs, "silero_vad.onnx").absolutePath),
+            "lid" to ModelInput.LocalFile(File(inputs, "tinylid.bin").absolutePath),
+        ), revision)
+    }
     val fixture = File(inputs, "en.f32le")
     check(fixture.length() == 482560L)
     val data = fixture.readBytes()
