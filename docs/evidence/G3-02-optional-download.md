@@ -92,3 +92,38 @@ disk exhaustion), no new asset/network/download. Android/Wasm gzip/model
 actuals Unsupported, other hosts unverified, host HTTP integration,
 publication/device and remaining G3 gates unchanged. Provisional provider
 API, no freeze.
+
+## Independent review correction: committed origin provenance
+
+Commit `6ff9c8d4a32676817f32147fa6e206734ad66113`. Reviewer reproduced a
+downloaded tiny revision accepted as a legacy offline cache hit after only
+its source receipt was removed; a changed requested source was then also
+accepted without fetch. Corrected: true legacy/ordinary offline installs
+retain exact base manifest and exclusive `ready`; downloaded installs
+commit exclusive `ready-download` and bind exact source receipt byte count
+and SHA256 into the installed manifest. Both ready kinds or an unexpected
+source receipt on offline origin fail closed. Downloaded missing/altered
+receipt is ModelCorrupt on ordinary open and cache lookup; intact but
+different requested source is ModelRevisionMismatch. Legitimate prior
+offline install still reuses verified decoded bytes without source
+provenance assertion or fetch. No migration of unmerged experimental
+download directories, no stronger hostile-writer claim.
+
+Actual bounded fresh Mac JVM and Native public sample repeated PASS with
+own synthetic receipt changed then removed, ordinary open plus same/changed
+source rejected, genuine offline install reuse, and actual existing English
+FILE/LIVE. One new deterministic common regression, **69/69 common**, actual
+Native **74/74**, unchanged CI 28/28 evidence. Corrected verified JAR
+1,275,921 bytes SHA256
+`c1d9467c42427c0aea25d8161a3ef5faec531703bb0d09295d858839dc1dd933`;
+Native main KLIB 287,240 bytes SHA256
+`163f1e5111dac4336d55c2b65ab838931a9494077471cd7356272d7fc4342e38`.
+Cinterop, native archive and decoded hashes unchanged. Actual corrected
+download receipts on both targets retain SHA256
+`f7f7a1336ee59783510378f3aff83999dfe1ec31774e24260cde8d2cf5c659b6`;
+new bound installed manifest SHA256
+`f6402f237793373f9037283216eee71e482b10e187bc852014911fefb3fb23e6`.
+Real pack has only ready-download, offline synthetic has only ready and no
+source receipt, deliberately damaged synthetic has no source receipt but
+retains ready-download and is rejected. No .part residue, no new assets,
+network, or other behavior changes.
