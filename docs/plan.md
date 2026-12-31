@@ -334,6 +334,8 @@ tinyasr-kmp/
 
   **维护者 2026-12-31 13:46 UTC+08 批准的验收方向**：同设备以独立 C 与实际 JNI 的完整 V2 调用/事件链严格一致为 transport gate；跨平台另设多语种真实语料与人类参考的 CER/WER、时间戳对齐覆盖率/误差、partial/EOU/事件顺序和 tail 量化验收，不把 Mac 模型输出视为人工真值。具体语料、分层、指标阈值与 holdout 方案仍须另行审定；在此之前保持原严格 cross-host comparator/阻塞结果，不把已观察到的粤语文本差异或时间差变成通过，也不改 CI 或解锁依赖。实际 arm64 真机及 x86_64 模拟器仍必须运行。见 [跨平台量化验收草案及现有历史证据](evidence/G2-06-quality-protocol.md)。
 
+  **2026-12-31 14:01 UTC+08 标定目标**：维护者批准先按 en/zh/yue 每种语言 ≥120 条独立语句、≥20 个已验证 speaker、≥100 条无语音候选，clean WER/CER 15%/15%/25%、noisy 25%/25%/35% 作标定目标，时间/事件/静音分别核验；正式阈值与 holdout 审定仍待标定结果，目标不是现行通过线。先核实公开来源及逐条许可、身份/会话与语料分布、成本；FLEURS 现有 dev metadata 可供小规模读语音标定准备，但没有 speaker/session、声学条件或人工时间标注，不能当作代表性 holdout。新资产/下载须另授权，#19 真机与原严格 comparator 保持。见 [语料预注册与取得方案](evidence/G2-06-corpus-prereg.md)。
+
 - **G2-07 小型开发者样例**：外部录音/PCM 输入，示例仅负责平台采集或解码；SDK 不依赖 UI。验收：使用少量公开 API，无须进入私有实现；Kotlin Toolchain 工程和独立 Gradle 消费项目均能用本地发布产物在干净环境集成。
 
 **G2 通过条件**：Android、JVM/macOS ARM64 与 macOS Native 的真实行为通过；构建/包装证据分开。此时可由负责人决定是否形成首个 preview。

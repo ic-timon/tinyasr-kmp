@@ -266,3 +266,27 @@ CC BY-SA 4.0 with [attribution](results/NOTICE.md); retain locally,
 do not commit or upload raw report. See the
 [corpus/metric proposal and actual observations](../../docs/evidence/G2-06-quality-protocol.md).
 No policy, real-device, acceptance or support claim.
+
+
+### Metadata-only corpus calibration preparation
+
+Owner approved the corpus sizing and clean/noisy WER/CER as
+calibration goals only (2026-12-31 14:01 UTC+08). No new audio,
+speaker counts, actual result, finalized threshold or holdout
+approved. Use the existing pinned G0-04 **metadata only**:
+
+    work=$(mktemp -d /tmp/tinyasr-prereg.XXXXXX)
+    python3 corpus_prereg.py --api /path/to/already-verified/fleurs-pinned.json --card /path/to/already-verified/fleurs-card.md --tsv-dir /path/to/already-verified/dev-tsvs --output "$work/metadata-plan.json"
+
+The actual fixed local FLEURS card/API + three dev TSVs produce
+36 candidate rows with source locators/hashes, no raw transcript,
+identity guesses or audio. Inspect rights/content and obtain separate
+authorization before any new acquisition. Test TSV/audio never
+read. A future locally prepared versioned **declared draft** manifest
+can be checked structurally (schema documented in evidence):
+
+    python3 corpus_prereg.py --validate-draft "$work/draft.json" --output "$work/draft-structure.json"
+
+This cannot attest speakers/rights/actual bytes, observe a run, or
+approve acceptance. All new manifest tests use synthetic data. See
+[metadata/rights/size evidence and blocked gates](../../docs/evidence/G2-06-corpus-prereg.md).

@@ -203,7 +203,17 @@ schedule acceptance not proved. No wall-clock latency or human time
 annotation. Current results remain historical diagnostic failures/
 incompleteness, not a pass under either proposed quality limit.
 
-## Proposed fresh corpus and preregistration (not approved)
+## Fresh corpus and preregistration (calibration target only)
+
+**2026-12-31 14:01 UTC+08 update:** Timon approved the sample-count
+and numeric accuracy values below *as calibration targets*, not formal
+acceptance thresholds, permission to acquire new assets or a corpus
+holdout claim. Concrete sample rights, metadata and availability,
+actual calibration results and preregistered final thresholds remain
+separate gates. See the [actual metadata-only preparation and next
+approval scope](G2-06-corpus-prereg.md). The remaining timing/event/
+silence candidate limits below are still proposals, measured
+separately; no gate changes.
 
 Before inspecting future held-out outputs, freeze a versioned corpus
 manifest and scoring protocol, including language-specific reference
@@ -218,7 +228,7 @@ first pilot and holdout:
 | No speech | At least 100 no-speech clips (2–30s per condition where possible), synthetic zero and independently licensed non-speech environmental recordings; count transient + final false positives and EOU separately. |
 | Time annotation | Independently annotate actual speech/word or sentence/utterance boundary at supported unit granularity on >=30 samples/language spanning conditions; consensus and uncertainty, no fake Mandarin/Cantonese character-level alignment. EOU reference pauses/end-of-turn labels separate from word times. |
 
-This is a sizing proposal only. First confirm availability/permissions,
+This is an approved calibration sizing target only, not a selected or acquired corpus. First confirm availability/permissions,
 and budget; no downloads, scraping or new model distribution
 authorized. Require exact source revision, per-item license (including
 underlying text rights), attribution, reference bytes/PCM/chunk
@@ -239,8 +249,9 @@ unsupported evidence, not synthetic replacements.
 
 ### Candidate numerical gates for calibration/owner review only
 
-These are proposed engineering budgets, not measured accuracy
-targets, not active PASS/FAIL thresholds and not derived merely by
+The listed clean/noisy accuracy values are approved as calibration
+targets only; other numerical values remain proposed engineering
+budgets. None is an active PASS/FAIL threshold and not derived merely by
 setting limits to 40ms/160ms observations. A separate calibration
 corpus can inform review; freeze chosen limits *before* independent
 held-out runs. Poor/insufficient calibration changes scope or
