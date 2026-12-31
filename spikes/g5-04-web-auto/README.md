@@ -62,9 +62,16 @@ KLIB publication and both independent consumer compile/link passed:
 
 | Artifact | Bytes | SHA256 |
 |---|---:|---|
-| Kotlin/Wasm KLIB | 371685 | `516c2a8da5aa5aa160467adc7eaf0b1291cc089d66eb5f094179ca8b5cea130b` |
-| Catalog app.wasm | 3145125 | `7d537ce9c16fb2fa3cadbcb4e0efef5e5249dfb4e463660425200f561976dc60` |
-| Single-pack regression app.wasm | 3091900 | `a17544ac9d90c6e9cfb2164526b2679d654b24c68f5be26f3aff086ae4612830` |
+| Kotlin/Wasm KLIB | 372348 | `f5e0186b834fda6ee04acdf998352addecfcac7672e2575dbc93ff446194fc4e` |
+| Catalog app.wasm | 3148080 | `9c8d602db8bb82c825b64342b8adf995c8d48b612bc583776014c156ea05d147` |
+| Prior single-pack regression app.wasm | 3091900 | `a17544ac9d90c6e9cfb2164526b2679d654b24c68f5be26f3aff086ae4612830` |
+
+All resolved ASR/VAD manifests now validate before any detector I/O.
+Malformed language in a later pack rejects with InvalidInput, zero
+source calls and zero Worker constructor admissions (test-only trap).
+LID client and Worker reject shared-buffer PCM, keeping the same owned
+ArrayBuffer boundary as recognition push; inert Node client probe
+confirmed rejection without an admitted Worker request.
 
 Actual Chromium catalog smoke: detector only (two source calls for
 VAD/LID) at startup. Existing English FILE Auto timed units exactly
@@ -77,11 +84,11 @@ Exactly four explicit source calls in total, one per pinned decoded
 VAD/LID/Latin/Mandarin asset. Supported detector, high-confidence
 constraint, unsupported candidate before source consumption, explicit
 fallback matching exact units, and EOF silence exercised. The
-single-pack actual browser regression also passed FILE17/LIVE17,
+single-pack actual browser regression at the preceding code revision also passed FILE17/LIVE17,
 two source calls, cancellation before subsequent admission, reuse and
 unsupported behavior. Fixtures attribution:
 [NOTICE](../../tests/fixtures/NOTICE.md).
-Existing safe `ci/validate.py common-test` passed 79/79 actual common
+Existing safe `ci/validate.py common-test` before the narrow browser-only corrections passed 79/79 actual common
 JVM tests (no additional native runtime claim). No ASR-quality benchmark.
 
 #40/#25/#41 and fresh-built #30 remain open.

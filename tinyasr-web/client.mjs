@@ -69,7 +69,7 @@ export class WorkerClient {
         return this.request("openLid",{lid,vad},[lid.bytes,vad.bytes]);
     }
     detect(handle,pcm,candidates) {
-        if (!(pcm instanceof Float32Array) || pcm.length<1 || pcm.length>480000 ||
+        if (!(pcm instanceof Float32Array) || !(pcm.buffer instanceof ArrayBuffer) || pcm.length<1 || pcm.length>480000 ||
             pcm.byteOffset!==0 || pcm.byteLength!==pcm.buffer.byteLength)
             return Promise.reject(new WorkerFailure("protocol","invalid LID PCM"));
         return this.request("detect",{handle,pcm,candidates},[pcm.buffer]);

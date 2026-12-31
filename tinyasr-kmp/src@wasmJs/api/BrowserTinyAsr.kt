@@ -280,7 +280,11 @@ suspend fun openTinyAsr(config:BrowserModelSetConfig):TinyAsr {
     if(resolved.any { p->p.assets.any { it.role==ModelRole.PARAGRAPH } })
         throw AsrException.Unsupported("browser paragraph model unavailable")
     val plain=resolved.map { p->
-        ModelPack(p.revision,p.languages,p.assets.filter { it.role in setOf(ModelRole.ASR,ModelRole.VAD) })
+        ModelPack(p.revision,p.languages,p.assets.filter { it.role in setOf(ModelRole.ASR,ModelRole.VAD) }).also { pack ->
+            // Validate every declared language/role manifest before even
+            // creating the detector host; actual model metadata stays lazy.
+            ModelManifest(pack.revision,pack.languages,pack.assets.map { it.file() })
+        }
     }
     val byLanguage=plain.flatMap { p->p.languages.map { it to p } }.toMap()
     val first=resolved.first()

@@ -22,6 +22,10 @@ private external fun pcmSample(pcm: JsAny,i: Int): Float
 private external fun succeeded(en:String,zh:String,calls:Int)
 @JsFun("(message)=>{globalThis.workerSmoke={ok:false,error:message};}")
 private external fun failed(message:String)
+@JsFun("() => {const original=globalThis.Worker;let count=0;globalThis.Worker=class {constructor(){count++;throw Error('unexpected Worker admission');}};return {restore:()=>{globalThis.Worker=original;return count;}};}")
+private external fun guardWorkerForTest():JsAny
+@JsFun("(guard)=>guard.restore()")
+private external fun restoreWorkerForTest(guard:JsAny):Int
 
 fun main() {
     MainScope().launch {
@@ -54,6 +58,12 @@ private suspend fun runSmoke() = coroutineScope {
             val path=when(asset){latin->"/asr-gzip";mandarin->"/zh-gzip";vad->"/vad-gzip";lid->"/lid-gzip";else->error("wrong asset")}
             BrowserBytes.fromBlob(fetchBlob(path).await<JsAny>())
         },cacheNamespace="typed-catalog-smoke",cachePolicy=BrowserCachePolicy.Required)
+    val malformed=ModelPack("web-malformed",listOf(LanguageCode("bad!")),listOf(mandarin),listOf(common))
+    val guard=guardWorkerForTest()
+    try {
+        check(runCatching {openTinyAsr(config.copy(models=ModelSet.auto(latinPack,malformed)))}.exceptionOrNull() is AsrException.InvalidInput)
+        check(calls.isEmpty())
+    } finally {check(restoreWorkerForTest(guard)==0)}
     suspend fun load(url:String,sha:String):FloatArray {
         val pcm=fetchPcm(url,sha).await<JsAny>()
         return FloatArray(pcmSize(pcm)){pcmSample(pcm,it)}

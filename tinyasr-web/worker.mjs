@@ -160,7 +160,8 @@ async function dispatch(op, data) {
     }
     if (op === "detect") {
         const h=handle(data.handle,"lid");
-        requireProtocol(data.pcm instanceof Float32Array && data.pcm.length>0 && data.pcm.length<=480000 &&
+        requireProtocol(data.pcm instanceof Float32Array && data.pcm.buffer instanceof ArrayBuffer &&
+            data.pcm.length>0 && data.pcm.length<=480000 &&
             Array.isArray(data.candidates) && data.candidates.length>0 && data.candidates.length<=4096 &&
             data.candidates.every(v=>typeof v==="string" && /^[A-Za-z0-9_-]{1,128}$/.test(v)), "invalid LID input");
         for(const v of data.pcm) requireProtocol(Number.isFinite(v)&&v>=-1&&v<=1,"invalid LID PCM");
