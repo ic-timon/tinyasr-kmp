@@ -58,9 +58,15 @@ Actual clean `gradle --no-daemon --offline -Duser.home=<scratch>
 -Pandroid.builder.sdkDownload=false -PfixtureRepo=<final> assembleDebug`
 36/36 tasks executed, including compileDebugKotlin, exit0. Network denial
 except localhost Gradle lock/daemon. Scratch debug signature only.
-Actual final APK 5,866,806 bytes SHA256
-`f07e2b6157989e4b16dc53d7f2c8e75ccc8c88085bcf5fd682140e7899fa7fe0`;
-same bytes as prior explicit-pin builds.
+Actual final corrected sample APK 5,866,820 bytes SHA256
+`61eead20b792c4086b21e24f9f0fc0695d8d529e7d098eb025fdf710cead8588`.
+Review correction `faa102bc5cb901770f329f2fe6abb27da78ada4c` reopens a
+verified installed revision on subsequent clicks; only ModelMissing falls
+back to the existing exclusive install, never overwrite/repair. Earlier
+first-use-only sample APK was 5,866,806 bytes, SHA
+`f07e2b6157989e4b16dc53d7f2c8e75ccc8c88085bcf5fd682140e7899fa7fe0`.
+Corrected independent clean build 36/36 tasks again, unchanged staged AAR
+and native payloads; rerun behavior prepared, not device-observed.
 
 | ABI | Exact shared SHA256 | APK stored data offset |
 |---|---|---:|

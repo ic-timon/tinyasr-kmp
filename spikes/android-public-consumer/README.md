@@ -55,7 +55,9 @@ For that future test, the host must supply the already locked public fixture
 files to this sample's private `filesDir/tinyasr-input/` using an approved
 explicit-target staging procedure: `en-es-it-pt.tzf`, `silero_vad.onnx`,
 `tinylid.bin`, `en.f32le`. The sample verifies model sizes/SHA through
-ModelStore and PCM SHA before use. No assets bundled. Only after host
+ModelStore and PCM SHA before use. Subsequent runs reopen the verified
+installed revision; only a missing revision attempts exclusive install,
+never repair or overwrite existing data. No assets bundled. Only after host
 staging and user confirmation, open the sample and click **Run offline
 fixture**; expect successful local FILE/LIVE and Auto matching FILE
 units, or typed non-completion. No automatic start, mic/network/storage
