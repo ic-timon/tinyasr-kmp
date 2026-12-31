@@ -31,6 +31,14 @@ private object NativeModelFs : ModelFs {
 
     override fun read(path: String): StoreReader {
         checkDirectory(parent(path))
+        // Reject a stable special file before its open can invoke device-
+        // specific behavior. The post-open fstat still checks the handle.
+        memScoped {
+            val details = alloc<stat>()
+            if (lstat(path, details.ptr) != 0) failure()
+            if ((details.st_mode.toInt() and S_IFMT) != S_IFREG)
+                throw AsrException.ModelUnavailable("model file must be regular and not a symlink")
+        }
         val fd = open(path, O_RDONLY or O_NOFOLLOW or O_NONBLOCK)
         if (fd < 0) failure()
         try {
