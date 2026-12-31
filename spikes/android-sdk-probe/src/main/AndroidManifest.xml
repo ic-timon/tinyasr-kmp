@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Explicit instrumentation only. No startup Activity, permission,
+         mic, background service or implicit recognition. -->
+    <application android:label="TinyASR SDK private fixture probe" android:allowBackup="false" />
+    <instrumentation android:name=".SdkProbe" android:targetPackage="spike.sdkprobe"
+        android:functionalTest="true" android:handleProfiling="false" />
+</manifest>
