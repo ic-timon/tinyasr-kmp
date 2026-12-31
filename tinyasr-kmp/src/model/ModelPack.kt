@@ -81,7 +81,15 @@ fun interface ModelSource {
 class ModelSet private constructor(internal val resolved: List<ResolvedPack>, internal val sources: Map<PackAsset, ModelSource>) {
     companion object {
         /** No guessed language priority, one compatible shared VAD/LID. */
-        fun auto(vararg packs: ModelPack): ModelSet {
+        fun auto(vararg packs: ModelPack): ModelSet = auto(*packs, shared = emptyList())
+
+        /** Apply additional explicit shared-only dependencies to every
+         * language owner without rewriting the root pack descriptor. */
+        fun auto(vararg packs: ModelPack, shared: List<ModelPack>): ModelSet {
+            val additional = shared.toList()
+            if (additional.size > 128 || additional.any { it.languages.isNotEmpty() } ||
+                additional.map { it.revision }.distinct().size != additional.size)
+                throw AsrException.InvalidInput("invalid shared model dependencies")
             if (packs.isEmpty() || packs.size > 128)
                 throw AsrException.InvalidInput("invalid model set")
             val identities = mutableMapOf<String, ModelPack>()
@@ -113,6 +121,7 @@ class ModelSet private constructor(internal val resolved: List<ResolvedPack>, in
                 val assets = linkedMapOf<ModelRole, PackAsset>()
                 val visited = mutableSetOf<String>()
                 visit(pack, emptySet(), visited, assets)
+                for (dependency in additional) visit(dependency, setOf(pack.revision), visited, assets)
                 if (ModelRole.VAD !in assets || ModelRole.LID !in assets)
                     throw AsrException.ModelMissing("automatic set requires explicit VAD and LID dependencies")
                 val graph = visited.sorted()

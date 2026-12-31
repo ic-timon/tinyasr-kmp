@@ -30,7 +30,7 @@ class PackTests(unittest.TestCase):
     def test_unknown_or_duplicate_selection_refused(self):
         with tempfile.TemporaryDirectory(prefix="tinyasr-web-pack-test-", dir="/tmp") as root:
             output = Path(root)/"weights"
-            for selection in ([], ["common"], ["latin","latin"], ["unknown"]):
+            for selection in ([], ["common"], ["paragraph"], ["latin","latin"], ["unknown"]):
                 with self.assertRaisesRegex(ValueError, "distinct language"):
                     packs.stage(Path(root)/"absent-models", output, selection)
                 self.assertFalse(output.exists())
@@ -39,6 +39,8 @@ class PackTests(unittest.TestCase):
         self.assertEqual(packs.WEB["common"][2], ("silero_vad.onnx.gz","tinylid.bin.gz"))
         self.assertIn("dependencies = listOf(CommonPack)", packs.descriptor("latin"))
         self.assertIn("tinyasr-model-common", packs.module("latin"))
+        self.assertEqual(packs.WEB["paragraph"][2], ("tinypar.tpar.gz",))
+        self.assertNotIn("dependencies = listOf(CommonPack)",packs.descriptor("paragraph"))
 
 
 if __name__ == "__main__":
