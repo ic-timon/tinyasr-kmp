@@ -126,7 +126,7 @@ internal class PublicUpdate(
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo) : TinyAsr {
+internal class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo, private val supportsContext: Boolean = true) : TinyAsr {
     private val transport = model.transport
     private val lidClasses = model.lidClasses.toList()
     private val owner = SessionOwner(transport, model.dispose)
@@ -199,6 +199,7 @@ internal class LocalTinyAsr(model: PlatformModel, private val info: TransportInf
     override fun transcribeChunks(audio: PcmSource, language: Language, options: TranscriptionOptions): Flow<TranscriptChunk> = collection {
         validateBeamWidth(options.beamWidth)
         validateContext(options.context)
+        if (!supportsContext && options.context != null) throw AsrException.Unsupported("context bias unavailable on this backend")
         taskInput(audio, language, LID_PREFIX_FRAMES) { selected, input ->
             var speech = false
             val code = selected.code
@@ -219,6 +220,7 @@ internal class LocalTinyAsr(model: PlatformModel, private val info: TransportInf
     override fun recognize(audio: AudioInput, language: Language, options: StreamingOptions): Flow<RecognitionUpdate> = collection {
         validateBeamWidth(options.beamWidth)
         validateContext(options.context)
+        if (!supportsContext && options.context != null) throw AsrException.Unsupported("context bias unavailable on this backend")
         taskInput(audio, language, AUTO_LIVE_PREFIX_FRAMES) { selected, input ->
             val reducer = RecognitionReducer()
             val code = selected.code

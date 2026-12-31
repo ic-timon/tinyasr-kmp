@@ -19,7 +19,10 @@ def main():
     for name in ("wasm","fixtures","browser-root","work"):
         p.add_argument("--"+name,type=Path,required=True)
     p.add_argument("--cache-models",type=Path,help="explicit verified gzip directory for G5-03 cache smoke")
+    p.add_argument("--typed-app",type=Path,help="explicit isolated compiled Kotlin/Wasm app for G5-04")
     a=p.parse_args()
+    if a.typed_app is not None and a.cache_models is None:
+        raise ValueError("typed app requires explicit pinned gzip fixtures")
     tmp=Path("/tmp").resolve();root=a.browser_root.resolve();work=a.work.absolute()
     if not root.is_relative_to(tmp) or not work.parent.resolve().is_relative_to(tmp) or work.exists() or work.is_symlink():
         raise ValueError("dedicated scratch only")
@@ -64,9 +67,21 @@ def main():
     if a.cache_models is not None:
         scripts["/smoke.mjs"]=ROOT/"spikes/g5-03-model-store/smoke.mjs"
         scripts["/model-store.mjs"]=ROOT/"tinyasr-web/model-store.mjs"
+    if a.typed_app is not None:
+        app=a.typed_app.resolve(strict=True)
+        if not app.is_relative_to(tmp):
+            raise ValueError("typed consumer must be built in scratch")
+        scripts["/smoke.mjs"]=ROOT/"spikes/g5-04-kotlin-web/entry.mjs"
+        scripts["/kotlin-bridge.mjs"]=ROOT/"tinyasr-web/kotlin-bridge.mjs"
+        scripts["/cancel-host.mjs"]=ROOT/"spikes/g5-04-kotlin-web/cancel-host.mjs"
+        for name in ("app.mjs","app.import-object.mjs","app.js-builtins.mjs","app.wasm"):
+            path=app/name
+            if path.is_symlink() or not path.is_file() or path.stat().st_size>16*1024*1024:
+                raise ValueError("invalid explicit compiled consumer artifact")
+            scripts["/"+name]=path
     for url,path in scripts.items():
         dest=work/path.name;shutil.copyfile(path,dest)
-        files[url]={"path":str(dest),"type":"text/html" if url=="/" else "text/javascript"}
+        files[url]={"path":str(dest),"type":"text/html" if url=="/" else "application/wasm" if url.endswith(".wasm") else "text/javascript"}
     env={"PATH":"/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin","HOME":str(work/"home"),
          "TMPDIR":str(work/"tmp"),"XDG_CACHE_HOME":str(work/"home/cache"),
          "PLAYWRIGHT_BROWSERS_PATH":str(work/"cache"),"PLAYWRIGHT_SKIP_BROWSER_GC":"1"}
