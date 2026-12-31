@@ -1,4 +1,4 @@
-package tinyasr.audio.proposal
+package tinyasr.audio
 
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong

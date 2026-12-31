@@ -1,12 +1,15 @@
-// Executable proposal semantics with injected fake backend; no OS adapter.
-package tinyasr.audio.proposal
+// Scoped capture lifecycle, independent of permission or OS backend.
+package tinyasr.audio
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import tinyasr.proposal.PcmChunk
-import tinyasr.proposal.PcmFormat
+import tinyasr.PcmChunk
+import tinyasr.PcmFormat
+import tinyasr.PcmSource
+import tinyasr.OwnedAudioInput
+import tinyasr.AsrException
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -207,7 +210,7 @@ suspend fun <T> withMicrophone(
 internal class ScopedMicrophone(
     private val backend: CaptureBackendSession,
     private val owner: Job,
-) : Microphone {
+) : Microphone, OwnedAudioInput {
     private val gate = Mutex()
     private val mutableState = MutableStateFlow(CaptureState(CapturePhase.Recording))
     override val state: StateFlow<CaptureState> = mutableState.asStateFlow()
@@ -295,7 +298,7 @@ internal class ScopedMicrophone(
             throw captureFailure((state.value.outcome as? CaptureOutcome.Aborted)?.reason ?: CaptureFault.ClosedBeforeEof)
     }
 
-    override val chunks: Flow<PcmChunk> = flow {
+    private val captureChunks: Flow<PcmChunk> = flow {
         // Guard on source object, not on the recognition task. A second
         // collection must not abort an already admitted first collector.
         val collector = currentCoroutineContext().job
@@ -398,6 +401,14 @@ internal class ScopedMicrophone(
             cleanup?.let(outgoing::addCleanupOnce)
             throw outgoing
         }
+    }
+
+    override val source: PcmSource = PcmSource.singleUse(captureChunks)
+    // The core and direct PCM readers share the exact same preclaim guard.
+    // Direct callers retain the capture-domain duplicate-attempt error.
+    override val chunks: Flow<PcmChunk> = source.chunks.catch {
+        if (it is AsrException.InputConsumed) throw captureFailure(CaptureFault.AlreadyConsumed)
+        throw it
     }
 
     override suspend fun stop() {

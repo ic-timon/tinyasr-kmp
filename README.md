@@ -14,6 +14,8 @@ Local SDK examples: [ModelStore](spikes/g3-01-model-store/README.md),
 [Auto language](spikes/g3-04-auto/README.md), and
 [task context / optional TinyPar](spikes/g3-05-context/README.md),
 [Android compile-only sample](spikes/android-public-consumer/README.md).
+The optional [audio module](tinyasr-audio/README.md) now compiles against
+the real core SDK; hardware factory registration remains separate.
 
 ## Build the foundation
 

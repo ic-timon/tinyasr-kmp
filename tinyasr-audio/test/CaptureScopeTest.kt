@@ -1,10 +1,10 @@
-package tinyasr.audio.proposal
+package tinyasr.audio
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.*
-import tinyasr.proposal.PcmChunk
+import tinyasr.PcmChunk
 import kotlin.test.*
 
 /** Synthetic PCM only. Never open a real device or request OS permission. */

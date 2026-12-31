@@ -1,4 +1,4 @@
-package tinyasr.audio.proposal
+package tinyasr.audio
 
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.test.runTest

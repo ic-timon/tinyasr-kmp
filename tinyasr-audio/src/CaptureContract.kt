@@ -1,10 +1,10 @@
-// PROPOSAL ONLY. Fake-backed lifecycle contract, not a microphone SDK.
-package tinyasr.audio.proposal
+// Optional scoped capture contract. Concrete hardware adapters remain separate.
+package tinyasr.audio
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import tinyasr.proposal.AudioInput
-import tinyasr.proposal.PcmChunk
+import tinyasr.AudioInput
+import tinyasr.PcmChunk
 
 /** Permission observation is not an authorization token or device availability. */
 enum class PermissionObservation { Granted, NotDetermined, Denied, Restricted, Unknown, NotApplicable }

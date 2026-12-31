@@ -1,9 +1,11 @@
-package tinyasr.audio.proposal
+package tinyasr.audio
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.onEach
 import kotlin.math.roundToInt
-import tinyasr.proposal.PcmChunk
+import tinyasr.PcmChunk
+import tinyasr.PcmSource
+import tinyasr.OwnedAudioInput
 
 /**
  * Explicit host-owned staging destination only. No implicit file paths,
@@ -139,8 +141,9 @@ internal suspend fun <T> withRecordingSink(
         val writer = WavWriter(destination)
         var deliveredFrames: Long? = null
         val result = withMicrophone(config) { mic ->
-            val recording = object : Microphone by mic {
-                override val chunks = mic.chunks.onEach { writer.append(it) }
+            val recording = object : Microphone by mic, OwnedAudioInput {
+                override val source = PcmSource.singleUse(mic.chunks.onEach { writer.append(it) })
+                override val chunks = source.chunks
             }
             val value = block(recording)
             deliveredFrames = (mic.state.value.outcome as? CaptureOutcome.Delivered)?.frames
