@@ -22,6 +22,7 @@ def main():
     audio.mkdir()
     for name in ("src", "src@macosArm64", "test"):
         shutil.copytree(AUDIO / name, audio / name)
+    shutil.copytree(AUDIO / "src@desktopMac", audio / "src", dirs_exist_ok=True)
     # Actual hardware target is opt-in. The default Native declaration is
     # explicitly unsupported, not an implementation used in this package.
     (audio / "src@macosArm64/MacCaptureUnavailable.kt").unlink()

@@ -27,7 +27,7 @@ if not args.core_only:
     # ownership seam (the G1-02 contract here is intentionally a stub).
     for tree, dest in (("src", "src"), ("test", "test"), ("test@jvm", "test@jvm")):
         for file in (root / "tinyasr-audio" / tree).glob("*.kt"):
-            if file.name == "MacMicrophone.kt":
+            if file.name in {"MacMicrophone.kt", "ForegroundAccessController.kt"}:
                 continue  # actual public factory and expect/actual gate, not archived stub
             # The archived JVM projection supports only its original scratch
             # WAV test, not production-only factory/packaged-runtime tests.

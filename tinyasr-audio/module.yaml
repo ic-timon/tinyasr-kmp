@@ -1,6 +1,8 @@
 product:
   type: kmp/lib
-  platforms: [jvm, macosArm64]
+  platforms: [jvm, android, macosArm64]
+aliases:
+  desktopMac: [jvm, macosArm64]
 dependencies:
   - ../tinyasr-kmp: exported
   - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2: exported
@@ -14,3 +16,9 @@ settings:
       version: 21
       selectionMode: javaHome
     release: 21
+  android:
+    namespace: io.github.ictimon.tinyasr.audio
+    minSdk: 23
+    compileSdk: 36
+    targetSdk: 36
+    buildToolsVersion: "36.0.0"

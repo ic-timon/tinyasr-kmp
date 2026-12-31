@@ -1,7 +1,7 @@
 # Optional tinyasr-audio module
 
 This is the optional, one-way `tinyasr-audio → tinyasr-kmp` production
-Kotlin module for JVM and macOS ARM64, compiled against the actual SDK.
+Kotlin module for JVM, macOS ARM64 and Android, compiled against the actual SDK.
 The owner-approved [G8-01 contract](../docs/audio-contract-proposal.md)
 scopes authorization, capture and stop/drain independently of inference.
 The core has no reverse audio dependency. The macOS ARM64 JVM
@@ -9,6 +9,8 @@ and Native candidates share the provisional public Mac host factory and
 authorization latch. JVM has opt-in local JAR packaging; Native hardware
 is an explicitly opted-in local KLIB producer. The normal Native
 data-plane build (without miniaudio) reports Unsupported at the factory.
+Android has a production API23 AudioRecord adapter and a compile-only
+local AAR/APK sample; actual Android device acceptance remains pending.
 Additional platforms remain separate. Import/build never queries
 permissions or opens devices.
 
@@ -67,6 +69,47 @@ Direct PCM collection uses the same claim; claiming it again is rejected
 without stopping its first collector. Custom capture adapters must return
 the same canonical nonreplayable SDK source for their entire attempt.
 The SDK cannot infer ownership of unrelated wrappers around a hot flow.
+
+## Android: foreground Activity host owns permissions
+
+```kotlin
+val access = AndroidMicrophoneAccess()
+val micHost = createAndroidMicrophoneHost(access)
+access.foreground(true)
+check(access.beginPermissionCheck())
+// The app's actual runtime permission callback supplies the observation.
+// It must declare/request RECORD_AUDIO itself if it chooses to record.
+access.permissionResult(observedPermission)
+// After first permission dialog, wait for a fresh foreground Start.
+// Already-granted explicit action may arm directly.
+check(access.explicitStart())
+```
+
+Use the same scoped `micHost.withMicrophone { mic -> asr.recognize(mic,
+Language.auto()) ... }` task as above. Feed actual Activity foreground
+loss/revocation to `foreground(false)`/`revoke()`; explicit cancel
+cancels the owning scope and latches `cancel()`. Host observations of
+system mute, device loss or interruption can latch
+`privacyMuted()`, `deviceLost()`, `interrupted()`. Never recreate an
+attempt automatically after a fault. No SDK permission request,
+foreground service, route selection, storage or settings action;
+background capture is out of scope. Actual app owns Android permission
+rationale, callbacks, lifecycle and OS-specific policy.
+
+The adapter requests bounded 16 kHz mono PCM16, normalizes actual short
+samples (signed /32768), reads nonblocking on one structured IO worker,
+and delivers canonical PCM through the existing ring. Unsupported
+formats fail typed; no route/rate fallback or synthesized silence.
+Normal Stop drains admitted reads, not arbitrary unread platform buffer;
+abort/fault discards pending PCM. The worker stops and releases the one
+recorder once before normal EOF. Observe the active recorder's route
+(API23) and client-silenced configuration (API29+); pre29 and
+unobservable HAL/OS mute/drop cannot be inferred from zero samples.
+No hard driver timeout or physical privacy claim.
+
+See [compile-only Android evidence](../docs/evidence/G8-android-audio.md)
+and [public usage sample](../spikes/android-audio-consumer/). Actual
+physical arm64/x86 and permission negatives remain separate.
 
 ## Components and constraints
 
