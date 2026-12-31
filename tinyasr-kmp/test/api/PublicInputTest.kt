@@ -17,6 +17,21 @@ class PublicInputTest {
         assertFailsWith<AsrException.InputConsumed> { once.chunks.count() }
     }
 
+    @Test fun ownedInputClaimsTheSameFactoryAndRejectsInvalidProviders() = runTest {
+        val factory = PcmSource.singleUse(flowOf(PcmChunk.copyOf(0, floatArrayOf(.25f))))
+        fun owned(value: PcmSource, pcmFormat: PcmFormat = PcmFormat()) = object : OwnedAudioInput {
+            override val source = value
+            override val format = pcmFormat
+            override val chunks = source.chunks
+        }
+        val adapter = owned(factory)
+        assertSame(sourceInput(factory), sourceInput(adapter))
+        assertFailsWith<AsrException.InvalidInput> { sourceInput(owned(factory, PcmFormat(48000))) }
+        assertFailsWith<AsrException.InvalidInput> { sourceInput(owned(PcmSource.fromSamples(floatArrayOf(0f)))) }
+        assertEquals(1, adapter.chunks.count())
+        assertFailsWith<AsrException.InputConsumed> { factory.chunks.count() }
+    }
+
     @Test fun rejectInvalidConfigBeforeOpeningRuntime() = runTest {
         assertFailsWith<AsrException.ModelUnavailable> { openTinyAsr(TinyAsrConfig(emptyList())) }
         assertFailsWith<AsrException.ModelUnavailable> {

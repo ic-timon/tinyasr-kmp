@@ -1,5 +1,6 @@
 modules:
   - build-sources/tinyasr-build
+  - tinyasr-audio
   - tinyasr-kmp
 plugins:
   - ./build-sources/tinyasr-build

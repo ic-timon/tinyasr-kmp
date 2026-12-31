@@ -21,10 +21,40 @@ if args.core_only:
     (args.output/"project.yaml").write_text("modules:\n  - core-contract\n  - core-only\n")
 else:
     shutil.copy2(root/"spikes/g8-01/project.yaml",args.output/"project.yaml")
-if args.data_plane:
-    shutil.copytree(root/"tinyasr-audio/src", args.output/"audio/src/data")
-    shutil.copytree(root/"tinyasr-audio/test", args.output/"audio/test/data")
-    shutil.copytree(root/"tinyasr-audio/test@jvm", args.output/"audio/test@jvm")
+if not args.core_only:
+    # Historical contract graph only. Reproject the same production common
+    # lifecycle/DSP source into its old namespace and remove the new SDK
+    # ownership seam (the G1-02 contract here is intentionally a stub).
+    for tree, dest in (("src", "src"), ("test", "test"), ("test@jvm", "test@jvm")):
+        for file in (root / "tinyasr-audio" / tree).glob("*.kt"):
+            contract = file.name in {"CaptureContract.kt", "CaptureScope.kt", "CaptureScopeTest.kt"}
+            if not contract and not args.data_plane:
+                continue
+            target = args.output / "audio" / dest
+            if not contract and tree != "test@jvm":
+                target = target / "data"
+            target.mkdir(parents=True, exist_ok=True)
+            text = file.read_text().replace("tinyasr.audio", "tinyasr.audio.proposal")
+            text = text.replace("import tinyasr.", "import tinyasr.proposal.")
+            text = text.replace("import tinyasr.proposal.audio.", "import tinyasr.audio.")
+            if file.name in {"CaptureScope.kt", "WavSink.kt"}:
+                for name in ("PcmSource", "OwnedAudioInput", "AsrException"):
+                    text = text.replace(f"import tinyasr.proposal.{name}\n", "")
+            if file.name == "CaptureScope.kt":
+                text = text.replace(") : Microphone, OwnedAudioInput {", ") : Microphone {")
+                text = text.replace("private val captureChunks: Flow<PcmChunk>", "override val chunks: Flow<PcmChunk>")
+                start = text.index("    override val source: PcmSource =")
+                end = text.index("    override suspend fun stop()", start)
+                text = text[:start] + text[end:]
+                text = text.replace("// Scoped capture lifecycle, independent of permission or OS backend.",
+                                    "// Executable proposal semantics with injected fake backend; no OS adapter.")
+            if file.name == "CaptureContract.kt":
+                text = text.replace("// Optional scoped capture contract. Concrete hardware adapters remain separate.",
+                                    "// PROPOSAL ONLY. Fake-backed lifecycle contract, not a microphone SDK.")
+            if file.name == "WavSink.kt":
+                text = text.replace("object : Microphone by mic, OwnedAudioInput {\n                override val source = PcmSource.singleUse(mic.chunks.onEach { writer.append(it) })\n                override val chunks = source.chunks",
+                                    "object : Microphone by mic {\n                override val chunks = mic.chunks.onEach { writer.append(it) }")
+            (target / file.name).write_text(text)
 if args.all_targets:
     # Projection only: no actual device port or browser runtime.
     names=("core-contract","core-only") if args.core_only else ("core-contract","audio","consumer")

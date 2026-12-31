@@ -73,6 +73,13 @@ interface AudioInput {
     val chunks: Flow<PcmChunk>
 }
 
+/** Provisional capture-adapter SPI. Return the same SDK-factory singleUse
+ * source for this attempt; direct chunks must consume that same source.
+ * Never return a fresh wrapper or a replayable source for a live capture. */
+interface OwnedAudioInput : AudioInput {
+    val source: PcmSource
+}
+
 interface PcmSource : AudioInput {
     val replayable: Boolean
     companion object {

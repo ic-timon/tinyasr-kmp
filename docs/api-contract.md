@@ -119,7 +119,12 @@ not a guarantee before G3 measurements.
   instance owns the consumption guard across distinct tasks as well as
   simultaneous/later collection (including after cancellation). Two
   independent wrappers around the same hot Flow cannot be detected
-  by the SDK; caller must not do that. For replayable source each collection creates a
+  by the SDK; caller must not do that. The provisional G8 integration SPI
+  `OwnedAudioInput` returns one stable SDK-factory single-use PcmSource for
+  the entire capture attempt, shared by direct PCM and recognition; arbitrary
+  AudioInput implementations without an SDK-owned source remain unsupported
+  rather than silently bypassing pre-native admission. This is not an API
+  freeze or a new hardware authorization route. For replayable source each collection creates a
   new session, uses independent input and lease; multiple collection of
   the same Flow only works if the source truly is replayable. The
   implementation must guard this before starting native work.

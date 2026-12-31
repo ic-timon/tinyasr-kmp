@@ -276,7 +276,15 @@ internal fun validateContext(context: RecognitionContext?) {
 
 internal fun sourceInput(audio: AudioInput): PcmInput {
     if (audio.format != PcmFormat()) throw AsrException.InvalidInput("core requires 16 kHz mono Float32")
-    return (audio as? Source)?.input ?: throw AsrException.Unsupported("use a PcmSource factory for this SDK increment")
+    if (audio is Source) return audio.input
+    if (audio is OwnedAudioInput) {
+        val source = audio.source as? Source
+            ?: throw AsrException.Unsupported("owned input requires an SDK PcmSource factory")
+        if (source.format != audio.format || source.replayable)
+            throw AsrException.InvalidInput("owned live input requires a canonical single-use source")
+        return source.input
+    }
+    throw AsrException.Unsupported("use an SDK PcmSource factory or an owned capture adapter")
 }
 
 internal suspend fun collectTranscript(chunks: Flow<TranscriptChunk>): Transcript {

@@ -1,19 +1,40 @@
-# Optional audio data plane (G8-02 staged common source)
+# Optional tinyasr-audio module
 
-This is actual bounded common Kotlin data-plane code, not a hardware
-capture SDK. The owner-approved [G8-01 contract](../docs/audio-contract-proposal.md)
-defines an optional audio→core PCM dependency; the production core's
-public PCM/task facade is still staged separately (#22 and related
-implementation gates). Do **not** add a reverse dependency, re-export an
-experimental API, or silently turn the accepted G1-02 compile-only facade
-into a real recognizer.
+This is the optional, one-way `tinyasr-audio → tinyasr-kmp` production
+Kotlin module for JVM and macOS ARM64, compiled against the actual SDK.
+The owner-approved [G8-01 contract](../docs/audio-contract-proposal.md)
+scopes authorization, capture and stop/drain independently of inference.
+The core has no reverse audio dependency. A concrete public hardware
+factory is not yet registered in this module; the existing Mac native
+capture harnesses remain separate. No permission, device, storage or
+network action is performed by importing or building the module.
 
-The source lives here for the future optional module. It compiles now
-together with the exact accepted G8-01 scoped authorization/lifecycle seam
-and G1-02 PCM declarations in an isolated graph; no production graph or
-existing core source is changed. Concrete platform factories, real-time
-ports, permission and routing behavior and file destinations remain
-platform/consumer gates. The package and internal API are not frozen.
+A platform host adapter eventually supplies the `MicrophoneHost`.
+Its caller explicitly acts in the foreground and owns permission UI:
+
+```kotlin
+micHost.withMicrophone { mic ->
+    coroutineScope {
+        val controls = launch { awaitUserStop(); mic.stop() }
+        try {
+            readyAsr.recognize(mic, Language.auto()).collect { update ->
+                render(update.text)
+            }
+        } finally {
+            controls.cancelAndJoin()
+        }
+    }
+    // Cancel the owning scope to abort instead of draining.
+}
+```
+
+The scoped microphone creates one SDK-factory single-use PCM source.
+The provisional `OwnedAudioInput` SPI lets the real ASR use that exact
+source's pre-native claim, not an independent wrapper around its flow.
+Direct PCM collection uses the same claim; claiming it again is rejected
+without stopping its first collector. Custom capture adapters must return
+the same canonical nonreplayable SDK source for their entire attempt.
+The SDK cannot infer ownership of unrelated wrappers around a hot flow.
 
 ## Components and constraints
 
@@ -86,30 +107,21 @@ These are allocation bounds, not measured platform heap or realtime budget.
 
 ## Reproduce (existing pinned tools; no device/browser)
 
-From repository root, using isolated Toolchain dependency/bootstrap caches
-as in [testing.md](../docs/testing.md):
+Use the actual project and isolated caches in [testing.md](../docs/testing.md).
+Run the optional module tests explicitly:
 
 ```sh
-work="$(mktemp -d /tmp/tinyasr-audio.XXXXXX)"
-python3 spikes/g8-01/prepare.py --data-plane --all-targets "$work/project"
-mkdir "$work/project/scripts"
-cp scripts/test-project.py "$work/project/scripts/"
-export PLAYWRIGHT_BROWSERS_PATH="$work/browser"
-export PLAYWRIGHT_SKIP_BROWSER_GC=1
-(cd "$work/project" && ./kotlin build --build-dir="$work/build")
-(cd "$work/project" && python3 scripts/test-project.py -p jvm -p macosArm64 -p android --build-dir="$work/build")
+python3 scripts/test-project.py -m tinyasr-audio -p jvm -p macosArm64
 ```
 
-The projection compiles JVM, Android, macosArm64 and wasmJs; actual safe
-tests run JVM, macOS Native and Android **host JVM** (no APK/device,
-browser or Web audio runtime). Synthetic arithmetic waveforms only.
-JVM tests explicitly use a temporary stage/output directory and verify
-actual RIFF bytes and interrupted scratch cleanup. No private recordings,
-model assets, user directory outputs, or microphone access. See
-[G8-02 evidence](../docs/evidence/G8-02.md).
+These tests exercise injected in-memory backends, the bounded ring/resampler,
+scoped authorization/stop/cancellation and explicit scratch WAV destination.
+The actual public recognition smoke uses the staged core JAR and finite
+public PCM as documented in [the integration evidence](../docs/evidence/G8-public-audio.md).
+No private recordings, user-selected devices or microphone access.
 
-The partial [desktop synthetic C/JNI/cinterop bridge candidate](desktop/README.md)
-(G8-03) reuses this common data plane through an internal native mono ingress
-seam. It has no real microphone port in the runnable harness; candidate
-miniaudio license selection, host permissions and physical tests remain
-separate gates.
+The historical [desktop C/JNI/cinterop harnesses](desktop/README.md)
+remain in their own archived proposal graph; their prior foreground Mac
+physical capture evidence is separate from the production common module.
+Real hardware factory registration, independent packaged audio artifact,
+privacy-negative actual tests and additional platforms remain open.
