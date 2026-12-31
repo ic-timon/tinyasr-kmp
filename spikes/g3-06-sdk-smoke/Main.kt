@@ -112,7 +112,6 @@ fun main(args: Array<String>) = runBlocking {
             }
         }
         check(asr.transcribe(PcmSource.fromSamples(english), Language.English).units == file.units)
-        println("resident_reused_bytes=${residentBytes()}")
         println("PASS same-mode FILE/LIVE repeat, odd PCM boundaries, long tail 68, silence, concurrent cancellation and reuse")
     } finally { asr.close() }
     marker = TimeSource.Monotonic.markNow()
