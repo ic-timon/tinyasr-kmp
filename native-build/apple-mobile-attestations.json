@@ -1,1 +1,19 @@
-{"schema":1,"archives":{}}
+{
+  "schema": 1,
+  "archives": {
+    "d9904577d06face29800a00cb7cc3198f3d76ceeecc8d7d122f1b516d27eac75": {
+      "target": "ios-arm64",
+      "archive": {
+        "size": 21749696,
+        "sha256": "acc43a95d561079020f2c08bcc03384b8f910fbb2f4f7ce90b3149419fc47a6c"
+      }
+    },
+    "fa79da67933efcb28cb35da102a797d21c137aac3c17f51f211d6b57b3cc6288": {
+      "target": "ios-simulator-arm64",
+      "archive": {
+        "size": 21747576,
+        "sha256": "c59a416ac58aca1417ab37df5e48f6cc19295507fb2630ff4a353aaeb605202c"
+      }
+    }
+  }
+}

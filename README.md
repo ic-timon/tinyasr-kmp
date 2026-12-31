@@ -43,10 +43,13 @@ the independent Mac samples use actual locally staged SDK artifacts with automat
 [Native internal artifact check](spikes/g2-04-consumer/README.md) uses a
 scratch local repository and explicit test-only compiler friend access,
 not a public SDK consumer.
-The four configured build targets are JVM, Android, macOS ARM64 and WasmJS.
+The configured core targets are JVM, Android, macOS ARM64, iOS ARM64
+(device and simulator) and WasmJS. iOS compile/link needs the exact pinned
+[Apple mobile toolchain and dependency leaves](docs/evidence/G4-01-ios-public.md).
 This is a compilation scaffold, not a supported-platform claim:
 [platform matrix](docs/platform-matrix.md). Windows wrapper is pinned, but
-Windows/Linux hosts and iOS devices are not yet verified.
+Windows/Linux hosts and iOS actual simulator/physical inference remain
+unverified.
 
 ## Planned scope
 

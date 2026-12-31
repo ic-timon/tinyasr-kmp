@@ -4,7 +4,8 @@ G0 engineering foundation. Evidence tiers in the [plan](plan.md) apply to
 the actual ASR capability (P0 no evidence, P1 build, P2 packaging/link,
 P3 contract test, P4 real-model inference, P5 independent SDK consumer).
 G0 stub/bootstrapping evidence is listed **separately**; it is not an ASR
-evidence tier. No target is stable; all ASR and microphone capabilities P0.
+evidence tier. This table retains the G0 baseline except the explicit iOS
+compile/link update below; no stable platform promise.
 
 | Target / runtime | Main scaffold | Separate G0-03 toolchain evidence | ASR / microphone |
 |---|---|---|---|
@@ -14,7 +15,7 @@ evidence tier. No target is stable; all ASR and microphone capabilities P0.
 | Android x86_64 | android configured | AAR/APK JNI ELF alignment, no x86_64 device runtime | P0 / P0 |
 | wasmJs | configured; test sources compile, runtime not verified | KLIB compile; separate version-coupled Web assets browser Worker 42, not implicit KLIB resource injection | P0 / P0 |
 | Kotlin/JS browser | not configured | Planned JS + Worker architecture, no SDK wrapper yet | P0 / P0 |
-| iOS device / simulator ARM64 | not configured | Candidate; real device/simulator separately gated | P0 / P0 |
+| iOS device / simulator ARM64 | configured; actual Apple SDK builds/link | [Public KLIB link-only evidence](evidence/G4-01-ios-public.md); real device/simulator separately gated | P2 / P0 |
 | macOS x64 JVM/Native | not configured as dedicated host/Native target | candidate | P0 / P0 |
 | Linux x64/arm64 JVM/Native | no dedicated host/Native target | candidate; actual Linux host and runtime still required | P0 / P0 |
 | Windows x64 JVM/Native (mingwX64 candidate) | no dedicated host/Native target | candidate; actual Windows host and runtime still required | P0 / P0 |

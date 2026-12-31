@@ -1,0 +1,266 @@
+{
+  "repository": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/",
+  "verified_transfer_bytes": 3661945,
+  "files": {
+    "kotlinx-coroutines-core-iosarm64:1.10.2": {
+      "kotlinx-coroutines-core-iosarm64-1.10.2.klib": {
+        "size": 888174,
+        "sha256": "ab366e02eafb48e7cfd94f3f57ba1e7c3593fcb8bd347d8f364e46efe84ba173"
+      },
+      "kotlinx-coroutines-core-iosarm64-1.10.2.klib.sha512": {
+        "size": 128,
+        "sha256": "8199e91668838c70c580c3b1e681a2e08024ff187b7c32ce5250e656dc6846c6"
+      },
+      "kotlinx-coroutines-core-iosarm64-1.10.2.pom": {
+        "size": 1893,
+        "sha256": "18773c9950ac30020f3a6b84ef180f807a345880ded97a21cfaf75a4f3e6655e"
+      },
+      "kotlinx-coroutines-core-iosarm64-1.10.2.pom.sha512": {
+        "size": 128,
+        "sha256": "70a210a820bf35992417093f6e2561457d2b45c2c9a14384f40b32692b661a61"
+      },
+      "kotlinx-coroutines-core-iosarm64-1.10.2.module": {
+        "size": 4395,
+        "sha256": "3ff3da0374798d7e9e57fba04f9cc24d9a5b510c604c9a0b3dd322d5c5ee1f18"
+      },
+      "kotlinx-coroutines-core-iosarm64-1.10.2.module.sha512": {
+        "size": 128,
+        "sha256": "c691cbde7f107b2ed866effacaf9e68720895aa178a0af1eb0746c1b7917309b"
+      }
+    },
+    "kotlinx-coroutines-test-iosarm64:1.10.2": {
+      "kotlinx-coroutines-test-iosarm64-1.10.2.klib": {
+        "size": 78316,
+        "sha256": "b75163d4c6acd3c74afb16ed07c70b4585483ce9d0757d600ba7847dc0e0bed1"
+      },
+      "kotlinx-coroutines-test-iosarm64-1.10.2.klib.sha512": {
+        "size": 128,
+        "sha256": "bec612eaf7d26b74ee4a09e74e6ca450153419ae99aaea4ea8dffbe5c4e11fc8"
+      },
+      "kotlinx-coroutines-test-iosarm64-1.10.2.pom": {
+        "size": 2100,
+        "sha256": "cd6ebe71893386c846eae95738b1dbaaea4b35106377f6df8f814de657ec2e55"
+      },
+      "kotlinx-coroutines-test-iosarm64-1.10.2.pom.sha512": {
+        "size": 128,
+        "sha256": "a019960f4b23bad1aa2f7edde4afe87e5ef510b500f492d12c7b2580e5245260"
+      },
+      "kotlinx-coroutines-test-iosarm64-1.10.2.module": {
+        "size": 4752,
+        "sha256": "4a2a39106b4f06e0c43958b040da588ad8275fd171e671d5e7eb47b3d7685bb6"
+      },
+      "kotlinx-coroutines-test-iosarm64-1.10.2.module.sha512": {
+        "size": 128,
+        "sha256": "ed78ac99a9a1ed9746288c26dedce0adf80f04447314279c810211a2ba7fdd3f"
+      }
+    },
+    "kotlinx-serialization-json-iosarm64:1.11.0": {
+      "kotlinx-serialization-json-iosarm64-1.11.0.klib": {
+        "size": 382240,
+        "sha256": "b6bdde447bac2dc90e9d73a107aedb130cc4bd873227d87ce3009659434f9903"
+      },
+      "kotlinx-serialization-json-iosarm64-1.11.0.klib.sha512": {
+        "size": 128,
+        "sha256": "e0006a966ff7c3ad2c890f4d5549ec77ebc2b9ae5ff43ab1621fc20d56a3dd65"
+      },
+      "kotlinx-serialization-json-iosarm64-1.11.0.pom": {
+        "size": 1983,
+        "sha256": "67b81973bfd0146e72a8a5b1864a647d9cd9d85468dc109e524733ba5c2fed87"
+      },
+      "kotlinx-serialization-json-iosarm64-1.11.0.pom.sha512": {
+        "size": 128,
+        "sha256": "dcc8dbc4c5ad418ff7ddcf1dfdf24b5b2c1a383e12eb3aefac185a1144a252cb"
+      },
+      "kotlinx-serialization-json-iosarm64-1.11.0.module": {
+        "size": 4021,
+        "sha256": "5f4050f4ae1f95af0cdb6c96843cda7dd5a0befb76e3b446887afae906333720"
+      },
+      "kotlinx-serialization-json-iosarm64-1.11.0.module.sha512": {
+        "size": 128,
+        "sha256": "a820f014709353ff734484497bc9a7250d2c05eaba3bb9ccea7a7c80cf64a0e4"
+      }
+    },
+    "kotlinx-serialization-core-iosarm64:1.11.0": {
+      "kotlinx-serialization-core-iosarm64-1.11.0.klib": {
+        "size": 394835,
+        "sha256": "c4231813a585384c493947756ee1ffbbd4d3e0b76ac98d2ed8335909aa1316a2"
+      },
+      "kotlinx-serialization-core-iosarm64-1.11.0.klib.sha512": {
+        "size": 128,
+        "sha256": "d19179d5f574f58146194b5d48c361852785b2501f3f6a59b500e81fad80581f"
+      },
+      "kotlinx-serialization-core-iosarm64-1.11.0.pom": {
+        "size": 1767,
+        "sha256": "c38e1d9563f156943e559fe5c035c1014ed6ad8f30c79ac29a543b9ed006282d"
+      },
+      "kotlinx-serialization-core-iosarm64-1.11.0.pom.sha512": {
+        "size": 128,
+        "sha256": "806b6555f9dc4202919439565b54853644a390abaa1015157752a4272848580a"
+      },
+      "kotlinx-serialization-core-iosarm64-1.11.0.module": {
+        "size": 3656,
+        "sha256": "f3e7ea23d1545afe680456da2330c25432ed19bc7e9d5826526d9ef305ea7c1b"
+      },
+      "kotlinx-serialization-core-iosarm64-1.11.0.module.sha512": {
+        "size": 128,
+        "sha256": "3e3da77b20995516b6279e558f3ca9c28b7d288d14ca7b33cf2490ab8ab8e7ad"
+      }
+    },
+    "kotlinx-coroutines-core-iossimulatorarm64:1.10.2": {
+      "kotlinx-coroutines-core-iossimulatorarm64-1.10.2.klib": {
+        "size": 888260,
+        "sha256": "d4d751fac309d442688b03ecf4bc7fe63cbb7c2d9f6eee42e468733837a98beb"
+      },
+      "kotlinx-coroutines-core-iossimulatorarm64-1.10.2.klib.sha512": {
+        "size": 128,
+        "sha256": "9a86d0ea0437aac5534e39c4c7036f6c04fd375f426fcc3468ece5dc8569aa03"
+      },
+      "kotlinx-coroutines-core-iossimulatorarm64-1.10.2.pom": {
+        "size": 1911,
+        "sha256": "7040b3360f4905d43b0c0e2276ca7a48fa6c47edaf3cc75ddb4555734d08b137"
+      },
+      "kotlinx-coroutines-core-iossimulatorarm64-1.10.2.pom.sha512": {
+        "size": 128,
+        "sha256": "e4cf6ada804116c02223cb4c07fb195db485f07894ae32abc11cd91294c84c60"
+      },
+      "kotlinx-coroutines-core-iossimulatorarm64-1.10.2.module": {
+        "size": 4506,
+        "sha256": "afc6a67abaa3f491206c097fabc754e7d652d5a21a1f69625f8b5a41e82801bf"
+      },
+      "kotlinx-coroutines-core-iossimulatorarm64-1.10.2.module.sha512": {
+        "size": 128,
+        "sha256": "8bbe84469cd48f135c2789949955fd2419ca0c942ddc5b2dfa164ff636cd2567"
+      }
+    },
+    "kotlinx-coroutines-test-iossimulatorarm64:1.10.2": {
+      "kotlinx-coroutines-test-iossimulatorarm64-1.10.2.klib": {
+        "size": 78398,
+        "sha256": "81256c4b5b68090f8a3c49ceb566ea94d6070600746e3d7a956c3010c433dabf"
+      },
+      "kotlinx-coroutines-test-iossimulatorarm64-1.10.2.klib.sha512": {
+        "size": 128,
+        "sha256": "44ea02bba3c12f61a5c250b595495e9f77f2c295c50a526302b8a06bf97afc4f"
+      },
+      "kotlinx-coroutines-test-iossimulatorarm64-1.10.2.pom": {
+        "size": 2127,
+        "sha256": "c8bfafbe0d3d1bd6c9bffe81492cbb0b18c0a79b7d6d576b22e304a17ab904c7"
+      },
+      "kotlinx-coroutines-test-iossimulatorarm64-1.10.2.pom.sha512": {
+        "size": 128,
+        "sha256": "bf63ec85cb81250de7a419f8a369f161c9725fa821c79a475524c0c4678500a5"
+      },
+      "kotlinx-coroutines-test-iossimulatorarm64-1.10.2.module": {
+        "size": 4863,
+        "sha256": "4666c56a7cadffaf58e970dcb3a61518ab307f25953dd14f50d2057ae9602dec"
+      },
+      "kotlinx-coroutines-test-iossimulatorarm64-1.10.2.module.sha512": {
+        "size": 128,
+        "sha256": "178d75a0096fff165325b180e11e9d892bc1ed7f40db7f91ccf7ed5f77b97c2b"
+      }
+    },
+    "kotlinx-serialization-json-iossimulatorarm64:1.11.0": {
+      "kotlinx-serialization-json-iossimulatorarm64-1.11.0.klib": {
+        "size": 382304,
+        "sha256": "4083d68d4c3f31b9c30972c3bf5b02a6dc274f3fcafb1637182fa9b6db09bd73"
+      },
+      "kotlinx-serialization-json-iossimulatorarm64-1.11.0.klib.sha512": {
+        "size": 128,
+        "sha256": "64aba5041759c84be1ffc94bf41e3e3f14f5b7abacd2d49e220660316e58ac34"
+      },
+      "kotlinx-serialization-json-iossimulatorarm64-1.11.0.pom": {
+        "size": 2001,
+        "sha256": "117bfff196740bbf38de14d26331a92949fbfc3e4737cf5d1614ad964b80cc29"
+      },
+      "kotlinx-serialization-json-iossimulatorarm64-1.11.0.pom.sha512": {
+        "size": 128,
+        "sha256": "93ebd3b676ab5419bba39e65af8f33c36bd9ed88d914f5601f3086e605b76156"
+      },
+      "kotlinx-serialization-json-iossimulatorarm64-1.11.0.module": {
+        "size": 4132,
+        "sha256": "c2d270c98ed6d3dfc25d89af137d96ccddac8082c043995fc8d20e7421472581"
+      },
+      "kotlinx-serialization-json-iossimulatorarm64-1.11.0.module.sha512": {
+        "size": 128,
+        "sha256": "f5ee46424e413838e490f61f161cdf9d216ce99c5521b49bb4b1525244d142c2"
+      }
+    },
+    "kotlinx-serialization-core-iossimulatorarm64:1.11.0": {
+      "kotlinx-serialization-core-iossimulatorarm64-1.11.0.klib": {
+        "size": 394902,
+        "sha256": "6f4dbb2d2b56a25b8ec0fe620d2f0f6f5c88510d81d8361cf9fc1807c83e57a5"
+      },
+      "kotlinx-serialization-core-iossimulatorarm64-1.11.0.klib.sha512": {
+        "size": 128,
+        "sha256": "a68d63cf4f74b1bbb0e63698e3a06cb362adc40edb3ee17036fb3886555c058f"
+      },
+      "kotlinx-serialization-core-iossimulatorarm64-1.11.0.pom": {
+        "size": 1776,
+        "sha256": "be86f8daf5b672024fb18851c7cb45f0e0e9ceca394c2f2c74ef7065fb0c8819"
+      },
+      "kotlinx-serialization-core-iossimulatorarm64-1.11.0.pom.sha512": {
+        "size": 128,
+        "sha256": "e615c49012edc09dc699f4f139a4110319b87f9b64bd905e0b75f2efb1fdce21"
+      },
+      "kotlinx-serialization-core-iossimulatorarm64-1.11.0.module": {
+        "size": 3767,
+        "sha256": "cc2276563958b6c4dcc4de087c73cc6840c8afc59244d8e8f632941d17cdca22"
+      },
+      "kotlinx-serialization-core-iossimulatorarm64-1.11.0.module.sha512": {
+        "size": 128,
+        "sha256": "9b24cf4547e4a4ad257651edbafead4dee0d5c23381cc9762665f5232b5cf386"
+      }
+    },
+    "atomicfu-iosarm64:0.26.1": {
+      "atomicfu-iosarm64-0.26.1.module": {
+        "size": 4099,
+        "sha256": "8583b9ca0e4ad427107f9c518a5f9fd42d42a85f9bd96c76e8a343de03fb010a"
+      },
+      "atomicfu-iosarm64-0.26.1.module.sha1": {
+        "size": 40,
+        "sha256": "bfe4898d23f162f9f46c3c0e558ff9b53693fa8ed81f88684907a0db3231cf73"
+      },
+      "atomicfu-iosarm64-0.26.1.klib": {
+        "size": 51156,
+        "sha256": "b1b4615f6515a7ed6fe58ab9c129d0c5a66694d75a27dc2253f436ed4468e819"
+      },
+      "atomicfu-iosarm64-0.26.1-cinterop-interop.klib": {
+        "size": 3745,
+        "sha256": "4f9fad07dd900e0b48f62b747ae510e524a1ab3c63501cab55d84a368af47e6f"
+      },
+      "atomicfu-iosarm64-0.26.1.pom": {
+        "size": 1677,
+        "sha256": "6df1164ec3190d3d4417fe7f8af7b8b37dde857a36f1a8e7617fd89351278345"
+      },
+      "atomicfu-iosarm64-0.26.1.pom.sha1": {
+        "size": 40,
+        "sha256": "e43cd988da25e6615466c0b9276055aa5174dbe680205fd9d75df5f51aa25a1f"
+      }
+    },
+    "atomicfu-iossimulatorarm64:0.26.1": {
+      "atomicfu-iossimulatorarm64-0.26.1.module": {
+        "size": 4210,
+        "sha256": "ddf047bb2968bafce8c61b863b23a35c5f88eed9426219a0cdf99a2dc79caa95"
+      },
+      "atomicfu-iossimulatorarm64-0.26.1.module.sha1": {
+        "size": 40,
+        "sha256": "9032e726f660eb3218986ccaa82c5947e96b21ec858a7c6e3895d4b5de0bcb11"
+      },
+      "atomicfu-iossimulatorarm64-0.26.1.klib": {
+        "size": 51240,
+        "sha256": "6af88eac3e6c92569bdc7cd2eb9d4a6e9fd83e288ad21461386e6e40fc8644cc"
+      },
+      "atomicfu-iossimulatorarm64-0.26.1-cinterop-interop.klib": {
+        "size": 3821,
+        "sha256": "97b7bbfb050b0a1618386d0de30ab35e144b0077d6eeb5dbdfe212c4d320e61f"
+      },
+      "atomicfu-iossimulatorarm64-0.26.1.pom": {
+        "size": 1686,
+        "sha256": "9df71a01c3fb66815d2a70a0bb8a866976ad0c89ef4f9178515c31198089e003"
+      },
+      "atomicfu-iossimulatorarm64-0.26.1.pom.sha1": {
+        "size": 40,
+        "sha256": "a7f01acef5a6ccce37f824533f0bab12d30bcab09519b0cfcfe65d2f7e1117af"
+      }
+    }
+  }
+}

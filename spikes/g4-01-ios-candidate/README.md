@@ -11,13 +11,15 @@ external network denied. Explicit Amper tasks:
 
 Alternatively `native-build/apple-mobile.py build --source <prepared>
 --target ios-arm64 --output <new-scratch>` (or ios-simulator-arm64).
-Candidate key is not an attestation; verify-only fails until independently
-reviewed archive digest. Direct pinned Kotlin/Native cinterop with
+The exact two candidate input keys were subsequently independently
+reproduced and promoted to the separate Apple-mobile attestation table;
+strict verify-only now passes for those exact identities.
+Direct pinned Kotlin/Native cinterop with
 matching target and generated .def then `konanc -target <matching>
 -library <interop.klib> LinkOnly.kt -o <scratch/link>` verifies link only.
 
-The default SDK target list and existing Mac/Android publication graph
-are unchanged. Full iOS SDK target activation requires the existing
-pinned version Maven leaf artifacts listed in the evidence, a real
-KMP compile and independent public link; actual simulator/device runtime
-is a separate future authorized step. Do not run either target here.
+The original candidate evidence is historical. See [actual public iOS
+compile/link](../../docs/evidence/G4-01-ios-public.md) for activated
+targets and separately acquired approved fixed leaf dependencies.
+Actual simulator/device runtime is another authorized gate. Do not run
+either target here.

@@ -74,6 +74,14 @@ tasks:
     action: !tinyasr.build.registerMacCinterop
       nativeDir: ${tasks.nativeMacArm64.action.outputDir}
       definition: ${taskOutputDir}/tinyasr.def
+  registerIosArm64Cinterop:
+    action: !tinyasr.build.registerMacCinterop
+      nativeDir: ${tasks.nativeIosArm64.action.outputDir}
+      definition: ${taskOutputDir}/tinyasr.def
+  registerIosSimulatorArm64Cinterop:
+    action: !tinyasr.build.registerMacCinterop
+      nativeDir: ${tasks.nativeIosSimulatorArm64.action.outputDir}
+      definition: ${taskOutputDir}/tinyasr.def
   packageJvm:
     action: !tinyasr.build.packageJvm
       script: ${module.rootDir}/../native-build/jvm-package.py
@@ -110,3 +118,9 @@ generated:
     - defFile: ${tasks.registerMacCinterop.action.definition}
       fragment:
         modifier: "@macosArm64"
+    - defFile: ${tasks.registerIosArm64Cinterop.action.definition}
+      fragment:
+        modifier: "@iosArm64"
+    - defFile: ${tasks.registerIosSimulatorArm64Cinterop.action.definition}
+      fragment:
+        modifier: "@iosSimulatorArm64"

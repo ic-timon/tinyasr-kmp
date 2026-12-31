@@ -28,6 +28,8 @@ SUFFIXES = {
     MODULE+"-android": (".aar", "-javadoc.jar"),
     MODULE+"-jvm": (".jar", "-javadoc.jar"),
     MODULE+"-macosarm64": (".klib", "-javadoc.jar", "-cinterop-tinyasr.klib"),
+    MODULE+"-iosarm64": (".klib", "-javadoc.jar", "-cinterop-tinyasr.klib"),
+    MODULE+"-iossimulatorarm64": (".klib", "-javadoc.jar", "-cinterop-tinyasr.klib"),
     MODULE+"-wasm-js": (".klib", "-javadoc.jar"),
 }
 ALG = ("md5", "sha1", "sha256", "sha512")
@@ -214,7 +216,7 @@ def graph(group, version):
         if dependencies: result["dependencies"] = dependencies
         return result
     contracts = {MODULE: [variant("metadataApiElements", attributes("common", "kotlin-metadata", "non-jvm"),
-                                  [file(MODULE+"-metadata", MODULE, ".jar")], api_deps)]}
+                                  [file(MODULE+"-metadata", MODULE, ".jar")], deps)]}
     for suffix, platform, env, ext, runtime in (("android","androidJvm","android",".aar",android_deps),
                                                   ("jvm","jvm","standard-jvm",".jar",deps)):
         module = MODULE+"-"+suffix
@@ -222,11 +224,14 @@ def graph(group, version):
              attributes(platform, "java-"+kind.lower(), env, **{"org.gradle.libraryelements": ext[1:]}),
              [file(MODULE+"-"+suffix+"Main",module,ext)], runtime if kind=="Runtime" else api_deps)
              for kind in ("Api","Runtime")]
-    module = MODULE+"-macosarm64"
-    contracts[module] = [variant("macosArm64ApiElements-published",
-        attributes("native","kotlin-api","non-jvm",**{"artifactType":"org.jetbrains.kotlin.klib","org.jetbrains.kotlin.native.target":"macos_arm64"}),
-        [file(MODULE+"-macosArm64Main",module,".klib"),
-         {"name":f"{MODULE}-macosArm64Cinterop-tinyasrMain-{version}.klib","url":f"{module}-{version}-cinterop-tinyasr.klib"}], deps)]
+    for target, suffix, native in (("macosArm64","macosarm64","macos_arm64"),
+                                   ("iosArm64","iosarm64","ios_arm64"),
+                                   ("iosSimulatorArm64","iossimulatorarm64","ios_simulator_arm64")):
+        module = MODULE+"-"+suffix
+        contracts[module] = [variant(target+"ApiElements-published",
+            attributes("native","kotlin-api","non-jvm",**{"artifactType":"org.jetbrains.kotlin.klib","org.jetbrains.kotlin.native.target":native}),
+            [file(MODULE+"-"+target+"Main",module,".klib"),
+             {"name":f"{MODULE}-{target}Cinterop-tinyasrMain-{version}.klib","url":f"{module}-{version}-cinterop-tinyasr.klib"}], deps)]
     module = MODULE+"-wasm-js"
     contracts[module] = [variant(f"wasmJs{kind}Elements-published",
         attributes("wasm","kotlin-"+kind.lower(),"non-jvm",**{"org.jetbrains.kotlin.wasm.target":"js"}),
@@ -326,7 +331,8 @@ def pom_dependencies(group, version, module):
     if module == MODULE:
         return [(group, MODULE+"-jvm", version, "compile")]
     suffix = {MODULE+"-android":"jvm",MODULE+"-jvm":"jvm",
-              MODULE+"-macosarm64":"macosarm64",MODULE+"-wasm-js":"wasm-js"}[module]
+              MODULE+"-macosarm64":"macosarm64",MODULE+"-iosarm64":"iosarm64",
+              MODULE+"-iossimulatorarm64":"iossimulatorarm64",MODULE+"-wasm-js":"wasm-js"}[module]
     result = [("org.jetbrains.kotlinx","kotlinx-serialization-json-"+suffix,"1.11.0","runtime"),
               ("org.jetbrains.kotlinx","kotlinx-coroutines-core-"+suffix,"1.10.2","compile"),
               ("org.jetbrains.kotlin","kotlin-stdlib-wasm-js" if suffix=="wasm-js" else "kotlin-stdlib","2.5.0","runtime")]
