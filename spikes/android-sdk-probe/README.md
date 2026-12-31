@@ -1,4 +1,4 @@
-# Ordinary Android SDK runtime probe (compile/package only, Related #19/#22)
+# Ordinary Android SDK runtime probe (Related #19/#22)
 
 Private standalone Android app, consuming **only** the selected v2
 Latin/Mandarin model pack coordinates (transitive core/common) from the
@@ -6,12 +6,14 @@ existing [private Android pack locator](../../model-packs/android/README.md).
 No SDK producer sources, friend paths, Rust/NDK or audio-module dependency.
 An explicit Android Instrumentation component runs the SDK; there is no
 launcher, Activity, background service, permission or implicit startup.
-This slice builds and verifies the actual APK, **does not run it**.
+The initial #125 slice built and verified the APK without running it.
+A separately authorized [actual ARM64 emulator run](../../docs/evidence/G2-07-android-arm64-sdk.md)
+subsequently passed on the same exact APK. No physical/x86_64 or release claim.
 
 The public [SdkProbe](src/main/kotlin/spike/sdkprobe/SdkProbe.kt) uses a
 fresh app-private ModelStore, verifies/reuses four content-SHA blobs and
 three v2 pack manifests, and exercises existing locked English PCM
-(120640 frames). Intended runtime checks:
+(120640 frames). Runtime checks:
 
 - ABI10, FILE English and Auto same-mode timed-unit equality; LIVE
   English and Auto same-mode exact final timed units, increasing revisions
@@ -86,13 +88,14 @@ transcripts or device-wide logs. Terminate/shutdown only the exact owned
 package/AVD/server; no personal device/data changes or wildcard cleanup.
 A dry plan does not establish any of these live prerequisites.
 
-Actual ARM64 emulator SDK run, physical ARM64 and x86_64 emulator
-requirements, complete same-device C/JNI V2 event-chain parity and
-lifecycle/physical acceptance for #19 remain separate. This app will
-test ordinary public SDK integration, not replace the [strict native
+Actual supplemental ARM64 emulator SDK run is recorded separately
+[here](../../docs/evidence/G2-07-android-arm64-sdk.md); physical ARM64 and
+x86_64 emulator requirements, complete same-device C/JNI V2 event-chain
+parity and lifecycle/physical acceptance for #19 remain separate. This app
+tests ordinary public SDK integration, not replace the [strict native
 reference harness](../g2-06-android-runtime/README.md).
 
-## Actual build receipt (not runtime)
+## Historical #125 build receipt (no runtime in that slice)
 
 macOS ARM64 pinned existing tools, actual independent offline Gradle
 36/36 tasks. APK 81,581,883 bytes SHA256
@@ -109,4 +112,6 @@ only permissions PASS. Manifest sole instrumentation `.SdkProbe`
 Dry validator synthetic no-write/fail-closed test 1/1 and actual APK
 digest/target plan pass. No adb invocation, AVD creation/boot, actual
 installation, SDK execution, device/permission or additional assets
-acquired. #19/#22 stay open.
+acquired in that compile-only increment. The later actual owned ARM64
+run produced FILE17/LIVE17, Auto exact both, cancellation/reuse/closed and
+four model blobs; see the linked evidence. #19/#22 stay open.

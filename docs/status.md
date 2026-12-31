@@ -1,7 +1,8 @@
 # Engineering status
 
-Last confirmed checkpoint: 2026-12-31, merged Apple v2 packs
-[c1e8a46](https://github.com/ic-timon/tinyasr-kmp/commit/c1e8a4636959d6056f2468fb712c030bae4b4e3f).
+Last confirmed checkpoint: 2026-12-31, merged SDK probe
+[8191538](https://github.com/ic-timon/tinyasr-kmp/commit/8191538cbb0993dd15ea55604480aa299f186b47)
+and subsequent actual supplementary ARM64 emulator evidence.
 This records actual incremental evidence, not a published SDK or a stable
 support list. See the [platform matrix](platform-matrix.md).
 
@@ -33,7 +34,10 @@ support list. See the [platform matrix](platform-matrix.md).
   minified/release behavior unverified. Earlier actual isolated ARM64
   16KiB emulator internal JNI/reference [proof](evidence/G2-06.md) compared
   recorded same-device non-null packets and final units and exercised
-  lifecycle. It is not a current ordinary public SDK runtime proof.
+  lifecycle. Separately, the actual ordinary [public SDK ARM64 emulator
+  probe](evidence/G2-07-android-arm64-sdk.md) passed FILE17/LIVE17 Auto
+  exact, cancellation/reuse/close and verified model store. It does not
+  replace physical/x86_64 or direct C/JNI chain gates.
   [Full strict V2 schedule](evidence/G2-06-strict-schedule.md) still needs
   real physical ARM64 and x86_64 emulator evidence (#19).
 - **Apple:** actual iOS ARM64 device/simulator
@@ -66,8 +70,9 @@ support list. See the [platform matrix](platform-matrix.md).
   [Android](../model-packs/android/README.md),
   [Apple](../model-packs/apple/README.md) (explicit v2 layout; v1 retained),
   [Web](../model-packs/web/README.md) artifacts separate common VAD/LID and
-  optional TinyPar. Real JVM/Mac Native/Chromium consumption; Android
-  and new iOS pack variants compile/link/package only. #25/#41 remain open.
+  optional TinyPar. Real JVM/Mac Native/Chromium consumption; default
+  Android v2 packs in actual ARM64 SDK probe, optional Android and new
+  iOS pack variants compile/link/package only. #25/#41 remain open.
 - G8 common contract/data plane (#13/#16) and actual
   [direct SDK audio integration](evidence/G8-public-audio.md) accepted.
   Mac ARM64 separate [authorized physical foreground validation apps](evidence/G8-03-macos-privacy-acceptance.md)
@@ -95,7 +100,7 @@ support list. See the [platform matrix](platform-matrix.md).
   parity. Owner's latest [SDK-first acceptance direction](plan.md)
   (2026-12-31 14:30) uses a small existing locked fixture set, not
   expanded ASR corpus/quality thresholds as release prerequisites.
-- #22 ordinary developer sample Android runtime, #25 release artifact
+- #22 remaining ordinary developer sample target/public consumption, #25 release artifact
   inventory, #41 normal multi-platform public API/Maven consumption and
   #46 evidence/gate summary still open, plus platform/privacy gates.
   No published SDK version, public native artifact, release or date.

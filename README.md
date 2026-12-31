@@ -6,9 +6,10 @@ A Kotlin Multiplatform SDK in development for the on-device
 **Private development, not a published SDK.** Real independent SDK
 consumers run on macOS ARM64 (JVM and Native), iOS ARM64 Simulator and
 Chromium (Kotlin/Wasm, using an explicitly approved pinned upstream
-development Wasm). Android ARM64/x86_64 public packaging compiles and
-links; the ordinary public application runtime and required real Android
-targets remain open. No stable platform or release-date promise.
+development Wasm), and the supplemental Android ARM64 16KiB emulator
+ordinary public SDK probe. Android x86_64 and physical ARM64 runtime
+plus full native reference/lifecycle requirements remain open. No stable
+platform or release-date promise.
 See the [evidence matrix](docs/platform-matrix.md) and [current status](docs/status.md).
 
 ## Quickstart
@@ -67,7 +68,7 @@ local/host-provided sources are also supported: see
 | Platform | Select model packs / host source | Current evidence |
 |---|---|---|
 | JVM macOS ARM64 | [Local JARs](model-packs/jvm/README.md): top-level typed packs with their own bundled source | Actual source-free JVM recognition and bundled packs |
-| Android ARM64/x86_64 | [Local AARs](model-packs/android/README.md): `AndroidModelPacks(applicationContext)`, `packs.latin`, `packs.mandarin`, optional `packs.paragraph` | [Ordinary APK](spikes/android-public-consumer/README.md) and default/optional pack build; runtime pending |
+| Android ARM64/x86_64 | [Local AARs](model-packs/android/README.md): `AndroidModelPacks(applicationContext)`, `packs.latin`, `packs.mandarin`, optional `packs.paragraph` | [Ordinary APK](spikes/android-public-consumer/README.md) and default/optional pack build; [actual ARM64 emulator SDK probe](docs/evidence/G2-07-android-arm64-sdk.md), physical/x86_64 pending |
 | macOS ARM64 Native and iOS ARM64 | [Apple KLIB + bundles](model-packs/apple/README.md): explicit `--layout v2`, `AppleModelPacks(hostBundle)` scoped accessors | Actual Mac bundled packs; actual [iOS standalone simulator](spikes/g4-01-ios-simulator/README.md) and [UIKit host](spikes/g4-02-ios-host/README.md); physical iPhone/iPad untested |
 | Browser Kotlin/Wasm (`wasmJs`, not JS-IR) | [Local KLIB + static packs](model-packs/web/README.md): `BrowserModelSetConfig` with explicit same-origin module/Worker, verified Wasm, pack set and host source | Actual pinned private Chromium Worker and ordinary typed consumer; strict fresh-source Wasm reproducibility/Safari still open |
 
