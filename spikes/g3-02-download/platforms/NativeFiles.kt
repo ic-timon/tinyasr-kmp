@@ -36,3 +36,10 @@ fun fileChunks(path: String): Flow<ByteArray> = flow {
         }
     } finally { check(fclose(input) == 0) }
 }
+
+fun overwriteReceipt(path: String, bytes: ByteArray) {
+    val file = fopen(path, "wb") ?: error("owned fixture open failed")
+    try { bytes.usePinned { check(fwrite(it.addressOf(0), 1uL, bytes.size.toULong(), file) == bytes.size.toULong()) } }
+    finally { check(fclose(file) == 0) }
+}
+fun removeReceipt(path: String) { check(unlink(path) == 0) }

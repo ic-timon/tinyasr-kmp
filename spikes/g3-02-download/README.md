@@ -40,7 +40,9 @@ deduplicates the fetches; conflicting in-flight pins or an existing downloaded
 receipt mismatch fail ModelRevisionMismatch. Separate stores/processes are
 not deduplicated; the exclusive revision reservation prevents overwrite. A
 verified existing decoded offline install can satisfy a request without any
-fetch, but has no compressed-source provenance. A corrupt/incomplete existing
+fetch, but has no compressed-source provenance. Downloaded revisions use a
+distinct exclusive ready marker plus a size/SHA256 binding to the source
+receipt; missing/altered receipt fails even ordinary offline open. A corrupt/incomplete existing
 revision is never automatically removed, replaced or repaired; choose a
 different revision or have the host inspect its own store.
 

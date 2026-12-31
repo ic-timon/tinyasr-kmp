@@ -260,4 +260,31 @@ class ModelStoreTest {
         store.download(request, ModelFetcher { flowOf(gzip) }, request.manifest.revision)
     }
 
+
+    @Test fun downloadedReceiptCannotBeChangedOrRemovedIntoOfflineCacheHit() = runTest {
+        val fs = MemoryFs()
+        val store = ModelStore("/store", fs, ::decoder)
+        val request = download("origin")
+        val changed = download("origin", sourceSuffix = "-changed")
+        val offline = ModelFetcher { error("must not fetch") }
+        store.download(request, ModelFetcher { flowOf(gzip) }, "origin")
+        val path = "/store/origin/download.manifest"
+        val original = fs.files.getValue(path).copyOf()
+        fs.files[path] = original.copyOf().also { it[0] = 0 }
+        assertFailsWith<AsrException.ModelCorrupt> { store.open(request.manifest, "origin") }
+        assertFailsWith<AsrException.ModelCorrupt> { store.download(request, offline, "origin") }
+        assertFailsWith<AsrException.ModelCorrupt> { store.download(changed, offline, "origin") }
+        fs.files.remove(path)
+        assertFailsWith<AsrException.ModelCorrupt> { store.open(request.manifest, "origin") }
+        assertFailsWith<AsrException.ModelCorrupt> { store.download(request, offline, "origin") }
+        assertFailsWith<AsrException.ModelCorrupt> { store.download(changed, offline, "origin") }
+        assertFalse(path in fs.files)
+
+        val genuine = download("offline")
+        store.install(genuine.manifest, mapOf("asr" to ModelInput.Bytes(text), "vad" to ModelInput.Bytes(text)), "offline")
+        assertEquals("offline", store.open(genuine.manifest, "offline").manifest.revision)
+        assertEquals("offline", store.download(genuine, offline, "offline").manifest.revision)
+        assertFalse("/store/offline/download.manifest" in fs.files)
+    }
+
 }

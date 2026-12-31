@@ -60,8 +60,11 @@ class InstalledModel internal constructor(
 internal val ROLE_FILES = mapOf("asr" to "asr.tzf", "vad" to "vad.onnx", "paragraph" to "paragraph.tpar")
 private const val MARKER = "installed.manifest"
 private const val READY = "ready"
+private const val READY_DOWNLOAD = "ready-download"
 private const val DOWNLOAD_RECEIPT = "download.manifest"
 private const val BLOCK = 64 * 1024
+private const val MAX_DOWNLOAD_RECEIPT = 8 * 1024
+private const val MAX_ORIGIN_SUFFIX = 96
 
 /**
  * Offline, host-chosen, existing private directory. Each revision is exclusive:
@@ -149,13 +152,12 @@ class ModelStore internal constructor(
                     catch (_: AsrException.ModelMissing) { false }
                     if (exists) {
                         // Incomplete/corrupt revisions are never silently repaired.
-                        verifyInstalled(manifest)
-                        val sourceReceipt = try { fs.read("$dir/$DOWNLOAD_RECEIPT") }
-                        catch (_: AsrException.ModelMissing) { null }
-                        // A prior ordinary offline install has no source receipt.
-                        // Its decoded content can be reused without any fetch or
-                        // assertion about compressed source provenance.
-                        sourceReceipt?.use { verifyReceipt(it, receipt) }
+                        val sourceReceipt = verifyInstalled(manifest)
+                        // A genuine ordinary offline install can satisfy the
+                        // decoded content without compressed-source provenance.
+                        // Downloaded installs must retain their bound receipt.
+                        if (sourceReceipt != null && !sourceReceipt.contentEquals(receipt))
+                            throw AsrException.ModelRevisionMismatch("installed model source manifest differs")
                         InstalledModel(this@ModelStore, manifest)
                     } else {
                         val records = download.files.associateBy { it.role }
@@ -269,7 +271,7 @@ class ModelStore internal constructor(
             val marker = "$dir/$MARKER"
             fs.writeNew(marker).use { out ->
                 owned.add(marker)
-                val bytes = manifest.marker()
+                val bytes = if (receipt == null) manifest.marker() else downloadMarker(manifest, receipt)
                 out.write(bytes, bytes.size)
             }
             if (receipt != null) fs.writeNew("$dir/$DOWNLOAD_RECEIPT").use { out ->
@@ -280,7 +282,8 @@ class ModelStore internal constructor(
             currentCoroutineContext().ensureActive()
             // Exclusive creation of a directory is the commit point. A reader
             // cannot observe a partly written commit marker.
-            fs.createDirectory("$dir/$READY")
+            val ready = if (receipt == null) READY else READY_DOWNLOAD
+            fs.createDirectory("$dir/$ready")
             return installed
         } catch (failure: Throwable) {
             for (path in owned.asReversed()) {
@@ -308,14 +311,79 @@ class ModelStore internal constructor(
 
     private fun revisionPath(manifest: ModelManifest) = "$root/${manifest.revision}"
 
-    private suspend fun verifyInstalled(manifest: ModelManifest) {
+    private fun digest(bytes: ByteArray): String = fs.sha256().use {
+        it.update(bytes, bytes.size)
+        it.finish()
+    }
+
+    private fun downloadMarker(manifest: ModelManifest, receipt: ByteArray): ByteArray =
+        manifest.marker() + "download=${receipt.size}:${digest(receipt)}\n".encodeToByteArray()
+
+    private fun directoryExists(path: String): Boolean =
+        try { fs.checkDirectory(path); true }
+        catch (_: AsrException.ModelMissing) { false }
+
+    private fun sourceReceipt(path: String): StoreReader? =
+        try { fs.read(path) }
+        catch (_: AsrException.ModelMissing) { null }
+
+    // Bounded read, never allocate from untrusted file length.
+    private fun readBounded(input: StoreReader, max: Int): ByteArray {
+        val output = ByteArray(max)
+        val chunk = ByteArray(minOf(BLOCK, max))
+        var offset = 0
+        while (true) {
+            val n = input.read(chunk)
+            if (n == -1) return output.copyOf(offset)
+            if (n <= 0 || n > chunk.size || n > max - offset)
+                throw AsrException.ModelCorrupt("installed model receipt exceeds allowed size")
+            chunk.copyInto(output, offset, 0, n)
+            offset += n
+        }
+    }
+
+    private fun verifyDownloadedReceipt(dir: String, manifest: ModelManifest): ByteArray {
+        val base = manifest.marker()
+        val marker = try { fs.read("$dir/$MARKER").use { readBounded(it, base.size + MAX_ORIGIN_SUFFIX) } }
+        catch (_: AsrException.ModelMissing) { throw AsrException.ModelCorrupt("downloaded model marker missing") }
+        if (marker.size < base.size || !marker.copyOfRange(0, base.size).contentEquals(base))
+            throw AsrException.ModelRevisionMismatch("installed model manifest differs")
+        if (marker.size == base.size) throw AsrException.ModelCorrupt("downloaded model origin binding missing")
+        val tail = try { marker.copyOfRange(base.size, marker.size).decodeToString(throwOnInvalidSequence = true) }
+        catch (_: CharacterCodingException) { throw AsrException.ModelCorrupt("invalid downloaded model marker") }
+        // The origin suffix is exactly one decimal size and lowercase SHA256.
+        val match = Regex("download=([1-9][0-9]{0,3}):([a-f0-9]{64})\n").matchEntire(tail)
+            ?: throw AsrException.ModelCorrupt("invalid downloaded model marker")
+        val count = match.groupValues[1].toInt()
+        if (count !in 1..MAX_DOWNLOAD_RECEIPT)
+            throw AsrException.ModelCorrupt("invalid downloaded model receipt size")
+        val receipt = sourceReceipt("$dir/$DOWNLOAD_RECEIPT")?.use { readBounded(it, count) }
+            ?: throw AsrException.ModelCorrupt("downloaded model source receipt missing")
+        if (receipt.size != count || digest(receipt) != match.groupValues[2])
+            throw AsrException.ModelCorrupt("downloaded model source receipt differs")
+        return receipt
+    }
+
+    /** Returns verified compressed-source receipt only for downloaded origin. */
+    private suspend fun verifyInstalled(manifest: ModelManifest): ByteArray? {
         currentCoroutineContext().ensureActive()
         fs.checkDirectory(root)
         val dir = revisionPath(manifest)
         fs.checkDirectory(dir)
-        fs.checkDirectory("$dir/$READY")
-        fs.read("$dir/$MARKER").use { verifyReceipt(it, manifest.marker()) }
+        val offline = directoryExists("$dir/$READY")
+        val downloaded = directoryExists("$dir/$READY_DOWNLOAD")
+        if (!offline && !downloaded) throw AsrException.ModelMissing("model revision incomplete")
+        if (offline && downloaded) throw AsrException.ModelCorrupt("conflicting model commit markers")
+        val receipt = if (downloaded) verifyDownloadedReceipt(dir, manifest)
+        else {
+            fs.read("$dir/$MARKER").use { verifyReceipt(it, manifest.marker()) }
+            sourceReceipt("$dir/$DOWNLOAD_RECEIPT")?.use {
+                throw AsrException.ModelCorrupt("offline model has unexpected source receipt")
+            }
+            null
+        }
         verifyFiles(dir, manifest)
+        return receipt
     }
 
     private fun verifyReceipt(input: StoreReader, marker: ByteArray) {

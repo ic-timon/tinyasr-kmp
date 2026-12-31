@@ -73,6 +73,20 @@ fun main(args: Array<String>) = runBlocking {
     store.download(synthetic, offline, "retry")
     val conflict = ModelDownload(synthetic.manifest, synthetic.files.map { it.copy(source = it.source + "-changed") })
     check(runCatching { store.download(conflict, offline, "retry") }.exceptionOrNull() is AsrException.ModelRevisionMismatch)
+    // Deliberately damage only our own synthetic receipt, never a real pack.
+    val sourceReceipt = "${args[0]}/retry/download.manifest"
+    overwriteReceipt(sourceReceipt, byteArrayOf(0))
+    check(runCatching { store.open(synthetic.manifest, "retry") }.exceptionOrNull() is AsrException.ModelCorrupt)
+    check(runCatching { store.download(synthetic, offline, "retry") }.exceptionOrNull() is AsrException.ModelCorrupt)
+    check(runCatching { store.download(conflict, offline, "retry") }.exceptionOrNull() is AsrException.ModelCorrupt)
+    removeReceipt(sourceReceipt)
+    check(runCatching { store.open(synthetic.manifest, "retry") }.exceptionOrNull() is AsrException.ModelCorrupt)
+    check(runCatching { store.download(synthetic, offline, "retry") }.exceptionOrNull() is AsrException.ModelCorrupt)
+    check(runCatching { store.download(conflict, offline, "retry") }.exceptionOrNull() is AsrException.ModelCorrupt)
+    val local = tiny("local", GZIP, GZIP_SHA)
+    val abc = ModelInput.Bytes("abc".encodeToByteArray())
+    store.install(local.manifest, mapOf("asr" to abc, "vad" to abc), "local")
+    store.download(local, offline, "local") // true offline install, no origin assertion or fetch
 
     // Existing exact authorized HF compressed files are the explicit host
     // fetcher. No remote URL is accessed; every request is fixed in this map.

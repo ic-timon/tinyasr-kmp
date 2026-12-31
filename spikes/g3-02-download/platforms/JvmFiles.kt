@@ -26,3 +26,6 @@ fun fileChunks(path: String): Flow<ByteArray> = flow {
         }
     }
 }
+
+fun overwriteReceipt(path: String, bytes: ByteArray) { Files.write(Path.of(path), bytes) }
+fun removeReceipt(path: String) { Files.delete(Path.of(path)) }
