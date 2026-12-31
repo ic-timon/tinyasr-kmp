@@ -19,7 +19,11 @@ The actual backend reuses the reviewed C ring, CoreAudio-only pinned
 miniaudio implementation, private context no-device-wide-write shim,
 existing resource ownership and scoped data plane; no fake JNI export.
 The prior desktop harnesses still project the exact previously reviewed
-bridge/host source bytes. The new candidate is not asserted to inherit
+bridge/host source bytes. The independent review identified a newly added
+production-only JVM test leaking into the archived mock graph; the historical
+JVM test allowlist now excludes it. Full base/current Mac projection
+`diff -qr` is empty, not only the bridge files. Actual production test
+source remains unchanged and included in the 60/60 receipt. The new candidate is not asserted to inherit
 the physical permission identity or proof of those apps.
 
 ## Opt-in package (not publication)
@@ -85,7 +89,7 @@ All builds and executions isolated with external network denied.
   Uses reflection strictly for private version/status probe, never
   prepare/start; not public runtime capture evidence.
 
-No app launch, real OS permission query, microphone, device enumeration,
+No physical capture app launch, real OS permission query, microphone, device enumeration,
 raw/private recordings, system settings, new dependency or release.
 Physical signed host factory capture, privacy-negative actual tests,
 Native public hardware factory packaging and other platforms remain open.
