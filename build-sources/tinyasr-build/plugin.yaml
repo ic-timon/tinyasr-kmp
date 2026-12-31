@@ -1,10 +1,10 @@
 tasks:
   checkBootstrap:
-    action: !tinyasr.build.checkBootstrap
+    action: !io.github.ictimon.tinyasr.build.checkBootstrap
       projectFile: ${module.rootDir}/../toolchain.lock.json
       outputFile: ${taskOutputDir}/bootstrap.txt
   nativeMacArm64:
-    action: !tinyasr.build.buildNative
+    action: !io.github.ictimon.tinyasr.build.buildNative
       script: ${module.rootDir}/../native-build/build.py
       archiveAttestations: ${module.rootDir}/../native-build/archive-attestations.json
       upstreamLock: ${module.rootDir}/../upstream.lock
@@ -14,7 +14,7 @@ tasks:
       target: macos-arm64
       outputDir: ${taskOutputDir}/native
   nativeIosArm64:
-    action: !tinyasr.build.buildIosNative
+    action: !io.github.ictimon.tinyasr.build.buildIosNative
       script: ${module.rootDir}/../native-build/apple-mobile.py
       baseBuilder: ${module.rootDir}/../native-build/build.py
       archiveAttestations: ${module.rootDir}/../native-build/apple-mobile-attestations.json
@@ -26,7 +26,7 @@ tasks:
       target: ios-arm64
       outputDir: ${taskOutputDir}/native
   nativeIosSimulatorArm64:
-    action: !tinyasr.build.buildIosNative
+    action: !io.github.ictimon.tinyasr.build.buildIosNative
       script: ${module.rootDir}/../native-build/apple-mobile.py
       baseBuilder: ${module.rootDir}/../native-build/build.py
       archiveAttestations: ${module.rootDir}/../native-build/apple-mobile-attestations.json
@@ -38,7 +38,7 @@ tasks:
       target: ios-simulator-arm64
       outputDir: ${taskOutputDir}/native
   nativeWasm:
-    action: !tinyasr.build.buildWasmNative
+    action: !io.github.ictimon.tinyasr.build.buildWasmNative
       script: ${module.rootDir}/../native-build/wasm-build.py
       baseBuilder: ${module.rootDir}/../native-build/build.py
       wasmLock: ${module.rootDir}/../native-build/wasm.lock.json
@@ -51,7 +51,7 @@ tasks:
       sourceDir: ${module.rootDir}/../.wasm-input/source
       outputDir: ${taskOutputDir}/native
   nativeAndroidArm64:
-    action: !tinyasr.build.buildNative
+    action: !io.github.ictimon.tinyasr.build.buildNative
       script: ${module.rootDir}/../native-build/build.py
       archiveAttestations: ${module.rootDir}/../native-build/archive-attestations.json
       upstreamLock: ${module.rootDir}/../upstream.lock
@@ -61,7 +61,7 @@ tasks:
       target: android-arm64-v8a
       outputDir: ${taskOutputDir}/native
   nativeAndroidX64:
-    action: !tinyasr.build.buildNative
+    action: !io.github.ictimon.tinyasr.build.buildNative
       script: ${module.rootDir}/../native-build/build.py
       archiveAttestations: ${module.rootDir}/../native-build/archive-attestations.json
       upstreamLock: ${module.rootDir}/../upstream.lock
@@ -71,26 +71,26 @@ tasks:
       target: android-x86_64
       outputDir: ${taskOutputDir}/native
   registerMacCinterop:
-    action: !tinyasr.build.registerMacCinterop
+    action: !io.github.ictimon.tinyasr.build.registerMacCinterop
       nativeDir: ${tasks.nativeMacArm64.action.outputDir}
       definition: ${taskOutputDir}/tinyasr.def
   registerIosArm64Cinterop:
-    action: !tinyasr.build.registerMacCinterop
+    action: !io.github.ictimon.tinyasr.build.registerMacCinterop
       nativeDir: ${tasks.nativeIosArm64.action.outputDir}
       definition: ${taskOutputDir}/tinyasr.def
   registerIosSimulatorArm64Cinterop:
-    action: !tinyasr.build.registerMacCinterop
+    action: !io.github.ictimon.tinyasr.build.registerMacCinterop
       nativeDir: ${tasks.nativeIosSimulatorArm64.action.outputDir}
       definition: ${taskOutputDir}/tinyasr.def
   packageJvm:
-    action: !tinyasr.build.packageJvm
+    action: !io.github.ictimon.tinyasr.build.packageJvm
       script: ${module.rootDir}/../native-build/jvm-package.py
       jniLink: ${module.rootDir}/../native-build/jni-link.py
       bridge: ${module.rootDir}/../native-build/jni/bridge.c
       nativeDir: ${tasks.nativeMacArm64.action.outputDir}
       outputDir: ${taskOutputDir}/resources
   packageAndroid:
-    action: !tinyasr.build.packageAndroid
+    action: !io.github.ictimon.tinyasr.build.packageAndroid
       script: ${module.rootDir}/../native-build/android-package.py
       jniLink: ${module.rootDir}/../native-build/jni-link.py
       bridge: ${module.rootDir}/../native-build/jni/bridge.c

@@ -47,7 +47,7 @@ def inspect(path, target, interop, record):
         included = {n for n in names if "/included/" in n and not n.endswith("/")}
         if interop:
             archive = f"default/targets/{target}/included/libtinyasr.a"
-            need(m["interop"] == "true" and m["package"] == "tinyasr.internal.capi" and included == {archive},
+            need(m["interop"] == "true" and m["package"] == "io.github.ictimon.tinyasr.internal.capi" and included == {archive},
                  "wrong cinterop payload")
             need(z.getinfo(archive).file_size == record["size"], "wrong embedded archive size")
             with z.open(archive) as f:

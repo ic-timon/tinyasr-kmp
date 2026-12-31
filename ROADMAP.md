@@ -33,6 +33,7 @@ G8 不后置：G1 PCM 合同冻结后先实现 G8-01/02，随后按相应目标�
 `io.github.ic-timon:tinyasr-kmp:0.1.0-alpha.1` 的本地构建，不是批准
 namespace 归属、创建 tag 或公开发布。Mac ARM64 core 私有 Maven
 候选已真实生成：[构建、清单与独立消费](spikes/alpha1-local-maven/README.md)。
+维护者另批准预发行 Kotlin package 统一为 `io.github.ictimon.tinyasr`（可选 `.audio`、`.packs`，非公开 `.internal`），Maven group 保持 `io.github.ic-timon`，artifact family 为 `tinyasr-kmp`、`tinyasr-audio`、`tinyasr-model-<pack>`。此前私有工件与清单保留为历史，不混用短 package 与新工件。
 当前证据按平台与能力分别记录：
 
 | 范围 | 当前定位 |

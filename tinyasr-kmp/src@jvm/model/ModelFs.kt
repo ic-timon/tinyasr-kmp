@@ -1,4 +1,4 @@
-package tinyasr
+package io.github.ictimon.tinyasr
 
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS

@@ -1,14 +1,14 @@
-package tinyasr
+package io.github.ictimon.tinyasr
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.runTest
 import kotlin.test.*
-import tinyasr.internal.lifecycle.SessionOwner
-import tinyasr.internal.pcm.PcmChunk as InternalChunk
-import tinyasr.internal.pcm.PcmInput
-import tinyasr.internal.pcm.PcmFailure
-import tinyasr.internal.transport.*
+import io.github.ictimon.tinyasr.internal.lifecycle.SessionOwner
+import io.github.ictimon.tinyasr.internal.pcm.PcmChunk as InternalChunk
+import io.github.ictimon.tinyasr.internal.pcm.PcmInput
+import io.github.ictimon.tinyasr.internal.pcm.PcmFailure
+import io.github.ictimon.tinyasr.internal.transport.*
 
 class LidDetectionTest {
     private val info = TransportInfo(10, listOf("zh-Hant", "en", "zh-Hans"), emptyMap(), 16_000, true)

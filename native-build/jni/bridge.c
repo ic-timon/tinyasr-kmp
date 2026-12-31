@@ -47,8 +47,8 @@ static void throw_ascii(JNIEnv *env, const char *type, const char *ascii) {
 static void invalid(JNIEnv *env, const char *message) { throw_ascii(env, "java/lang/IllegalArgumentException", message); }
 static void state(JNIEnv *env, const char *message) { throw_ascii(env, "java/lang/IllegalStateException", message); }
 static void backend(JNIEnv *env, const char *message) { throw_ascii(env, "java/io/IOException", message); }
-static void protocol(JNIEnv *env, const char *message) { throw_ascii(env, "tinyasr/internal/jni/NativeProtocolException", message); }
-static void limit(JNIEnv *env, const char *message) { throw_ascii(env, "tinyasr/internal/jni/NativeLimitException", message); }
+static void protocol(JNIEnv *env, const char *message) { throw_ascii(env, "io/github/ictimon/tinyasr/internal/jni/NativeProtocolException", message); }
+static void limit(JNIEnv *env, const char *message) { throw_ascii(env, "io/github/ictimon/tinyasr/internal/jni/NativeLimitException", message); }
 static void resource(JNIEnv *env) { throw_ascii(env, "java/lang/OutOfMemoryError", "native bridge allocation failed"); }
 
 static Entry *find(jlong id) { /* registry held */
@@ -179,7 +179,7 @@ static float *pcm_copy(JNIEnv *env, jfloatArray a, jint offset, jint count, int 
     return out;
 }
 
-#define JNI_METHOD(name) Java_tinyasr_internal_jni_JniBindings_##name
+#define JNI_METHOD(name) Java_io_github_ictimon_tinyasr_internal_jni_JniBindings_##name
 JNIEXPORT jint JNICALL JNI_METHOD(version)(JNIEnv *env, jobject self) {
     (void)env; (void)self; return (jint)tinyasr_version();
 }
@@ -351,7 +351,7 @@ JNIEXPORT void JNICALL JNI_METHOD(closeHandle)(JNIEnv *env, jobject self, jlong 
 
 #ifdef TINYASR_JNI_TEST_HOOKS
 /* Built ONLY into the isolated test bridge, never the production link. */
-JNIEXPORT jbyteArray JNICALL Java_tinyasr_internal_jni_JniTestBindings_ownedFixture(JNIEnv *env, jobject self, jint variant) {
+JNIEXPORT jbyteArray JNICALL Java_io_github_ictimon_tinyasr_internal_jni_JniTestBindings_ownedFixture(JNIEnv *env, jobject self, jint variant) {
     (void)self;
     if (variant == 0) return owned_text(env, NULL, MAX_PACKET_BYTES);
     if (variant == 1) return owned_text(env, "[]", MAX_PACKET_BYTES);
@@ -362,11 +362,11 @@ JNIEXPORT jbyteArray JNICALL Java_tinyasr_internal_jni_JniTestBindings_ownedFixt
     memset(payload, 0, sizeof(payload)); /* prove owning copy */
     return result;
 }
-JNIEXPORT jint JNICALL Java_tinyasr_internal_jni_JniTestBindings_handleCount(JNIEnv *env, jobject self) {
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_internal_jni_JniTestBindings_handleCount(JNIEnv *env, jobject self) {
     (void)env; (void)self;
     pthread_mutex_lock(&registry); jint n = (jint)entry_count; pthread_mutex_unlock(&registry); return n;
 }
-JNIEXPORT void JNICALL Java_tinyasr_internal_jni_JniTestBindings_holdHandle(JNIEnv *env, jobject self, jlong id, jint kind, jobject entered, jobject proceed) {
+JNIEXPORT void JNICALL Java_io_github_ictimon_tinyasr_internal_jni_JniTestBindings_holdHandle(JNIEnv *env, jobject self, jlong id, jint kind, jobject entered, jobject proceed) {
     (void)self;
     if (entered == NULL || proceed == NULL) { invalid(env, "missing test barrier"); return; }
     Entry *e = acquire(env, id, kind); if (e == NULL) return;

@@ -1,9 +1,9 @@
-package tinyasr.packs
+package io.github.ictimon.tinyasr.packs
 
 import android.content.Context
 import android.content.res.AssetManager
 import kotlinx.coroutines.flow.flow
-import tinyasr.*
+import io.github.ictimon.tinyasr.*
 
 /** One host-owned application asset context for a scoped model set.
  * No OS permission request, device access or network. */

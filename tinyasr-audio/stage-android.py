@@ -45,8 +45,8 @@ def stage(build, output):
          and len(list(manifest)) == 1 and manifest[0].tag == "uses-sdk"
          and manifest[0].get(NS + "minSdkVersion") == "23", "audio AAR must be permission/component-free, minSdk23")
     classes = adapter.read_zip(files["libs/tinyasr-audio-jvm.jar"])
-    need({"tinyasr/audio/AndroidMicrophoneAccess.class", "tinyasr/audio/AndroidMicrophoneAccessKt.class",
-          "tinyasr/audio/AndroidCaptureBackend.class"}.issubset(classes), "wrong audio classes")
+    need({"io/github/ictimon/tinyasr/audio/AndroidMicrophoneAccess.class", "io/github/ictimon/tinyasr/audio/AndroidMicrophoneAccessKt.class",
+          "io/github/ictimon/tinyasr/audio/AndroidCaptureBackend.class"}.issubset(classes), "wrong audio classes")
     need(not any(name.endswith((".so", ".dylib", ".dll", ".a")) or "MacMicrophoneAccess" in name
                  or "AndroidCaptureBackendTest" in name for name in classes), "unexpected platform/test payload")
     with tempfile.TemporaryDirectory(prefix="local-android-audio-", dir=output.parent) as td:
@@ -55,7 +55,7 @@ def stage(build, output):
         subprocess.run([sys.executable, str(ROOT / "native-build/android-package.py"), "aar",
                         "--build-dir", str(build), "--input", str(core), "--output", str(packed)], check=True)
         core_classes = adapter.read_zip(adapter.read_zip(packed.read_bytes())["libs/tinyasr-kmp-jvm.jar"])
-        need("tinyasr/OwnedAudioInput.class" in core_classes, "core AAR predates owned-input API")
+        need("io/github/ictimon/tinyasr/OwnedAudioInput.class" in core_classes, "core AAR predates owned-input API")
         tree = work / "repo"
         core_deps = (("org.jetbrains.kotlinx", "kotlinx-serialization-json-jvm", "1.11.0", "runtime"),
                      ("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.10.2", "compile"),

@@ -1,5 +1,5 @@
 // PROPOSAL ONLY. Separate spike module; no production implementation or API freeze.
-package tinyasr.proposal
+package io.github.ictimon.tinyasr.proposal
 
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration

@@ -1,7 +1,7 @@
-package tinyasr.internal.transport
+package io.github.ictimon.tinyasr.internal.transport
 
-import tinyasr.internal.events.EventProtocolException
-import tinyasr.internal.events.NativeEventParser
+import io.github.ictimon.tinyasr.internal.events.EventProtocolException
+import io.github.ictimon.tinyasr.internal.events.NativeEventParser
 
 /**
  * Mapping from owned wire return to typed packet. Native NULL is represented

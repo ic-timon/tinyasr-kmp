@@ -54,7 +54,7 @@ def verify(repo,build,out):
     with zipfile.ZipFile(common) as z:require("META-INF/kotlin-project-structure-metadata.json" in z.namelist(),"missing common metadata")
     for p in (j,main,interop,common):
         with zipfile.ZipFile(p) as z:
-            require(not any("tinyasr/audio/" in x or x.endswith((".tzf",".onnx",".tpar",".gz",".bin")) for x in z.namelist()),"unexpected models/audio payload")
+            require(not any("io/github/ictimon/tinyasr/audio/" in x or x.endswith((".tzf",".onnx",".tpar",".gz",".bin")) for x in z.namelist()),"unexpected models/audio payload")
     require(not out.exists() and out.resolve().is_relative_to(pathlib.Path("/tmp").resolve()),"new private evidence required")
     out.mkdir(mode=0o700)
     for name in ("LICENSE","NOTICE","docs/third-party/NOTICE.md","docs/third-party/licenses/tinyasr-source-Apache-2.0.txt"):

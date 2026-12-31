@@ -1,11 +1,11 @@
-package tinyasr
+package io.github.ictimon.tinyasr
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.produce
 import kotlinx.coroutines.flow.*
-import tinyasr.internal.pcm.*
-import tinyasr.internal.pcm.PcmChunk as InternalChunk
+import io.github.ictimon.tinyasr.internal.pcm.*
+import io.github.ictimon.tinyasr.internal.pcm.PcmChunk as InternalChunk
 
 /** A single original source claim, bounded rendezvous handoff, exact real
  * prefix replay. At most one boundary suffix and one pending producer chunk;

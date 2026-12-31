@@ -1,10 +1,10 @@
 /* Apache-2.0. Actual foreground bridge, no callbacks enter JVM. */
 #include <jni.h>
 #include "mac_capture.h"
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_MacJni_version(JNIEnv *env,jobject self){
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_MacJni_version(JNIEnv *env,jobject self){
     (void)env;(void)self;return tc_version();
 }
-JNIEXPORT jlong JNICALL Java_tinyasr_audio_proposal_MacJni_prepare(JNIEnv *env,jobject self,jintArray format){
+JNIEXPORT jlong JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_MacJni_prepare(JNIEnv *env,jobject self,jintArray format){
     (void)self;
     if(!format || (*env)->GetArrayLength(env,format)!=2)return -TC_INVALID_ARGUMENT;
     tc_handle token=0;tc_mac_format info;
@@ -15,10 +15,10 @@ JNIEXPORT jlong JNICALL Java_tinyasr_audio_proposal_MacJni_prepare(JNIEnv *env,j
     if((*env)->ExceptionCheck(env)){tc_result ignored;(void)tc_mac_close(token,&ignored);return -TC_DRIVER_ERROR;}
     return (jlong)token;
 }
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_MacJni_start(JNIEnv *env,jobject self,jlong token){
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_MacJni_start(JNIEnv *env,jobject self,jlong token){
     (void)env;(void)self;return tc_mac_start((tc_handle)token);
 }
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_MacJni_read(JNIEnv *env,jobject self,jlong token,jfloatArray destination,jlongArray metadata){
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_MacJni_read(JNIEnv *env,jobject self,jlong token,jfloatArray destination,jlongArray metadata){
     (void)self;
     if(!destination || !metadata || (*env)->GetArrayLength(env,metadata)!=2)return TC_INVALID_ARGUMENT;
     jlong zero[2]={0,0};(*env)->SetLongArrayRegion(env,metadata,0,2,zero);
@@ -34,16 +34,16 @@ JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_MacJni_read(JNIEnv *env,jobje
     (*env)->SetLongArrayRegion(env,metadata,0,2,result);
     return r;
 }
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_MacJni_status(JNIEnv *env,jobject self,jlong token){
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_MacJni_status(JNIEnv *env,jobject self,jlong token){
     (void)env;(void)self;return tc_mac_status((tc_handle)token);
 }
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_MacJni_seal(JNIEnv *env,jobject self,jlong token){
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_MacJni_seal(JNIEnv *env,jobject self,jlong token){
     (void)env;(void)self;return tc_mac_stop((tc_handle)token);
 }
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_MacJni_abort(JNIEnv *env,jobject self,jlong token,jint reason){
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_MacJni_abort(JNIEnv *env,jobject self,jlong token,jint reason){
     (void)env;(void)self;return tc_mac_abort((tc_handle)token,(tc_result)reason);
 }
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_MacJni_close(JNIEnv *env,jobject self,jlong token,jintArray terminal){
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_MacJni_close(JNIEnv *env,jobject self,jlong token,jintArray terminal){
     (void)self;
     if(!terminal || (*env)->GetArrayLength(env,terminal)!=1)return TC_INVALID_ARGUMENT;
     tc_result receipt;

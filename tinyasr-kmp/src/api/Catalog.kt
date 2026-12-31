@@ -1,11 +1,11 @@
-package tinyasr
+package io.github.ictimon.tinyasr
 
 import kotlinx.coroutines.flow.*
-import tinyasr.internal.events.RecognitionCompletion
-import tinyasr.internal.events.RecognitionReducer
-import tinyasr.internal.lifecycle.LifecycleViolation
-import tinyasr.internal.lifecycle.SessionOwner
-import tinyasr.internal.pcm.PcmInput
+import io.github.ictimon.tinyasr.internal.events.RecognitionCompletion
+import io.github.ictimon.tinyasr.internal.events.RecognitionReducer
+import io.github.ictimon.tinyasr.internal.lifecycle.LifecycleViolation
+import io.github.ictimon.tinyasr.internal.lifecycle.SessionOwner
+import io.github.ictimon.tinyasr.internal.pcm.PcmInput
 
 /**
  * Provisional explicit installed-pack catalog. No guessed pack priorities:

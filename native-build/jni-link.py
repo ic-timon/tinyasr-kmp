@@ -9,7 +9,7 @@ from pathlib import Path
 import build as b
 
 ROOT = Path(__file__).resolve().parents[1]
-NAMES = {"Java_tinyasr_internal_jni_JniBindings_" + name for name in (
+NAMES = {"Java_io_github_ictimon_tinyasr_internal_jni_JniBindings_" + name for name in (
     "version", "openModel", "modelLangCount", "modelLang", "modelChunkMs", "openLid",
     "createSessionWithContext", "push", "fileNext", "finish", "detect", "closeHandle",
 )}
@@ -47,7 +47,7 @@ def main():
         manifest = b.load(args.archive_dir/"manifest.json")
         toolchain = b.load(ROOT/"toolchain.lock.json")
         _, _, _, _, clang, nm, sdk = b.tool_identity(toolchain, args.target)
-        names = NAMES | ({"Java_tinyasr_internal_jni_JniTestBindings_ownedFixture", "Java_tinyasr_internal_jni_JniTestBindings_handleCount", "Java_tinyasr_internal_jni_JniTestBindings_holdHandle"} if args.test_hooks else set())
+        names = NAMES | ({"Java_io_github_ictimon_tinyasr_internal_jni_JniTestBindings_ownedFixture", "Java_io_github_ictimon_tinyasr_internal_jni_JniTestBindings_handleCount", "Java_io_github_ictimon_tinyasr_internal_jni_JniTestBindings_holdHandle"} if args.test_hooks else set())
         output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="jni-link-", dir=output.parent) as td:
             w = Path(td)

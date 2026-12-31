@@ -22,8 +22,8 @@ configure individual asset paths.
 
 ```kotlin
 import platform.Foundation.NSBundle
-import tinyasr.*
-import tinyasr.packs.*
+import io.github.ictimon.tinyasr.*
+import io.github.ictimon.tinyasr.packs.*
 
 val packs = AppleModelPacks(NSBundle.mainBundle)
 val installed = ModelStore(privateExistingStore)

@@ -65,7 +65,7 @@ static NSString *run_vm(NSString *resources,BOOL smoke){
     JavaVM *vm=NULL;JNIEnv *env=NULL;
     if(JNI_CreateJavaVM(&vm,(void**)&env,&args)!=JNI_OK)return @"JVM creation failed; no capture result.";
     NSString *message=@"JVM host failure; no successful capture result.";
-    jclass cls=(*env)->FindClass(env,"tinyasr/audio/proposal/JvmForegroundHost");
+    jclass cls=(*env)->FindClass(env,"io/github/ictimon/tinyasr/audio/proposal/JvmForegroundHost");
     if(cls && !(*env)->ExceptionCheck(env)){
         JNINativeMethod methods[]={
             {"cachedSignal","()I",(void*)cached},{"observeSignal","()I",(void*)observe},

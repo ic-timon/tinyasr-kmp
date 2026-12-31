@@ -1,8 +1,8 @@
-package tinyasr
+package io.github.ictimon.tinyasr
 
 import java.nio.file.Files
 import java.nio.file.Path
-import tinyasr.internal.jni.JvmTransport
+import io.github.ictimon.tinyasr.internal.jni.JvmTransport
 
 internal actual fun openLocalModel(roles: LocalRoles): PlatformModel {
     val paths = listOfNotNull(roles.asr, roles.vad, roles.paragraph, roles.lid)

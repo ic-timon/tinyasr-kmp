@@ -1,4 +1,4 @@
-package tinyasr.internal.jni
+package io.github.ictimon.tinyasr.internal.jni
 
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -12,9 +12,9 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.util.jar.JarFile
 import java.util.concurrent.TimeUnit
-import tinyasr.internal.transport.TransportFailure
-import tinyasr.internal.transport.TransportFailureKind
-import tinyasr.internal.transport.TransportOperation
+import io.github.ictimon.tinyasr.internal.transport.TransportFailure
+import io.github.ictimon.tinyasr.internal.transport.TransportFailureKind
+import io.github.ictimon.tinyasr.internal.transport.TransportOperation
 
 /** Fixed candidate resource identities; only Mac arm64 is currently
  * packaged and host-tested. A Linux leaf must come from a separately

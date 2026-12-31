@@ -7,6 +7,14 @@ MavenLocal; core only, JVM and macosArm64, no model weights/audio or other
 target payload. No fabricated metadata and no modifications to the normal
 project or wider target declarations.
 
+The exact receipt and command observations below predate the namespace
+migration (reproduce the old bytes only from the reviewed #129 commit
+`1106059f796accda6af80b620e346797b0b8f8e4`; #130 additionally proves
+relocation). Current sources now use `io.github.ictimon.tinyasr`.
+Build in a new isolated repository, never overwrite or mix prior artifacts.
+The attested native builder's intermediate definition is unchanged;
+the generated cinterop registration normalizes only the Kotlin package.
+
 ## Reproduce private publication
 
 Use [prepare.py](prepare.py) from a clean committed checkout. It creates

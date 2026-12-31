@@ -1,4 +1,4 @@
-package tinyasr.audio
+package io.github.ictimon.tinyasr.audio
 
 // Normal core/data-plane build does not acquire or compile miniaudio.
 // The explicit macOS Native audio packaging graph replaces this actual

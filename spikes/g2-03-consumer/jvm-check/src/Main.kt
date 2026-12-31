@@ -10,13 +10,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Callable
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
-import tinyasr.internal.jni.JniTransport
-import tinyasr.internal.jni.JvmTransport
-import tinyasr.internal.jni.JvmRuntime
-import tinyasr.internal.events.*
-import tinyasr.internal.lifecycle.*
-import tinyasr.internal.pcm.*
-import tinyasr.internal.transport.*
+import io.github.ictimon.tinyasr.internal.jni.JniTransport
+import io.github.ictimon.tinyasr.internal.jni.JvmTransport
+import io.github.ictimon.tinyasr.internal.jni.JvmRuntime
+import io.github.ictimon.tinyasr.internal.events.*
+import io.github.ictimon.tinyasr.internal.lifecycle.*
+import io.github.ictimon.tinyasr.internal.pcm.*
+import io.github.ictimon.tinyasr.internal.transport.*
 import kotlin.math.abs
 import kotlin.time.Duration
 
@@ -209,10 +209,10 @@ private fun loadFromPackageConcurrently() {
         .map { File(it).toURI().toURL() }.toTypedArray()
     repeat(2) {
         URLClassLoader(urls, ClassLoader.getPlatformClassLoader()).use { child ->
-            val type = child.loadClass("tinyasr.internal.jni.JvmRuntime")
+            val type = child.loadClass("io.github.ictimon.tinyasr.internal.jni.JvmRuntime")
             check(type.classLoader === child)
             type.getMethod("ensureLoaded").invoke(type.getField("INSTANCE").get(null))
-            val bindings = child.loadClass("tinyasr.internal.jni.JniBindings")
+            val bindings = child.loadClass("io.github.ictimon.tinyasr.internal.jni.JniBindings")
             check(bindings.getMethod("version").invoke(bindings.getField("INSTANCE").get(null)) == 10)
         }
     }
@@ -220,14 +220,14 @@ private fun loadFromPackageConcurrently() {
     for (kind in listOf("missing", "manifest", "digest", "arch", "duplicate")) {
         val altered = negativeDir.resolve("$kind.jar").toURI().toURL()
         URLClassLoader(arrayOf(altered, *urls), ClassLoader.getPlatformClassLoader()).use { child ->
-            val type = child.loadClass("tinyasr.internal.jni.JvmRuntime")
+            val type = child.loadClass("io.github.ictimon.tinyasr.internal.jni.JvmRuntime")
             check(type.protectionDomain.codeSource.location == altered)
             val instance = type.getField("INSTANCE").get(null)
             // Failed admission cached; repeat cannot load a different binary.
             repeat(2) {
                 val failure = runCatching { type.getMethod("ensureLoaded").invoke(instance) }.exceptionOrNull()
                 val cause = (failure as? java.lang.reflect.InvocationTargetException)?.cause
-                check(cause?.javaClass?.name == "tinyasr.internal.transport.TransportFailure") { "$kind accepted or unexpected failure: $failure" }
+                check(cause?.javaClass?.name == "io.github.ictimon.tinyasr.internal.transport.TransportFailure") { "$kind accepted or unexpected failure: $failure" }
                 check(cause.javaClass.getMethod("getKind").invoke(cause).toString() == "UNSUPPORTED")
             }
         }
@@ -235,7 +235,7 @@ private fun loadFromPackageConcurrently() {
     // General classpath search would pick this malicious resource-only
     // shadow first; same-code-source lookup must skip it.
     URLClassLoader(arrayOf(negativeDir.resolve("shadow.jar").toURI().toURL(), *urls), ClassLoader.getPlatformClassLoader()).use { child ->
-        val type = child.loadClass("tinyasr.internal.jni.JvmRuntime")
+        val type = child.loadClass("io.github.ictimon.tinyasr.internal.jni.JvmRuntime")
         check(type.protectionDomain.codeSource.location != negativeDir.resolve("shadow.jar").toURI().toURL())
         type.getMethod("ensureLoaded").invoke(type.getField("INSTANCE").get(null))
     }
@@ -249,12 +249,12 @@ private fun loadFromPackageConcurrently() {
         for (candidate in listOf(unsafe, nested)) {
             System.setProperty("java.io.tmpdir", candidate.toString())
             URLClassLoader(urls, ClassLoader.getPlatformClassLoader()).use { child ->
-                val type = child.loadClass("tinyasr.internal.jni.JvmRuntime")
+                val type = child.loadClass("io.github.ictimon.tinyasr.internal.jni.JvmRuntime")
                 val instance = type.getField("INSTANCE").get(null)
                 repeat(2) {
                     val failure = runCatching { type.getMethod("ensureLoaded").invoke(instance) }.exceptionOrNull()
                     val cause = (failure as? java.lang.reflect.InvocationTargetException)?.cause
-                    check(cause?.javaClass?.name == "tinyasr.internal.transport.TransportFailure")
+                    check(cause?.javaClass?.name == "io.github.ictimon.tinyasr.internal.transport.TransportFailure")
                     check(cause.javaClass.getMethod("getKind").invoke(cause).toString() == "UNSUPPORTED")
                 }
             }

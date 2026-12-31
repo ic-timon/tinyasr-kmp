@@ -1,4 +1,4 @@
-import tinyasr.*
+import io.github.ictimon.tinyasr.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.nio.ByteBuffer

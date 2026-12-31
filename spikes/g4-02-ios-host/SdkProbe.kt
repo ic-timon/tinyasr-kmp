@@ -5,8 +5,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import platform.Foundation.NSBundle
 import platform.posix.*
-import tinyasr.*
-import tinyasr.packs.*
+import io.github.ictimon.tinyasr.*
+import io.github.ictimon.tinyasr.packs.*
 
 private fun physical(path:String):String=memScoped {
     val result=allocArray<ByteVar>(PATH_MAX)

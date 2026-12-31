@@ -16,7 +16,7 @@ or any device. Audio on its own provides `AudioInput` and may be consumed withou
 ASR. Neither module initiates capture when a model is loaded or when constructed.
 
 The proposed audio contract, currently under the experimental
-`tinyasr.audio.proposal` namespace, keeps the accepted task-first shape:
+`io.github.ictimon.tinyasr.audio.proposal` namespace, keeps the accepted task-first shape:
 
 ```kotlin
 // Open/prewarm ASR in the host's existing lifetime before the recording click.

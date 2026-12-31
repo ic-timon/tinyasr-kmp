@@ -1,5 +1,5 @@
 @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-package tinyasr.audio
+package io.github.ictimon.tinyasr.audio
 
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive

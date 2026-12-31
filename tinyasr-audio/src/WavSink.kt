@@ -1,11 +1,11 @@
-package tinyasr.audio
+package io.github.ictimon.tinyasr.audio
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.onEach
 import kotlin.math.roundToInt
-import tinyasr.PcmChunk
-import tinyasr.PcmSource
-import tinyasr.OwnedAudioInput
+import io.github.ictimon.tinyasr.PcmChunk
+import io.github.ictimon.tinyasr.PcmSource
+import io.github.ictimon.tinyasr.OwnedAudioInput
 
 /**
  * Explicit host-owned staging destination only. No implicit file paths,

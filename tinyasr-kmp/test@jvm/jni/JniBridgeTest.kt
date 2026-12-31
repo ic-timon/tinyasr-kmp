@@ -1,4 +1,4 @@
-package tinyasr.internal.jni
+package io.github.ictimon.tinyasr.internal.jni
 
 import java.io.File
 import java.io.IOException
@@ -12,10 +12,10 @@ import kotlinx.serialization.json.*
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import kotlin.test.*
 import kotlin.math.abs
-import tinyasr.internal.events.*
-import tinyasr.internal.lifecycle.*
-import tinyasr.internal.pcm.*
-import tinyasr.internal.transport.*
+import io.github.ictimon.tinyasr.internal.events.*
+import io.github.ictimon.tinyasr.internal.lifecycle.*
+import io.github.ictimon.tinyasr.internal.pcm.*
+import io.github.ictimon.tinyasr.internal.transport.*
 
 /** Test-only exports present solely in the isolated host test library. */
 internal object JniTestBindings {

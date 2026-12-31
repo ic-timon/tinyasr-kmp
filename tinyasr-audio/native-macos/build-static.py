@@ -75,7 +75,7 @@ def build(source, library_dir, definition):
         data = ("headers = capture_bridge.h mac_capture.h\n"
                 "headerFilter = capture_bridge.h mac_capture.h\n"
                 "excludedFunctions = tc_create_fake tc_fake_push tc_start tc_status tc_read tc_seal tc_abort tc_close\n"
-                "package = tinyasr.audio.capi\n"
+                "package = io.github.ictimon.tinyasr.audio.capi\n"
                 f'compilerOpts = -I"{directory}"\n'
                 f'staticLibraries = {LIBRARY}\n'
                 f'libraryPaths = "{directory}"\n'

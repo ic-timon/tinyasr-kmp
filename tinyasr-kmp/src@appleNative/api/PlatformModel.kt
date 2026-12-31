@@ -1,10 +1,10 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
-package tinyasr
+package io.github.ictimon.tinyasr
 
 import kotlinx.cinterop.*
 import platform.posix.*
-import tinyasr.internal.nativebridge.NativeTransport
+import io.github.ictimon.tinyasr.internal.nativebridge.NativeTransport
 
 internal actual fun openLocalModel(roles: LocalRoles): PlatformModel {
     val paths = listOfNotNull(roles.asr, roles.vad, roles.paragraph, roles.lid)

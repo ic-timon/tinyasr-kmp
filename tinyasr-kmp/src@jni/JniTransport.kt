@@ -1,8 +1,8 @@
-package tinyasr.internal.jni
+package io.github.ictimon.tinyasr.internal.jni
 
 import java.io.IOException
 import java.nio.charset.CharacterCodingException
-import tinyasr.internal.transport.*
+import io.github.ictimon.tinyasr.internal.transport.*
 
 /** Standard UTF-8 bytes, never JNI modified UTF-8. NUL isn't a valid C
  * string input; unpaired UTF-16 surrogates must not silently be replaced.

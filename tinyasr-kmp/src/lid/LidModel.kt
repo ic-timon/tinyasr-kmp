@@ -1,4 +1,4 @@
-package tinyasr
+package io.github.ictimon.tinyasr
 
 private const val MAX_LID_MODEL_BYTES = 32 * 1024 * 1024
 

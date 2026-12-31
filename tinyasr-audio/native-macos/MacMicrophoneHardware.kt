@@ -1,7 +1,7 @@
-package tinyasr.audio
+package io.github.ictimon.tinyasr.audio
 
 import kotlinx.cinterop.*
-import tinyasr.audio.capi.*
+import io.github.ictimon.tinyasr.audio.capi.*
 
 internal actual fun platformMacCaptureBackend(access: MacMicrophoneAccess): CaptureBackend =
     MacCaptureBackend(access.host, PackagedMacNativeCalls, beforeDriverCall = access::admit)

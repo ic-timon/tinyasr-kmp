@@ -1,6 +1,6 @@
-package tinyasr.packs
+package io.github.ictimon.tinyasr.packs
 
-import tinyasr.*
+import io.github.ictimon.tinyasr.*
 import kotlinx.coroutines.flow.flow
 import java.nio.file.Files
 import java.nio.file.Path

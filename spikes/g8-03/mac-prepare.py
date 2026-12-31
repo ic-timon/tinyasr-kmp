@@ -18,7 +18,7 @@ for tree in ("src","src@jvm","src@macosArm64","test","test@jvm"):
     shutil.copytree(desktop/"mac"/tree,a.output/"audio"/tree/"mac")
 for name in ("MacCaptureBackend.kt","MacForegroundPermission.kt"):
     source=ROOT/"tinyasr-audio"/"src"/"desktop"/name
-    text=source.read_text().replace("package tinyasr.audio","package tinyasr.audio.proposal")
+    text=source.read_text().replace("package io.github.ictimon.tinyasr.audio","package io.github.ictimon.tinyasr.audio.proposal")
     if name=="MacCaptureBackend.kt":
         text=text.replace("private val native:MacCalls,", "private val native:MacCalls=macHarnessCalls(),")
         text=text.replace("    private val beforeDriverCall:(Job)->Unit={it.ensureActive()},\n", "")

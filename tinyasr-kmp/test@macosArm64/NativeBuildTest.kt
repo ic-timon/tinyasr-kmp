@@ -1,9 +1,9 @@
-package tinyasr.bootstrap
+package io.github.ictimon.tinyasr.bootstrap
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import tinyasr.internal.capi.tinyasr_version
+import io.github.ictimon.tinyasr.internal.capi.tinyasr_version
 
 /** Model-free link proof of the actual registered static archive, not ASR. */
 @OptIn(ExperimentalForeignApi::class)

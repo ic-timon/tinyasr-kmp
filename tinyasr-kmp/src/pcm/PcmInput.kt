@@ -1,4 +1,4 @@
-package tinyasr.internal.pcm
+package io.github.ictimon.tinyasr.internal.pcm
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow

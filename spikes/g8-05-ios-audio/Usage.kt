@@ -1,5 +1,5 @@
-import tinyasr.*
-import tinyasr.audio.*
+import io.github.ictimon.tinyasr.*
+import io.github.ictimon.tinyasr.audio.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 

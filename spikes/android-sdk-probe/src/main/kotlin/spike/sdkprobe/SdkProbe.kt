@@ -5,8 +5,8 @@ import android.app.Instrumentation
 import android.os.Bundle
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import tinyasr.*
-import tinyasr.packs.*
+import io.github.ictimon.tinyasr.*
+import io.github.ictimon.tinyasr.packs.*
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

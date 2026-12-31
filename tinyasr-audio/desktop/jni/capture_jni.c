@@ -3,20 +3,20 @@
 #include <stdint.h>
 #include "capture_bridge.h"
 
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_DesktopJni_version(JNIEnv *env,jobject self) {
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_DesktopJni_version(JNIEnv *env,jobject self) {
     (void)env;(void)self;return tc_version();
 }
-JNIEXPORT jlong JNICALL Java_tinyasr_audio_proposal_DesktopJni_create(JNIEnv *env,jobject self,
+JNIEXPORT jlong JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_DesktopJni_create(JNIEnv *env,jobject self,
                 jint rate,jint channels,jint capacity) {
     (void)env;(void)self;
     tc_handle token=0;
     tc_result r=tc_create_fake((uint32_t)rate,(uint32_t)channels,(uint32_t)capacity,&token);
     return r==TC_OK?(jlong)token:-(jlong)r;
 }
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_DesktopJni_start(JNIEnv *env,jobject self,jlong token) {
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_DesktopJni_start(JNIEnv *env,jobject self,jlong token) {
     (void)env;(void)self;return tc_start((tc_handle)token);
 }
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_DesktopJni_pushFake(JNIEnv *env,jobject self,
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_DesktopJni_pushFake(JNIEnv *env,jobject self,
                 jlong token,jlong first,jfloatArray samples,jint frames) {
     (void)self;
     /* Injected test control/worker only, not native callback. Bound VM copies. */
@@ -31,7 +31,7 @@ JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_DesktopJni_pushFake(JNIEnv *e
     (*env)->ReleaseFloatArrayElements(env,samples,values,JNI_ABORT);
     return r;
 }
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_DesktopJni_read(JNIEnv *env,jobject self,
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_DesktopJni_read(JNIEnv *env,jobject self,
                 jlong token,jfloatArray destination,jlongArray metadata) {
     (void)self;
     if (!destination || !metadata || (*env)->GetArrayLength(env,metadata)!=2) return TC_INVALID_ARGUMENT;
@@ -52,16 +52,16 @@ JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_DesktopJni_read(JNIEnv *env,j
     (*env)->SetLongArrayRegion(env,metadata,0,2,result);
     return r;
 }
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_DesktopJni_status(JNIEnv *env,jobject self,jlong token) {
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_DesktopJni_status(JNIEnv *env,jobject self,jlong token) {
     (void)env;(void)self;return tc_status((tc_handle)token);
 }
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_DesktopJni_seal(JNIEnv *env,jobject self,jlong token) {
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_DesktopJni_seal(JNIEnv *env,jobject self,jlong token) {
     (void)env;(void)self;return tc_seal((tc_handle)token);
 }
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_DesktopJni_abort(JNIEnv *env,jobject self,jlong token,jint reason) {
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_DesktopJni_abort(JNIEnv *env,jobject self,jlong token,jint reason) {
     (void)env;(void)self;return tc_abort((tc_handle)token,(tc_result)reason);
 }
-JNIEXPORT jint JNICALL Java_tinyasr_audio_proposal_DesktopJni_close(JNIEnv *env,jobject self,jlong token,jintArray terminal) {
+JNIEXPORT jint JNICALL Java_io_github_ictimon_tinyasr_audio_proposal_DesktopJni_close(JNIEnv *env,jobject self,jlong token,jintArray terminal) {
     (void)self;
     if (!terminal || (*env)->GetArrayLength(env,terminal)!=1) return TC_INVALID_ARGUMENT;
     tc_result receipt;

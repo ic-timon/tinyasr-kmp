@@ -1,6 +1,6 @@
 tasks:
   captureCinterop:
-    action: !tinyasr.audio.build.nativeCapture
+    action: !io.github.ictimon.tinyasr.audio.build.nativeCapture
       sourceDir: ${module.rootDir}/native-input
       libraryDir: ${taskOutputDir}/library
       definition: ${taskOutputDir}/capture.def

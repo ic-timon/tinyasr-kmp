@@ -1,7 +1,7 @@
 package sample
 
-import tinyasr.proposal.*
-import tinyasr.proposal.audio.*
+import io.github.ictimon.tinyasr.proposal.*
+import io.github.ictimon.tinyasr.proposal.audio.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 

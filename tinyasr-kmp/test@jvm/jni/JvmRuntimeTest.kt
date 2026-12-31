@@ -1,4 +1,4 @@
-package tinyasr.internal.jni
+package io.github.ictimon.tinyasr.internal.jni
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -10,8 +10,8 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.test.*
 import org.junit.jupiter.api.Assumptions.assumeTrue
-import tinyasr.internal.transport.TransportFailure
-import tinyasr.internal.transport.TransportFailureKind
+import io.github.ictimon.tinyasr.internal.transport.TransportFailure
+import io.github.ictimon.tinyasr.internal.transport.TransportFailureKind
 
 class JvmRuntimeTest {
     private val header = ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN)

@@ -1,4 +1,4 @@
-package tinyasr.build
+package io.github.ictimon.tinyasr.build
 
 import org.jetbrains.amper.plugins.ExecutionAvoidance
 import org.jetbrains.amper.plugins.Input
@@ -100,7 +100,17 @@ fun registerMacCinterop(
     @Output definition: Path,
 ) {
     val source = nativeDir.resolve("tinyasr.def")
-    val bytes = java.nio.file.Files.readAllBytes(source)
+    // Preserve the byte-attested native builder and its intermediate definition.
+    // Normalize only the generated Kotlin binding namespace, not native ABI,
+    // archive bytes, headers, paths or any other definition property.
+    val legacy = "package = tinyasr.internal.capi\n"
+    val registered = "package = io.github.ictimon.tinyasr.internal.capi\n"
+    val text = java.nio.file.Files.readString(source)
+    check(text.lineSequence().count { it.startsWith("package = ") } == 1 &&
+        text.indexOf(legacy) >= 0 && text.indexOf(legacy) == text.lastIndexOf(legacy)) {
+        "Unexpected attested intermediate cinterop package"
+    }
+    val bytes = text.replace(legacy, registered).toByteArray(Charsets.UTF_8)
     java.nio.file.Files.createDirectories(definition.parent)
     check(!java.nio.file.Files.isSymbolicLink(definition)) { "Generated definition may not be a symlink" }
     if (java.nio.file.Files.exists(definition)) {

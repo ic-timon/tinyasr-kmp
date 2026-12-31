@@ -22,6 +22,14 @@ See the [evidence matrix](docs/platform-matrix.md) and [current status](docs/sta
 
 ## Quickstart
 
+The pre-release Kotlin base package is `io.github.ictimon.tinyasr`,
+with optional `.audio`, `.packs` and non-public `.internal` packages.
+The Maven group is separately `io.github.ic-timon`, with artifact families
+`tinyasr-kmp`, `tinyasr-audio` and `tinyasr-model-<pack>`. Earlier
+private artifacts use the original short Kotlin package; rebuild SDK and
+optional packs together, in new private staging locations (no compatibility
+shim before release). No published namespace ownership is implied.
+
 For the initial Mac ARM64 core-only candidate, follow the
 [private Maven staging and ordinary consumer recipe](spikes/alpha1-local-maven/README.md)
 to generate a repository in isolated scratch. Both independent Kotlin
@@ -40,9 +48,9 @@ pack dependencies can compose automatic language selection without
 manually naming weights or model roles:
 
 ```kotlin
-import tinyasr.*
-import tinyasr.packs.LatinPack
-import tinyasr.packs.MandarinPack
+import io.github.ictimon.tinyasr.*
+import io.github.ictimon.tinyasr.packs.LatinPack
+import io.github.ictimon.tinyasr.packs.MandarinPack
 
 // In a coroutine; samples is a FloatArray of canonical PCM.
 val installed = ModelStore(privateExistingDirectory)
@@ -68,7 +76,7 @@ Default common models are VAD/LID only. Add the separate paragraph pack
 dependency and compose it explicitly when wanted:
 
 ```kotlin
-import tinyasr.packs.ParagraphPack
+import io.github.ictimon.tinyasr.packs.ParagraphPack
 ModelSet.auto(LatinPack, MandarinPack, shared = listOf(ParagraphPack))
 ```
 

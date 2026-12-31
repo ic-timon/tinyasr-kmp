@@ -1,8 +1,8 @@
 package spike.models
 
 import android.content.Context
-import tinyasr.*
-import tinyasr.packs.*
+import io.github.ictimon.tinyasr.*
+import io.github.ictimon.tinyasr.packs.*
 import kotlinx.coroutines.flow.collect
 
 /** Ordinary source-free API sample, not a launchable component or a runtime test. */

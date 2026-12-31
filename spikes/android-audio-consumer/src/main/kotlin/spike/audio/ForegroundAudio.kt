@@ -2,8 +2,8 @@ package spike.audio
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
-import tinyasr.*
-import tinyasr.audio.*
+import io.github.ictimon.tinyasr.*
+import io.github.ictimon.tinyasr.audio.*
 
 /**
  * Compile-only public API usage. Real Activity owns permission request,
