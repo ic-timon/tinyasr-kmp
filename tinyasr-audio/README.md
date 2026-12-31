@@ -1,7 +1,7 @@
 # Optional tinyasr-audio module
 
 This is the optional, one-way `tinyasr-audio → tinyasr-kmp` production
-Kotlin module for JVM, macOS ARM64 and Android, compiled against the actual SDK.
+Kotlin module for JVM, macOS ARM64, Android and iOS/iPadOS (compile-only), compiled against the actual SDK.
 The owner-approved [G8-01 contract](../docs/audio-contract-proposal.md)
 scopes authorization, capture and stop/drain independently of inference.
 The core has no reverse audio dependency. The macOS ARM64 JVM
@@ -11,7 +11,9 @@ is an explicitly opted-in local KLIB producer. The normal Native
 data-plane build (without miniaudio) reports Unsupported at the factory.
 Android has a production API23 AudioRecord adapter and a compile-only
 local AAR/APK sample; actual Android device acceptance remains pending.
-Additional platforms remain separate. Import/build never queries
+The iOS/iPadOS AVAudioEngine host-ready adapter is independently
+[compiled/linked only](../spikes/g8-05-ios-audio/README.md); physical privacy,
+route and recording checks remain pending. Additional platforms remain separate. Import/build never queries
 permissions or opens devices.
 
 ## macOS ARM64 JVM / Native: host-owned foreground action
