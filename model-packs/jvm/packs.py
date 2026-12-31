@@ -59,14 +59,19 @@ def verify(path, pin, decoded=None):
                 raise ValueError(f"decoded pin differs: {path.name}")
 
 
-def descriptor(name):
-    symbol, languages, files = PINS[name]
+def asset_records(name):
     records = []
-    for file in files:
+    for file in PINS[name][2]:
         compressed, decoded, role = pinned(file)
         records.append(
             f'    PackAsset(ModelRole.{role}, "{file}", {decoded["size"]}L, '
             f'"{decoded["sha256"]}", ModelEncoding({compressed["size"]}L, "{compressed["sha256"]}")),')
+    return records
+
+
+def descriptor(name):
+    symbol, languages, _ = PINS[name]
+    records = asset_records(name)
     codes = ", ".join(f'LanguageCode("{code}")' for code in languages)
     dependency = "" if name == "common" else "    dependencies = listOf(CommonPack),\n"
     return (f"package tinyasr.packs\n\nimport tinyasr.*\n\nprivate class {symbol}Anchor\n"
@@ -131,8 +136,7 @@ def outside_checkout(output):
             raise ValueError("model pack staging must be outside Git checkouts/worktrees")
 
 
-def stage(build, models, output):
-    outside_checkout(output)
+def verify_inputs(models):
     # Verify all pins and notices before creating output.
     licenses = ROOT / "docs/third-party/licenses"
     verify(licenses / "tinyasr-models-Apache-2.0.txt", MODELS["license_file"])
@@ -142,6 +146,12 @@ def stage(build, models, output):
         for file in files:
             compressed, decoded, _ = pinned(file)
             verify(models / file, compressed, decoded)
+    return licenses
+
+
+def stage(build, models, output):
+    outside_checkout(output)
+    licenses = verify_inputs(models)
     output.mkdir(mode=0o700)
     report = {}
     for name, (symbol, _, files) in PINS.items():
