@@ -1,5 +1,6 @@
 package tinyasr.internal.transport
 
+import tinyasr.RecognitionContext
 import tinyasr.internal.events.NativeEvent
 import tinyasr.internal.events.TimedUnit
 
@@ -19,6 +20,7 @@ internal data class TransportRequest(
     val mode: TransportMode,
     val language: String,
     val beamWidth: Int? = null,
+    val context: RecognitionContext? = null,
 )
 
 /** No raw native handles or borrowed/native-backed buffers cross this seam.

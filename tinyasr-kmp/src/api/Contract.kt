@@ -93,8 +93,18 @@ data class AsrCapabilities(
     val upstreamApiVersion: Int,
 )
 
-data class TranscriptionOptions(val beamWidth: Int? = null)
-data class StreamingOptions(val beamWidth: Int? = null)
+/** Optional task-local upstream context bias. Nothing is retained between tasks.
+ * Nonpositive score uses the pinned upstream default; null/all-empty text clears.
+ * Fields are bounded to 4096 UTF-8 bytes each.
+ */
+data class RecognitionContext(
+    val title: String? = null,
+    val description: String? = null,
+    val caption: String? = null,
+    val score: Float = 0f,
+)
+data class TranscriptionOptions(val beamWidth: Int? = null, val context: RecognitionContext? = null)
+data class StreamingOptions(val beamWidth: Int? = null, val context: RecognitionContext? = null)
 
 // One upstream timed unit: char, word, or a larger segment; joinPrevious is
 // explicit, not inferred from language. All times refer to source frame zero.

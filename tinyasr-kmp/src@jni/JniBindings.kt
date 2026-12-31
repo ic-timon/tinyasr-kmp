@@ -19,7 +19,13 @@ internal object JniBindings {
     external fun modelLang(model: Long, index: Int): ByteArray
     external fun modelChunkMs(model: Long): Int
     external fun openLid(model: ByteArray, vad: ByteArray): Long
-    external fun createSession(model: Long, mode: Int, lang: ByteArray, beam: Int): Long
+    fun createSession(model: Long, mode: Int, lang: ByteArray, beam: Int,
+                      title: ByteArray? = null, description: ByteArray? = null,
+                      caption: ByteArray? = null, score: Float = 0f): Long =
+        createSessionWithContext(model, mode, lang, beam, title, description, caption, score)
+    private external fun createSessionWithContext(model: Long, mode: Int, lang: ByteArray, beam: Int,
+                                                   title: ByteArray?, description: ByteArray?,
+                                                   caption: ByteArray?, score: Float): Long
     external fun push(session: Long, mode: Int, pcm: FloatArray, offset: Int, count: Int): ByteArray?
     external fun fileNext(session: Long): ByteArray?
     external fun finish(session: Long, mode: Int): ByteArray?

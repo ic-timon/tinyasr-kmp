@@ -8,6 +8,18 @@ import tinyasr.internal.pcm.PcmInput
 import tinyasr.internal.pcm.PcmFailure
 
 class LidReplayTest {
+    @Test fun contextStrictBoundedUtf8AndFiniteScore() {
+        validateContext(null)
+        validateContext(RecognitionContext(title = "粵語🙂", score = -1f))
+        validateContext(RecognitionContext(title = "x".repeat(4096)))
+        for (invalid in listOf(
+            RecognitionContext(score = Float.NaN), RecognitionContext(score = Float.POSITIVE_INFINITY),
+            RecognitionContext(title = "\u0000"), RecognitionContext(caption = "\ud800"),
+            RecognitionContext(description = "粵".repeat(1366)),
+            RecognitionContext(title = "x".repeat(4097)),
+        )) assertFailsWith<AsrException.InvalidInput> { validateContext(invalid) }
+    }
+
     @Test fun taskBeamWidthBounds() {
         for (valid in listOf(null, 0, 1, 64)) validateBeamWidth(valid)
         for (invalid in listOf(Int.MIN_VALUE, -1, 65, Int.MAX_VALUE))
