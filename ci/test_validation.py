@@ -47,6 +47,8 @@ class ValidationTest(unittest.TestCase):
             self.assertFalse((project/"common/src@jni").exists())
             self.assertIn("AsrException.Unsupported", (project/"common/src@jvm/NoRuntime.kt").read_text())
             self.assertFalse((project/"common/src@jvm/api").exists())
+            self.assertEqual((project/"common/src@jvm/model/ModelFs.kt").read_bytes(),
+                             (v.ROOT/"tinyasr-kmp/src@jvm/model/ModelFs.kt").read_bytes())
 
     def test_dirty_checkout_rejected_and_ignored_source_not_archived(self):
         with tempfile.TemporaryDirectory() as temp:
