@@ -388,6 +388,8 @@ tinyasr-kmp/
 
 - **G6-01 多平台验证矩阵**：CI 分 commonTest、编译、产物检查、真实 inference；依 CI 环境可用性对 Apple、Android、Windows、Linux、Web 分流。固定 actions、toolchains、cache key；integration fixture 缺失算阻塞/失败不算跳过成功。
 
+  **v0.1 Mac 验收基准（维护者 2026-12-31 13:31 UTC+08 批准）**：以固定本机 macOS ARM64 27.2.1（26B131）/Xcode 27.2（27B52）及既有锁定工具链、原生归档认证为 Mac 验收环境，不以 GitHub Hosted Mac 通过作为本机已验证开发的额外前置条件。真实 commonTest、生产编译、工件/认证与同模式参考 inference 的标准不变，各项必须有当前 commit 的实际通过证据；JVM 和 Native、公开独立消费、录音/权限等各自关口不能互相替代。Hosted Mac CI 保留为独立后续验证目标，现仍阻塞，#20 保持打开，不能标记 CI 已通过；不改构建/认证规则、Actions 配置或依赖解锁条件。Android 真机 arm64、真实 x86_64 模拟器及严格跨主机 parity、其他平台与 G6/G8 剩余发行门槛均不变。见 [Mac 本机验收证据与 Hosted 区分](evidence/G6-01.md#owner-approved-v01-local-mac-baseline)。
+
 - **G6-02 发布工件清单**：每平台 native 包、AAR、KMP metadata/klib、Web assets；SHA256SUMS、许可和版本关联。验收：missing/wrong-arch/ABI/version 都拒绝生成 release manifest；不误将模型字段打进 SDK。
 
 - **G6-03 Maven 消费与公开 API**：namespace 归属验证、Kotlin Toolchain publish mavenLocal、KMP common/target metadata/POM/cinterop、签名和 staging 验证；证明多 host 聚合清单无遗漏/同版本多次覆盖，KAR 发布暂不启用。验收：独立 Gradle 和 Kotlin Toolchain 消费者无需 Rust/NDK 编译引擎，JNI/Native/Wasm 包含实际需要的运行时，sample 不访问私有 helper；未获授权不发布公共 registry。

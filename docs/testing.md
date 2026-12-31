@@ -23,9 +23,14 @@ by the same pinned version but has not been run on Windows.
 For separate CI commonTest, compile, artifact checks and explicit actual
 inference, see [rolling CI matrix](ci-matrix.md). A hosted common-test pass
 or a local Mac artifact does not establish another host's actual inference.
-The hosted Mac integration gate is still blocked: subsequent automatic
-Mac compile-only runs allocated a runner but failed the independently
-attested native input-key admission; see the [diagnostic evidence](evidence/G6-01-hosted-archive-diagnostic.md).
+For v0.1, the owner-approved [fixed local Mac ARM64 acceptance baseline](evidence/G6-01.md#owner-approved-v01-local-mac-baseline)
+uses exact macOS 27.2.1 (26B131), existing locked tools and strict
+compile/archive attestation/artifact/real inference criteria. The
+hosted Mac integration is a separate follow-up, still blocked:
+automatic compile-only runs failed native input-key admission; see
+[diagnostic evidence](evidence/G6-01-hosted-archive-diagnostic.md).
+Do not mark hosted CI passed or change other platform, independent
+public consumption or audio/privacy gates based on this local evidence.
 
     export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
     export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"

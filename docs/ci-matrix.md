@@ -8,6 +8,28 @@ not requested, blocked or failed inference is **not** a green inference.
 CommonTest, compile, package inspection and actual inference are distinct
 results; do not substitute one for another.
 
+## Owner-approved v0.1 Mac acceptance baseline
+
+On 2026-12-31 at 13:31 (UTC+08), Timon selected the fixed local Mac
+ARM64 environment as the v0.1 Mac acceptance baseline. Use actual
+macOS 27.2.1 (26B131), Xcode 27.2 (27B52), the existing pinned tools,
+native archive attestation and locked fixtures. On each candidate
+commit retain separate actual commonTest, production build,
+artifact/attestation and strict inference evidence; the existing
+acceptance criteria are unchanged. The four local gates passed on
+exact main `e6361dd521b7568d0d54881d7156fcd0414eacc4`; the independent
+internal JVM friend consumer is not the ordinary public SDK
+consumer, nor a substitute for separate Native, audio/privacy or
+release gates. See [decision and complete evidence](evidence/G6-01.md#owner-approved-v01-local-mac-baseline).
+
+GitHub Hosted Mac remains a distinct follow-up **blocked**, not a
+pass and not a further prerequisite for verified local development
+on this baseline. The workflow and its admission/attestation gates
+remain unchanged. Keep #20 open, no dependency unlock or publishing
+authorization from this clarification. Android physical arm64,
+real x86_64 emulator, strict cross-host parity and other-platform
+acceptance remain unchanged.
+
 ## Workflows and authority
 
 | Workflow / lane | Trigger | Actual proof |
