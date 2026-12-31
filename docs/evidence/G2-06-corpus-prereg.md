@@ -278,8 +278,12 @@ python3 -m unittest discover -s . -p 'test_*.py'
 
 Actual metadata selection/report repeats byte-identical
 `079899f78510f3f7705c119f410c538b42b9d4a844763fccbdc1a7b21d590169`;
-actual full spike tests **47/47** (8 new synthetic metadata/manifest/
-CLI/text-scoring tests, 39 prior). Synthetic proof covers deterministic
+initial full spike tests 47/47. Independent review found structural
+bypasses (test as calibration, holdout-only, empty speech scoring,
+cross-field UTF-8 text duplication and source metadata aliasing).
+Corrected all with deterministic tests. Corrected actual full spike
+tests **52/52** (13 new synthetic metadata/manifest/CLI/text-scoring
+tests, 39 prior); network-denied candidate plan remains byte-identical. Synthetic proof covers deterministic
 stratification, duplicate/unsafe/literal quoted TSV, missing source/
 speaker/condition/timing/rights fields, restrictive license, invalid
 identity, duplicate audio/text hashes, cross-split/group/session/
