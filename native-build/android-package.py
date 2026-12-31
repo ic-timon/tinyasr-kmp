@@ -205,6 +205,7 @@ def graph(group, version):
     deps = [dependency("org.jetbrains.kotlinx", "kotlinx-serialization-json", "1.11.0"),
             dependency("org.jetbrains.kotlinx", "kotlinx-coroutines-core", "1.10.2"),
             dependency("org.jetbrains.kotlin", "kotlin-stdlib", "2.5.0")]
+    api_deps = [dependency("org.jetbrains.kotlinx", "kotlinx-coroutines-core", "1.10.2")]
     android_deps = deps + [dependency("org.jetbrains.kotlin", f"kotlin-stdlib-jdk{x}", "2.5.0") for x in (7,8)]
     def file(name, module, suffix):
         return {"name": f"{name}-{version}{suffix}", "url": f"{module}-{version}{suffix}"}
@@ -213,13 +214,13 @@ def graph(group, version):
         if dependencies: result["dependencies"] = dependencies
         return result
     contracts = {MODULE: [variant("metadataApiElements", attributes("common", "kotlin-metadata", "non-jvm"),
-                                  [file(MODULE+"-metadata", MODULE, ".jar")])]}
+                                  [file(MODULE+"-metadata", MODULE, ".jar")], api_deps)]}
     for suffix, platform, env, ext, runtime in (("android","androidJvm","android",".aar",android_deps),
                                                   ("jvm","jvm","standard-jvm",".jar",deps)):
         module = MODULE+"-"+suffix
         contracts[module] = [variant(f"{suffix}{kind}Elements-published",
              attributes(platform, "java-"+kind.lower(), env, **{"org.gradle.libraryelements": ext[1:]}),
-             [file(MODULE+"-"+suffix+"Main",module,ext)], runtime if kind=="Runtime" else ())
+             [file(MODULE+"-"+suffix+"Main",module,ext)], runtime if kind=="Runtime" else api_deps)
              for kind in ("Api","Runtime")]
     module = MODULE+"-macosarm64"
     contracts[module] = [variant("macosArm64ApiElements-published",
@@ -229,7 +230,7 @@ def graph(group, version):
     module = MODULE+"-wasm-js"
     contracts[module] = [variant(f"wasmJs{kind}Elements-published",
         attributes("wasm","kotlin-"+kind.lower(),"non-jvm",**{"org.jetbrains.kotlin.wasm.target":"js"}),
-        [file(MODULE+"-wasmJsMain",module,".klib")], deps if kind=="Runtime" else ()) for kind in ("Api","Runtime")]
+        [file(MODULE+"-wasmJsMain",module,".klib")], deps if kind=="Runtime" else api_deps) for kind in ("Api","Runtime")]
     for module, variants in list(contracts.items()):
         if module != MODULE:
             for v in variants:
@@ -327,7 +328,7 @@ def pom_dependencies(group, version, module):
     suffix = {MODULE+"-android":"jvm",MODULE+"-jvm":"jvm",
               MODULE+"-macosarm64":"macosarm64",MODULE+"-wasm-js":"wasm-js"}[module]
     result = [("org.jetbrains.kotlinx","kotlinx-serialization-json-"+suffix,"1.11.0","runtime"),
-              ("org.jetbrains.kotlinx","kotlinx-coroutines-core-"+suffix,"1.10.2","runtime"),
+              ("org.jetbrains.kotlinx","kotlinx-coroutines-core-"+suffix,"1.10.2","compile"),
               ("org.jetbrains.kotlin","kotlin-stdlib-wasm-js" if suffix=="wasm-js" else "kotlin-stdlib","2.5.0","runtime")]
     if module == MODULE+"-android":
         result += [("org.jetbrains.kotlin",f"kotlin-stdlib-jdk{n}","2.5.0","runtime") for n in (7,8)]

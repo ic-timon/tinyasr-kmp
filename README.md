@@ -6,12 +6,14 @@ A Kotlin Multiplatform SDK in development for the on-device
 **Status: G3 public ASR development.** G0 foundation and G1 common
 contract gates are complete. Actual independent public JVM and Native
 consumers on macOS ARM64 have exercised offline transcription, streaming,
-ModelStore, language detection and Auto. Other targets and production
-packaging/release gates remain in progress; no package is published.
+ModelStore, language detection and Auto. The Android public adapter and ordinary Kotlin APK build are prepared;
+actual Android runtime and other targets, production packaging/release gates
+remain in progress. No package is published.
 
 Local SDK examples: [ModelStore](spikes/g3-01-model-store/README.md),
 [Auto language](spikes/g3-04-auto/README.md), and
-[task context / optional TinyPar](spikes/g3-05-context/README.md).
+[task context / optional TinyPar](spikes/g3-05-context/README.md),
+[Android compile-only sample](spikes/android-public-consumer/README.md).
 
 ## Build the foundation
 
