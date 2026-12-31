@@ -13,13 +13,13 @@ import kotlin.time.Duration.Companion.seconds
  * operations and belong only to explicit prepare. Worker owns disposal. */
 internal interface IosTapDriver {
     val format:NativeAudioFormat
-    fun start(ingress:IosTapIngress)
+    fun start(ingress:IosTapIngress,admit:()->Unit)
     fun stop()
     fun close()
 }
 
 internal class IosTapInput(
-    private val access:IosMicrophoneAccess,scope:CoroutineScope,private val open:()->IosTapDriver,
+    private val access:IosMicrophoneAccess,scope:CoroutineScope,private val open:(()->Unit)->IosTapDriver,
 ):MonoCaptureInput {
     private val ingress=AtomicReference<IosTapIngress?>(null)
     private val mode=AtomicReference(IosTapMode.Running)
@@ -52,11 +52,11 @@ internal class IosTapInput(
         fun reason(e:Throwable)=when(e){is CaptureException->e.fault;is CancellationException->CaptureFault.Cancelled;else->CaptureFault.BackendFailure}
         try{
             admit()
-            val owned=open();driver=owned
+            val owned=open(::admit);driver=owned
             val tap=IosTapIngress(owned.format);ingress.store(tap)
             admit()
             attemptedStart=true
-            owned.start(tap)
+            owned.start(tap,::admit)
             admit()
             tap.fault?.let{throw CaptureException(it)}
             ready.complete(Result.success(Unit))
@@ -92,7 +92,7 @@ internal class IosTapInput(
 }
 
 internal class IosCaptureBackend(
-    private val access:IosMicrophoneAccess,private val open:()->IosTapDriver,
+    private val access:IosMicrophoneAccess,private val open:(()->Unit)->IosTapDriver,
     private val clock:TimeSource=TimeSource.Monotonic,
 ):CaptureBackend {
     override val capabilities=CaptureCapabilities(CaptureSupport.Available,AuthorizationPath.PrepareStream)

@@ -85,7 +85,11 @@ OS version, earlier baseline uses legacy method; OS exception/device
 behavior still needs physical verification.
 
 Structured worker owns engine open/start/stop/removeTap. Admission
-rechecked before each OS operation that may acquire resources; already
+rechecked before engine allocation, input-node acquisition, format
+observation, tap installation, and engine start. The installed tap is
+marked owned before the next admission, so a terminal host change
+between tap and engine start prevents engine admission and removes the
+owned tap during cleanup. Already
 admitted blocking native call can only settle on return. Normal stop
 ends callback admission, physically stops and removes this owned tap,
 allows already-admitted bounded copy to finish, then seals the ring
@@ -128,7 +132,9 @@ Actual safe host JVM audio tests use existing
 including the model-free iOS tap ingress known samples, normal admitted
 tail, 4800/19200 full offers, gap/invalid timestamp/concurrency/abort.
 The Apple-specific first-grant/host session-ready/interruption fake
-gate test is compiled/link-only (not executed on a simulator).
+gate test and deterministic revocation between tap installation and
+engine-start admission (zero engine starts; one stop/close) are
+compiled/link-only (not executed on a simulator).
 
 Actual host macOS ARM64 27.2.1 (26B131), Xcode27.2 (27B52),
 iPhoneOS/iPhoneSimulator SDK27.2, Kotlin Toolchain0.15/Kotlin2.5.0;
@@ -137,8 +143,8 @@ ordinary public executable link PASS (never run):
 
 | Target | Audio KLIB bytes / SHA256 | Consumer bytes / SHA256 | Platform |
 |---|---|---|---|
-| iosArm64 | 196074 / `1e6497082409e700192fc363d681c0074e9a502bfe953802f68ad3d78d8c2b92` | 3018400 / `69ba3f029af6416559777c8994ea9feee4318c7072ac8532dd7f5abc32dcb460` | 2 |
-| iosSimulatorArm64 | 196140 / `70738103dd4aec320442ca8b71003a0d96a27ca9a931cd0de27c2808b46faacc` | 2992408 / `d0de90aa4b883673e7749546073e72c9918d6f76527a192f5e36e2b64ca2a5e9` | 7 |
+| iosArm64 | 196548 / `ba64e5739f9c0242703fcdd6c5cdbb719acd5b2b334631b51bca32e996fdec1f` | 3022000 / `dac79223415d047a510a10b2a0de6d522ae2f911549145d68c0bf2fc85f19075` | 2 |
+| iosSimulatorArm64 | 196614 / `2d23c90cba131ce817022bfd05a9ab84fa2cf35260d73b142f4efe305283596e` | 2996056 / `a8aa243ca5f459ddda8137890648a2ae37f51ca53338ed0592724b8171c96e37` | 7 |
 
 Both ARM64 Mach-O min iOS15 deployment, not a minimum device-support
 promise. Actual current core KLIBs 395494B SHA
@@ -147,7 +153,8 @@ promise. Actual current core KLIBs 395494B SHA
 `3661a45e6c172739df3e3dd931499576097422ee25a8716fdc7e736501fb6e7d`
 (simulator); existing distinct attested iOS C archives
 acc43a95… (device) and c59a416a… (simulator) verified via staged
-cinterop. Actual safe JVM audio suite **63/63** passed including the
+cinterop. Before the Apple-only admission correction, actual safe JVM
+audio suite **63/63** passed including the
 three iOS ingress synthetic tests; no real permission, model inference,
 device or microphone test in this audio slice. No new downloads,
 third-party dependencies, publication or default browser cache.

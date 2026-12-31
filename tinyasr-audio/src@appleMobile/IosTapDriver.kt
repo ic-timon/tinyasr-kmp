@@ -7,9 +7,12 @@ import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSOperatingSystemVersion
 
 /** Do not call until admitted explicit prepare by the host-ready gate. */
-internal fun openIosTapDriver():IosTapDriver {
+internal fun openIosTapDriver(admit:()->Unit):IosTapDriver {
+    admit()
     val engine=AVAudioEngine()
+    admit()
     val input=engine.inputNode
+    admit()
     val observed=input.outputFormatForBus(0uL)
     val rate=observed.sampleRate
     val channels=observed.channelCount.toInt()
@@ -20,7 +23,7 @@ internal fun openIosTapDriver():IosTapDriver {
     return object:IosTapDriver {
         override val format=NativeAudioFormat(rate.toInt(),channels)
         private var installed=false
-        override fun start(ingress:IosTapIngress) {
+        override fun start(ingress:IosTapIngress,admit:()->Unit) {
             // Nil format: use actual output format; validate every callback,
             // no SDK category/activation or implicit sample format changes.
             val block: AVAudioNodeTapBlock = tap@{buffer,time->
@@ -54,11 +57,13 @@ internal fun openIosTapDriver():IosTapDriver {
             val modern=NSProcessInfo.processInfo.isOperatingSystemAtLeastVersion(cValue<NSOperatingSystemVersion>{
                 majorVersion=27;minorVersion=0;patchVersion=0
             })
+            admit()
             if(modern){
                 if(!input.installTapOnBus(0uL,requested,null,null,block))
                     throw CaptureException(CaptureFault.DeviceUnavailable)
             }else input.installTapOnBus(0uL,requested,null,block)
             installed=true
+            admit()
             if(!engine.startAndReturnError(null))throw CaptureException(CaptureFault.BackendFailure)
         }
         override fun stop(){engine.stop()}
