@@ -37,6 +37,19 @@ tasks:
       sourceDir: ${module.rootDir}/../.native-input/source
       target: ios-simulator-arm64
       outputDir: ${taskOutputDir}/native
+  nativeWasm:
+    action: !tinyasr.build.buildWasmNative
+      script: ${module.rootDir}/../native-build/wasm-build.py
+      baseBuilder: ${module.rootDir}/../native-build/build.py
+      wasmLock: ${module.rootDir}/../native-build/wasm.lock.json
+      attestations: ${module.rootDir}/../native-build/wasm-attestations.json
+      abiCheck: ${module.rootDir}/../spikes/g5-01-wasm/abi.js
+      nodeCheck: ${module.rootDir}/../spikes/g5-01-wasm/check-node.mjs
+      upstreamLock: ${module.rootDir}/../upstream.lock
+      toolchainLock: ${module.rootDir}/../toolchain.lock.json
+      rustToolchain: ${module.rootDir}/../rust-toolchain.toml
+      sourceDir: ${module.rootDir}/../.wasm-input/source
+      outputDir: ${taskOutputDir}/native
   nativeAndroidArm64:
     action: !tinyasr.build.buildNative
       script: ${module.rootDir}/../native-build/build.py
@@ -81,6 +94,7 @@ commands:
   - nativeMacArm64
   - nativeIosArm64
   - nativeIosSimulatorArm64
+  - nativeWasm
   - nativeAndroidArm64
   - nativeAndroidX64
   - packageAndroid

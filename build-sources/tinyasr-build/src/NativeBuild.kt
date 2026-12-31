@@ -62,6 +62,36 @@ fun buildIosNative(
     check(process.waitFor() == 0) { "iOS native build/link failed for $target; inspect pinned inputs" }
 }
 
+// Explicit single-thread Wasm build, not a packaged web resource yet.
+@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
+fun buildWasmNative(
+    @Input script: Path,
+    @Input baseBuilder: Path,
+    @Input wasmLock: Path,
+    @Input attestations: Path,
+    @Input abiCheck: Path,
+    @Input nodeCheck: Path,
+    @Input upstreamLock: Path,
+    @Input toolchainLock: Path,
+    @Input rustToolchain: Path,
+    @Input sourceDir: Path,
+    @Output outputDir: Path,
+) {
+    val parent = script.toAbsolutePath().normalize().parent
+    check(baseBuilder.toAbsolutePath().normalize() == parent.resolve("build.py"))
+    check(wasmLock.toAbsolutePath().normalize() == parent.resolve("wasm.lock.json"))
+    check(attestations.toAbsolutePath().normalize() == parent.resolve("wasm-attestations.json"))
+    val checks = parent.parent.resolve("spikes/g5-01-wasm")
+    check(abiCheck.toAbsolutePath().normalize() == checks.resolve("abi.js"))
+    check(nodeCheck.toAbsolutePath().normalize() == checks.resolve("check-node.mjs"))
+    val process = ProcessBuilder(
+        "python3", script.toString(), "--upstream-lock", upstreamLock.toString(),
+        "--toolchain-lock", toolchainLock.toString(), "--rust-toolchain", rustToolchain.toString(),
+        "build", "--source", sourceDir.toString(), "--output", outputDir.toString(),
+    ).inheritIO().start()
+    check(process.waitFor() == 0) { "Wasm native build failed; inspect pinned inputs" }
+}
+
 // Toolchain 0.15 requires an exact declared @Output file for generated
 // cinteropDefinitions; a child path of an output directory is not enough.
 @TaskAction
