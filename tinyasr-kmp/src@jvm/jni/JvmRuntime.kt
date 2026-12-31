@@ -16,11 +16,63 @@ import tinyasr.internal.transport.TransportFailure
 import tinyasr.internal.transport.TransportFailureKind
 import tinyasr.internal.transport.TransportOperation
 
-/** Only the JVM runtime slice established by G2-03. Match the JVM's
- * architecture (including Rosetta), not the physical machine architecture. */
-internal fun jvmRuntimePlatform(os: String, arch: String): String =
-    if (os == "Mac OS X" && arch in setOf("aarch64", "arm64")) "macos-arm64"
-    else throw runtimeFailure("unsupported JVM operating system/architecture")
+/** Fixed candidate resource identities; only Mac arm64 is currently
+ * packaged and host-tested. A Linux leaf must come from a separately
+ * verified producer, not a runtime search. Windows loading stays closed. */
+internal enum class JvmRuntimePlatform(val id: String, val libraryName: String, val headerSize: Int) {
+    MACOS_ARM64("macos-arm64", "libtinyasr-jni.dylib", 32),
+    LINUX_X64("linux-x64", "libtinyasr-jni.so", 64),
+    LINUX_ARM64("linux-arm64", "libtinyasr-jni.so", 64),
+    WINDOWS_X64("windows-x64", "tinyasr-jni.dll", 0);
+
+    val prefix get() = "tinyasr/runtime/$id/"
+    val manifestName get() = prefix + "manifest.txt"
+    val resourceName get() = prefix + libraryName
+}
+
+/** Match the JVM architecture (including Rosetta), not the physical host. */
+internal fun jvmRuntimePlatform(os: String, arch: String): JvmRuntimePlatform {
+    val arm64 = arch == "aarch64" || arch == "arm64"
+    val x64 = arch == "amd64" || arch == "x86_64"
+    return when {
+        os == "Mac OS X" && arm64 -> JvmRuntimePlatform.MACOS_ARM64
+        os == "Linux" && x64 -> JvmRuntimePlatform.LINUX_X64
+        os == "Linux" && arm64 -> JvmRuntimePlatform.LINUX_ARM64
+        (os == "Windows" || os.startsWith("Windows ")) && x64 -> JvmRuntimePlatform.WINDOWS_X64
+        else -> throw runtimeFailure("unsupported JVM operating system/architecture")
+    }
+}
+
+/** Identity check only; platform producers must separately verify actual
+ * shared-library dependencies, ABI and minimum supported host. */
+internal fun validateRuntimeHeader(platform: JvmRuntimePlatform, header: ByteArray) {
+    require(platform.headerSize > 0 && header.size >= platform.headerSize) { "invalid runtime header length/platform" }
+    val bytes = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+    if (platform == JvmRuntimePlatform.MACOS_ARM64) {
+        require(bytes.getInt(0) == 0xfeedfacf.toInt() && bytes.getInt(4) == 0x0100000c && bytes.getInt(12) == 6) {
+            "runtime is not an arm64 Mach-O dylib"
+        }
+    } else {
+        val machine = if (platform == JvmRuntimePlatform.LINUX_X64) 62 else 183
+        require(bytes.getInt(0) == 0x464c457f && header[4] == 2.toByte() &&
+            header[5] == 1.toByte() && header[6] == 1.toByte() &&
+            (header[7] == 0.toByte() || header[7] == 3.toByte()) &&
+            bytes.getShort(16).toInt() == 3 && bytes.getShort(18).toInt() == machine &&
+            bytes.getInt(20) == 1 && bytes.getShort(52).toInt() == 64) {
+            "runtime is not a matching little-endian ELF64 shared object"
+        }
+    }
+}
+
+/** Exact single-platform leaf resource pair, no alternate platform or
+ * general classpath lookup. */
+internal fun requireRuntimeEntries(platform: JvmRuntimePlatform, names: List<String>) {
+    if (names.none { it.startsWith(platform.prefix) })
+        throw runtimeFailure("packaged JNI runtime unavailable for ${platform.id}")
+    require(names.size == 2 && names.toSet() == setOf(platform.manifestName, platform.resourceName)) {
+        "wrong or duplicate runtime entries"
+    }
+}
 
 private fun runtimeFailure(message: String) = TransportFailure(
     TransportOperation.CREATE, TransportFailureKind.UNSUPPORTED, message,
@@ -51,7 +103,7 @@ internal data class RuntimeManifest(val size: Int, val sha256: String) {
 }
 
 /**
- * POSIX pathname protection on trusted macOS hosts. Resolve system aliases
+ * POSIX pathname protection on trusted hosts (currently verified on macOS). Resolve system aliases
  * (e.g. /var -> /private/var) once, then inspect every physical ancestor.
  * A private child is not enough if another UID can rename its ancestor.
  * This is not an ACL audit or protection against the same UID/root/JVM.
@@ -59,7 +111,7 @@ internal data class RuntimeManifest(val size: Int, val sha256: String) {
 private fun trustedTempRoot(root: Path): Path {
     require(Files.isDirectory(root, NOFOLLOW_LINKS)) { "runtime temp root is not a real directory" }
     val physical = root.toRealPath()
-    // macOS's fixed system id tool reports effective uid, unlike the JDK's
+    // Fixed system id tool reports effective uid, unlike the JDK's
     // UnixSystem#getUid (real uid). No shell or PATH search. Fail closed if
     // unsupported/unavailable; an ordinary trusted JVM inherits its euid
     // into the child. No setuid JVM deployment is supported.
@@ -88,7 +140,7 @@ private fun trustedTempRoot(root: Path): Path {
 }
 
 /** One private, exclusive extraction per classloader; never search a user
- * cache or accept a caller-provided dylib. Same-user malicious processes
+ * cache or accept a caller-provided native library. Same-user malicious processes
  * and attacker-controlled JARs/JVMs are outside this integrity boundary. */
 internal class RuntimeExtraction private constructor(val library: Path, private val directory: Path) : AutoCloseable {
     override fun close() {
@@ -97,15 +149,17 @@ internal class RuntimeExtraction private constructor(val library: Path, private 
     }
 
     companion object {
-        fun extract(root: Path, manifest: RuntimeManifest, source: InputStream): RuntimeExtraction {
+        fun extract(root: Path, manifest: RuntimeManifest, source: InputStream,
+                    platform: JvmRuntimePlatform = JvmRuntimePlatform.MACOS_ARM64): RuntimeExtraction {
+            require(platform.headerSize > 0) { "runtime extraction unsupported for this platform" }
             val parent = trustedTempRoot(root)
             val directory = Files.createTempDirectory(parent, "tinyasr-jni-", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
-            val library = directory.resolve("libtinyasr-jni.dylib")
+            val library = directory.resolve(platform.libraryName)
             val result = RuntimeExtraction(library, directory)
             try {
                 check(directory.toRealPath(NOFOLLOW_LINKS) == directory && library.parent == directory)
                 val digest = MessageDigest.getInstance("SHA-256")
-                val header = ByteArray(32)
+                val header = ByteArray(platform.headerSize)
                 var total = 0
                 Files.newByteChannel(library, setOf(CREATE_NEW, WRITE),
                     PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))).use { out ->
@@ -122,10 +176,8 @@ internal class RuntimeExtraction private constructor(val library: Path, private 
                     }
                 }
                 require(total == manifest.size && digest.digest().toHexString() == manifest.sha256) { "runtime digest/size mismatch" }
-                val mach = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-                require(mach.getInt(0) == 0xfeedfacf.toInt() && mach.getInt(4) == 0x0100000c && mach.getInt(12) == 6) {
-                    "runtime is not an arm64 Mach-O dylib"
-                }
+                require(total >= platform.headerSize) { "truncated runtime header" }
+                validateRuntimeHeader(platform, header)
                 require(Files.isRegularFile(library, NOFOLLOW_LINKS) && library.toRealPath(NOFOLLOW_LINKS) == library) { "unsafe runtime path" }
                 return result
             } catch (failure: Throwable) {
@@ -154,6 +206,8 @@ internal object JvmRuntime {
         attempted = true
         try {
             val platform = jvmRuntimePlatform(System.getProperty("os.name", ""), System.getProperty("os.arch", ""))
+            if (platform == JvmRuntimePlatform.WINDOWS_X64)
+                throw runtimeFailure("Windows packaged JNI admission not yet verified")
             val code = JniBindings::class.java.protectionDomain.codeSource?.location
                 ?: error("missing JNI artifact code source")
             require(JvmRuntime::class.java.classLoader === JniBindings::class.java.classLoader &&
@@ -161,21 +215,18 @@ internal object JvmRuntime {
             require(code.protocol == "file") { "JNI artifact must be a local JAR" }
             val jarPath = Path.of(code.toURI())
             require(Files.isRegularFile(jarPath, NOFOLLOW_LINKS)) { "JNI runtime requires packaged artifact" }
-            val prefix = "tinyasr/runtime/$platform/"
             JarFile(jarPath.toFile(), true).use { jar ->
-                val manifestName = prefix + "manifest.txt"
-                val libraryName = prefix + "libtinyasr-jni.dylib"
                 val entries = jar.entries().asSequence().filter { !it.isDirectory && it.name.startsWith("tinyasr/runtime/") }.toList()
-                require(entries.size == 2 && entries.map { it.name }.toSet() == setOf(manifestName, libraryName)) { "wrong or duplicate runtime entries" }
-                val manifest = jar.getInputStream(jar.getJarEntry(manifestName)).use {
-                    RuntimeManifest.parse(it.readNBytes(1025), platform)
+                requireRuntimeEntries(platform, entries.map { it.name })
+                val manifest = jar.getInputStream(jar.getJarEntry(platform.manifestName)).use {
+                    RuntimeManifest.parse(it.readNBytes(1025), platform.id)
                 }
-                require(jar.getJarEntry(libraryName).size == manifest.size.toLong()) { "wrong runtime ZIP entry length" }
-                jar.getInputStream(jar.getJarEntry(libraryName)).use { input ->
-                    RuntimeExtraction.extract(Path.of(System.getProperty("java.io.tmpdir")), manifest, input).use { extraction ->
+                require(jar.getJarEntry(platform.resourceName).size == manifest.size.toLong()) { "wrong runtime ZIP entry length" }
+                jar.getInputStream(jar.getJarEntry(platform.resourceName)).use { input ->
+                    RuntimeExtraction.extract(Path.of(System.getProperty("java.io.tmpdir")), manifest, input, platform).use { extraction ->
                         System.load(extraction.library.toString())
-                        // On macOS unlinking a loaded Mach-O retains mapped
-                        // pages. No persistent executable or shared cache.
+                        // POSIX unlink of mapped native library; no
+                        // persistent executable or shared cache.
                         check(JniBindings.version() == 10) { "unsupported native ABI" }
                     }
                 }
