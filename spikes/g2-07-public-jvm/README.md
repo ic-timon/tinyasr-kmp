@@ -7,8 +7,8 @@ download or implicit model search. Until G3, use explicit language and the
 provisional model roles `asr`, `vad`, optionally `paragraph`; paths must be
 absolute readable local files. Auto/LID, cache policy and arbitrary custom
 AudioInput implementations are not yet supported. Use the public PcmSource
-factories for arrays or Flow. Native/Android/Wasm public runtime is not
-implemented in this slice.
+factories for arrays or Flow. See the [Native sample](../g2-07-public-native/README.md) for the separate
+macOS ARM64 actual. Android/Wasm public runtime remains unimplemented.
 
 From the SDK checkout, with the pinned local toolchain and prepared source
 as described in the build guide, build only the JVM target into an isolated
