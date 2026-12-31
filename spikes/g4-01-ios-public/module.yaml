@@ -1,0 +1,11 @@
+# Copy into a scratch app module; do not run an iOS executable.
+product:
+  type: kmp/lib
+  platforms: [iosArm64, iosSimulatorArm64]
+repositories:
+  - url: mavenLocal
+dependencies:
+  - org.tinyasr.g4check:tinyasr-kmp:0.0.1-g4-ios
+settings:
+  kotlin:
+    version: 2.5.0

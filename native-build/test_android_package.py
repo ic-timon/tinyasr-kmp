@@ -95,11 +95,17 @@ class PomContractTest(unittest.TestCase):
             "-macosarm64": [("org.jetbrains.kotlinx","kotlinx-serialization-json-macosarm64","1.11.0","runtime"),
                            ("org.jetbrains.kotlinx","kotlinx-coroutines-core-macosarm64","1.10.2","compile"),
                            ("org.jetbrains.kotlin","kotlin-stdlib","2.5.0","runtime")],
+            "-iosarm64": [("org.jetbrains.kotlinx","kotlinx-serialization-json-iosarm64","1.11.0","runtime"),
+                          ("org.jetbrains.kotlinx","kotlinx-coroutines-core-iosarm64","1.10.2","compile"),
+                          ("org.jetbrains.kotlin","kotlin-stdlib","2.5.0","runtime")],
+            "-iossimulatorarm64": [("org.jetbrains.kotlinx","kotlinx-serialization-json-iossimulatorarm64","1.11.0","runtime"),
+                                   ("org.jetbrains.kotlinx","kotlinx-coroutines-core-iossimulatorarm64","1.10.2","compile"),
+                                   ("org.jetbrains.kotlin","kotlin-stdlib","2.5.0","runtime")],
             "-wasm-js": [("org.jetbrains.kotlinx","kotlinx-serialization-json-wasm-js","1.11.0","runtime"),
                           ("org.jetbrains.kotlinx","kotlinx-coroutines-core-wasm-js","1.10.2","compile"),
                           ("org.jetbrains.kotlin","kotlin-stdlib-wasm-js","2.5.0","runtime")],
         }[suffix]
-        packaging={"":"pom","-android":"aar","-jvm":None,"-macosarm64":"klib","-wasm-js":"klib"}[suffix]
+        packaging={"":"pom","-android":"aar","-jvm":None,"-macosarm64":"klib","-iosarm64":"klib","-iossimulatorarm64":"klib","-wasm-js":"klib"}[suffix]
         dependencies="".join("<dependency>"+"".join(f"<{tag}>{value}</{tag}>" for tag,value in
                     zip(("groupId","artifactId","version","scope"),d))+"</dependency>" for d in libs)
         return (f'<?xml version="1.0" encoding="UTF-8"?>'
@@ -115,7 +121,7 @@ class PomContractTest(unittest.TestCase):
         a.verify_pom(text.encode(), self.group,self.version,module)
 
     def test_all_known_pom_shapes_and_harmless_field_order(self):
-        for module in (self.root,self.root+"-android",self.root+"-jvm",self.root+"-macosarm64",self.root+"-wasm-js"):
+        for module in (self.root,self.root+"-android",self.root+"-jvm",self.root+"-macosarm64",self.root+"-iosarm64",self.root+"-iossimulatorarm64",self.root+"-wasm-js"):
             text=self.actual_shape(module)
             self.verify(text,module)
             # Swap scalar fields; preserve dependency list order.
@@ -126,8 +132,13 @@ class PomContractTest(unittest.TestCase):
     def test_coroutine_api_export_exact(self):
         deps = [a.dependency("org.jetbrains.kotlinx", "kotlinx-coroutines-core", "1.10.2")]
         graph = a.graph(self.group, self.version)
-        for module, variant in ((self.root, "metadataApiElements"),
-                                (self.root+"-android", "androidApiElements-published"),
+        # Actual six-target Apple commonized root metadata references all
+        # three Kotlin deps; platform public JVM/Android/Wasm API remains
+        # narrow. Exact order and version are deliberate, not a wildcard.
+        self.assertEqual(graph[self.root]["metadataApiElements"]["dependencies"],
+            [a.dependency("org.jetbrains.kotlinx", "kotlinx-serialization-json", "1.11.0"),
+             *deps, a.dependency("org.jetbrains.kotlin", "kotlin-stdlib", "2.5.0")])
+        for module, variant in ((self.root+"-android", "androidApiElements-published"),
                                 (self.root+"-jvm", "jvmApiElements-published"),
                                 (self.root+"-wasm-js", "wasmJsApiElements-published")):
             self.assertEqual(graph[module][variant]["dependencies"], deps)
@@ -137,6 +148,18 @@ class PomContractTest(unittest.TestCase):
             "<artifactId>kotlinx-coroutines-core-jvm</artifactId><version>1.10.2</version><scope>runtime</scope>")
         with self.assertRaisesRegex(ValueError, "POM dependency mismatch"):
             self.verify(text, module)
+
+    def test_ios_native_leaf_exact_redirect_and_interop(self):
+        graph = a.graph(self.group, self.version)
+        for target, suffix, native in (("iosArm64","iosarm64","ios_arm64"),
+                                       ("iosSimulatorArm64","iossimulatorarm64","ios_simulator_arm64")):
+            module = self.root+"-"+suffix
+            variant = target+"ApiElements-published"
+            leaf = graph[module][variant]
+            self.assertEqual(leaf["attributes"]["org.jetbrains.kotlin.native.target"], native)
+            self.assertEqual(graph[self.root][variant]["available-at"]["module"], module)
+            self.assertEqual({f["url"] for f in leaf["files"]},
+                {f"{module}-{self.version}.klib", f"{module}-{self.version}-cinterop-tinyasr.klib"})
 
     def test_marker_presence_actual_direct_comment_only(self):
         text=self.actual_shape(self.root)
