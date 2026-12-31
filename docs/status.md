@@ -91,7 +91,7 @@ support list. See the [platform matrix](platform-matrix.md).
 
 Current checkpoint: **v0.1.0-alpha.1 local core candidate generated and consumed**. Mac ARM64 JVM/Native initial scope; supplemental Android ARM64 emulator evaluation; iOS Simulator and Chromium development previews only. Audio and unverified platforms excluded from initial distribution scope. See [candidate scope and finite checklist](../ROADMAP.md#alpha1-候选范围与检查清单). No release/tag/publication approval, no original gate changes.
 
-- Maintainer-approved local coordinate
+- Historical previously approved local coordinate
   `io.github.ic-timon:tinyasr-kmp:0.1.0-alpha.1` was actually generated
   by Kotlin Toolchain: root KMP metadata/GMM/POM, JVM JAR, macosArm64
   main and cinterop KLIBs, model-free/core-only. The
@@ -106,12 +106,17 @@ Current checkpoint: **v0.1.0-alpha.1 local core candidate generated and consumed
   release reproducibility, namespace ownership, distribution notices,
   source/docs artifacts, signing/staging and release authorization
   remain unverified. This coordinate is **not publicly available**.
-  Maintainer-approved pre-release package normalization now uses
+  The #132 first package normalization used
   `io.github.ictimon.tinyasr` (optional audio/pack namespaces). The
   [new private candidate receipt](../spikes/alpha1-local-maven/normalized-local-receipt.json)
-  supersedes the old bytes for current local use; fresh actual root
+  was verified at the first migration; actual root
   consumers passed JVM/Native FILE17/LIVE17 after the rename. The exact
-  #129/#130 receipts remain historical, not interchangeable.
+  #129/#130 and #132 receipts remain historical, not interchangeable.
+  The maintainer now approved both Kotlin/Android and Maven group
+  `top.aporia.tinyasr`, with local core coordinate
+  `top.aporia.tinyasr:tinyasr-kmp:0.1.0-alpha.1`. They report Maven
+  top.aporia registration; independent namespace ownership verification
+  and release authorization still pending.
 - Owner-approved [v0.1 fixed local Mac ARM64 baseline](evidence/G6-01.md#owner-approved-v01-local-mac-baseline)
   has actual compile/artifact/inference evidence. Separate hosted Mac
   automatic compile-only CI remains blocked by native archive input-key

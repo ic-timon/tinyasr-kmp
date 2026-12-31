@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.audio
+package top.aporia.tinyasr.audio
 
 internal actual class ForegroundAdmissionGate actual constructor() {
     private val gate = Any()

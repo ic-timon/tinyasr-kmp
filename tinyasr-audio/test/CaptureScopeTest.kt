@@ -1,10 +1,10 @@
-package io.github.ictimon.tinyasr.audio
+package top.aporia.tinyasr.audio
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.*
-import io.github.ictimon.tinyasr.PcmChunk
+import top.aporia.tinyasr.PcmChunk
 import kotlin.test.*
 
 /** Synthetic PCM only. Never open a real device or request OS permission. */

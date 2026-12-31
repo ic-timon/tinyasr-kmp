@@ -1,8 +1,8 @@
-package io.github.ictimon.tinyasr.internal.transport
+package top.aporia.tinyasr.internal.transport
 
-import io.github.ictimon.tinyasr.RecognitionContext
-import io.github.ictimon.tinyasr.internal.events.NativeEvent
-import io.github.ictimon.tinyasr.internal.events.TimedUnit
+import top.aporia.tinyasr.RecognitionContext
+import top.aporia.tinyasr.internal.events.NativeEvent
+import top.aporia.tinyasr.internal.events.TimedUnit
 
 /** Internal boundary, not the SDK facade. Platform implementations are later gates. */
 internal enum class TransportMode { FILE, LIVE }

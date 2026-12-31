@@ -34,7 +34,7 @@ fun nativeFake(@Input sourceDir:Path,@Output definition:Path,@Output libraryDir:
     val dir=libraryDir.toAbsolutePath().toString()
     check(!dir.contains('"') && !dir.contains('\n'))
     definition.writeText(
-        "headers = capture_bridge.h mac_capture.h\nheaderFilter = capture_bridge.h mac_capture.h\npackage = io.github.ictimon.tinyasr.desktop.capi\n"+
+        "headers = capture_bridge.h mac_capture.h\nheaderFilter = capture_bridge.h mac_capture.h\npackage = top.aporia.tinyasr.desktop.capi\n"+
         "compilerOpts = -I\"$dir\"\nstaticLibraries = libtinyasr-mac-capture.a\n"+
         "libraryPaths = \"$dir\"\nlinkerOpts = -framework CoreFoundation -framework CoreAudio -framework AudioToolbox\n")
 }

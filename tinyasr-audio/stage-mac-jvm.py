@@ -14,7 +14,7 @@ from mac_audio_build import ROOT, DESKTOP, FRAMEWORKS, call, require, compile_ob
 PREFIX = "tinyasr/audio/runtime/macos-arm64/"
 LIBRARY = "libtinyasr-mac-capture.dylib"
 METHODS = ("version", "prepare", "start", "read", "status", "seal", "abort", "close")
-JNI = "_Java_io_github_ictimon_tinyasr_audio_MacJniBindings_"
+JNI = "_Java_top_aporia_tinyasr_audio_MacJniBindings_"
 
 
 def link(work, source):
@@ -23,7 +23,7 @@ def link(work, source):
              stderr=subprocess.STDOUT, text=True), "pinned JDK21 required")
     cc, objects = compile_objects(work, source)
     library = work / LIBRARY
-    aliases = ["-DJava_io_github_ictimon_tinyasr_audio_proposal_MacJni_" + method + "=Java_io_github_ictimon_tinyasr_audio_MacJniBindings_" + method
+    aliases = ["-DJava_top_aporia_tinyasr_audio_proposal_MacJni_" + method + "=Java_top_aporia_tinyasr_audio_MacJniBindings_" + method
                for method in METHODS]
     call(*cc, "-dynamiclib", "-I" + str(jdk / "include"), "-I" + str(jdk / "include/darwin"),
          *aliases, DESKTOP / "jni/mac_capture_jni.c", *objects, *FRAMEWORKS,
@@ -58,8 +58,8 @@ def stage(jar, miniaudio, output):
         names = [entry.filename for entry in entries]
         require(len(names) == len(set(names)) and len(names) <= 2000 and
                 sum(entry.file_size for entry in entries) <= 32 * 1024 * 1024, "invalid base JAR")
-        require({"io/github/ictimon/tinyasr/audio/MacJniBindings.class", "io/github/ictimon/tinyasr/audio/AudioJvmRuntime.class",
-                 "io/github/ictimon/tinyasr/audio/MacMicrophoneKt.class"}.issubset(names), "wrong audio producer JAR")
+        require({"top/aporia/tinyasr/audio/MacJniBindings.class", "top/aporia/tinyasr/audio/AudioJvmRuntime.class",
+                 "top/aporia/tinyasr/audio/MacMicrophoneKt.class"}.issubset(names), "wrong audio producer JAR")
         require(not any(name.startswith("tinyasr/audio/runtime/") or
                         (name.upper().startswith("META-INF/") and name.upper().endswith((".SF", ".RSA", ".DSA", ".EC")))
                         or name.startswith("/") or "\\" in name or ".." in name.split("/")

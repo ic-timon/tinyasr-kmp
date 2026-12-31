@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.internal.events
+package top.aporia.tinyasr.internal.events
 
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.*

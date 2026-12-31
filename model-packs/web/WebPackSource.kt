@@ -1,8 +1,8 @@
 @file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 
-package io.github.ictimon.tinyasr.packs
+package top.aporia.tinyasr.packs
 
-import io.github.ictimon.tinyasr.*
+import top.aporia.tinyasr.*
 import kotlinx.coroutines.await
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive

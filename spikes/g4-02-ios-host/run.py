@@ -13,7 +13,7 @@ sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location("owned",ROOT/"spikes/g4-01-ios-simulator/run-owned.py")
 owned=importlib.util.module_from_spec(spec);spec.loader.exec_module(owned)
-BUNDLE="io.github.ictimon.tinyasr.normal-host-probe"
+BUNDLE="top.aporia.tinyasr.normal-host-probe"
 
 
 def identity(path,want):

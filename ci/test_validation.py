@@ -152,7 +152,7 @@ class ValidationTest(unittest.TestCase):
                                       ("corrupt",base[:1]+[(base[1][0],b"bad")]),
                                       ("foreign",base+[("foo.tzf",b"x")]),
                                       ("extra-dylib",base+[("foreign/libtinyasr-jni.dylib",lib)]),
-                                      ("test-binding",base+[("io/github/ictimon/tinyasr/internal/jni/JniTestBindings.class",b"x")]),
+                                      ("test-binding",base+[("top/aporia/tinyasr/internal/jni/JniTestBindings.class",b"x")]),
                                       ("traversal",base+[("../escape",b"x")])):
                     with self.subTest(name=name), self.assertRaises(ValueError):
                         v.inspect_jar(make(name+".jar", entries), resources, archive)

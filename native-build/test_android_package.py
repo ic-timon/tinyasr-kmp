@@ -22,11 +22,11 @@ def fake_elf(abi):
 class AndroidPackageTest(unittest.TestCase):
     def setUp(self):
         self.native={p:fake_elf(abi) for p,abi in a.NATIVE.items()}
-        self.jar={"io/github/ictimon/tinyasr/internal/jni/JniBindings.class":b"\xca\xfe\xba\xbe not executed",
-                  "io/github/ictimon/tinyasr/internal/jni/AndroidRuntime.class":b"\xca\xfe\xba\xbe not executed",
+        self.jar={"top/aporia/tinyasr/internal/jni/JniBindings.class":b"\xca\xfe\xba\xbe not executed",
+                  "top/aporia/tinyasr/internal/jni/AndroidRuntime.class":b"\xca\xfe\xba\xbe not executed",
                   "META-INF/MANIFEST.MF":b"Manifest-Version: 1.0\n",
                   "META-INF/tinyasr-kmp.kotlin_module":b"test metadata", **self.native}
-        self.manifest=b'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.ictimon.tinyasr"><uses-sdk android:minSdkVersion="23"/></manifest>'
+        self.manifest=b'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="top.aporia.tinyasr"><uses-sdk android:minSdkVersion="23"/></manifest>'
 
     def raw(self, jar=None):
         return a.zip_bytes({"AndroidManifest.xml":self.manifest,a.NESTED:a.zip_bytes(self.jar if jar is None else jar)})

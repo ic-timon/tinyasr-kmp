@@ -1,15 +1,15 @@
-package io.github.ictimon.tinyasr
+package top.aporia.tinyasr
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.channels.ProducerScope
-import io.github.ictimon.tinyasr.internal.events.*
-import io.github.ictimon.tinyasr.internal.lifecycle.*
-import io.github.ictimon.tinyasr.internal.pcm.PcmInput
-import io.github.ictimon.tinyasr.internal.pcm.PcmFailure
-import io.github.ictimon.tinyasr.internal.pcm.PcmFailureKind
-import io.github.ictimon.tinyasr.internal.pcm.ingestPcm
-import io.github.ictimon.tinyasr.internal.transport.*
+import top.aporia.tinyasr.internal.events.*
+import top.aporia.tinyasr.internal.lifecycle.*
+import top.aporia.tinyasr.internal.pcm.PcmInput
+import top.aporia.tinyasr.internal.pcm.PcmFailure
+import top.aporia.tinyasr.internal.pcm.PcmFailureKind
+import top.aporia.tinyasr.internal.pcm.ingestPcm
+import top.aporia.tinyasr.internal.transport.*
 
 internal class Source private constructor(internal val input: PcmInput) : PcmSource {
     override val format = PcmFormat()

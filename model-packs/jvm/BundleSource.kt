@@ -1,6 +1,6 @@
-package io.github.ictimon.tinyasr.packs
+package top.aporia.tinyasr.packs
 
-import io.github.ictimon.tinyasr.*
+import top.aporia.tinyasr.*
 import kotlinx.coroutines.flow.flow
 import java.nio.file.Files
 import java.nio.file.Path

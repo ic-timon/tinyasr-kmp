@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.audio
+package top.aporia.tinyasr.audio
 
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong

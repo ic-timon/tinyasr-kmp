@@ -16,7 +16,7 @@ def prepare(out):
     with tarfile.open(fileobj=BytesIO(data)) as tar:tar.extractall(out,filter="data")
     p=out/"project.yaml";p.write_text(p.read_text().replace("  - tinyasr-audio\n",""))
     p=out/"tinyasr-kmp/module.yaml"
-    s=p.read_text().replace("[jvm, android, macosArm64, iosArm64, iosSimulatorArm64, wasmJs]","[jvm, macosArm64]").replace("aliases:\n  jni: [jvm, android]\n  appleNative: [macosArm64, iosArm64, iosSimulatorArm64]\n","").replace("dependencies:\n","repositories:\n  - url: mavenLocal\n    publish: true\ndependencies:\n",1).replace("enabled: false","enabled: true\n    group: io.github.ic-timon\n    version: 0.1.0-alpha.1")
+    s=p.read_text().replace("[jvm, android, macosArm64, iosArm64, iosSimulatorArm64, wasmJs]","[jvm, macosArm64]").replace("aliases:\n  jni: [jvm, android]\n  appleNative: [macosArm64, iosArm64, iosSimulatorArm64]\n","").replace("dependencies:\n","repositories:\n  - url: mavenLocal\n    publish: true\ndependencies:\n",1).replace("enabled: false","enabled: true\n    group: top.aporia.tinyasr\n    version: 0.1.0-alpha.1")
     p.write_text(s)
     root=p.parent
     for old,new in (("src@jni","src@jvm"),("src@appleNative","src@macosArm64")):

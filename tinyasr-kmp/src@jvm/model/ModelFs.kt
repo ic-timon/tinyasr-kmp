@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr
+package top.aporia.tinyasr
 
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS

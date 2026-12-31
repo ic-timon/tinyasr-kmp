@@ -1,6 +1,6 @@
-package io.github.ictimon.tinyasr.audio
+package top.aporia.tinyasr.audio
 
-import io.github.ictimon.tinyasr.*
+import top.aporia.tinyasr.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.nio.ByteBuffer

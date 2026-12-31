@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.audio
+package top.aporia.tinyasr.audio
 
 import android.annotation.TargetApi
 import android.media.AudioFormat

@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.audio
+package top.aporia.tinyasr.audio
 
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.test.runTest

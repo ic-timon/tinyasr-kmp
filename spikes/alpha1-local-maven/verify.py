@@ -5,11 +5,11 @@ ROOT=pathlib.Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(ROOT/"ci"))
 from validate import JAR,RESOURCES,NATIVE,inspect_jar
-GROUP="io.github.ic-timon"
+GROUP="top.aporia.tinyasr"
 V="0.1.0-alpha.1"
 BASE="tinyasr-kmp"
 NAMES=(BASE,BASE+"-jvm",BASE+"-macosarm64")
-PACKAGE="io.github.ictimon.tinyasr"
+PACKAGE="top.aporia.tinyasr"
 CLASS_PREFIX=PACKAGE.replace(".","/")+"/"
 def require(ok,why):
     if not ok:raise ValueError(why)
@@ -17,7 +17,7 @@ def digest(p,algo="sha256"):
     require(p.is_file() and not p.is_symlink(),"ordinary file required")
     with p.open("rb") as f:return hashlib.file_digest(f,algo).hexdigest()
 def verify(repo,build,out):
-    group=repo/"io/github/ic-timon"
+    group=repo/"top/aporia/tinyasr"
     require({p.name for p in group.iterdir()}==set(NAMES),"wrong module graph")
     expected_variants=({"metadataApiElements","jvmApiElements-published","jvmRuntimeElements-published","macosArm64ApiElements-published"},{"jvmApiElements-published","jvmRuntimeElements-published"},{"macosArm64ApiElements-published"})
     expected_files=[{BASE+"-"+V+".jar"},{NAMES[1]+"-"+V+".jar"},{NAMES[2]+"-"+V+".klib",NAMES[2]+"-"+V+"-cinterop-tinyasr.klib"}]
@@ -49,9 +49,9 @@ def verify(repo,build,out):
     n=importlib.util.module_from_spec(spec);spec.loader.exec_module(n)
     main=group/NAMES[2]/V/(NAMES[2]+"-"+V+".klib")
     interop=group/NAMES[2]/V/(NAMES[2]+"-"+V+"-cinterop-tinyasr.klib")
-    require(digest(main)==digest(build/"tasks/_tinyasr-kmp_compileMacosArm64Release/tinyasr-kmp.klib") and digest(interop)==digest(build/"generated/tinyasr-kmp/macosArm64/cinterop/io.github.ic-timon_tinyasr-kmp-cinterop-tinyasr.klib"),"Native differs from build")
+    require(digest(main)==digest(build/"tasks/_tinyasr-kmp_compileMacosArm64Release/tinyasr-kmp.klib") and digest(interop)==digest(build/"generated/tinyasr-kmp/macosArm64/cinterop/top.aporia.tinyasr_tinyasr-kmp-cinterop-tinyasr.klib"),"Native differs from build")
     m,i=n.inspect(main,False),n.inspect(interop,True)
-    require(m["unique_name"]==r"io.github.ic-timon\:tinyasr-kmp" and i["unique_name"]==r"io.github.ic-timon\:tinyasr-kmp-cinterop-tinyasr" and i["unique_name"] in m["depends"].split(),"wrong Native identity")
+    require(m["unique_name"]==r"top.aporia.tinyasr\:tinyasr-kmp" and i["unique_name"]==r"top.aporia.tinyasr\:tinyasr-kmp-cinterop-tinyasr" and i["unique_name"] in m["depends"].split(),"wrong Native identity")
     common=group/BASE/V/(BASE+"-"+V+".jar")
     with zipfile.ZipFile(common) as z:require("META-INF/kotlin-project-structure-metadata.json" in z.namelist(),"missing common metadata")
     with zipfile.ZipFile(j) as z:
@@ -65,7 +65,7 @@ def verify(repo,build,out):
             require("package_"+required in packages and not any(x=="package_tinyasr" or x.startswith("package_tinyasr.") for x in packages),"wrong Native/common Kotlin package")
     for p in (j,main,interop,common):
         with zipfile.ZipFile(p) as z:
-            require(not any("io/github/ictimon/tinyasr/audio/" in x or "package_"+PACKAGE+".audio" in x or x.startswith("tinyasr/audio/") or x.endswith((".tzf",".onnx",".tpar",".gz",".bin")) for x in z.namelist()),"unexpected models/audio payload")
+            require(not any("top/aporia/tinyasr/audio/" in x or "package_"+PACKAGE+".audio" in x or x.startswith("tinyasr/audio/") or x.endswith((".tzf",".onnx",".tpar",".gz",".bin")) for x in z.namelist()),"unexpected models/audio payload")
     require(not out.exists() and out.resolve().is_relative_to(pathlib.Path("/tmp").resolve()),"new private evidence required")
     out.mkdir(mode=0o700)
     for name in ("LICENSE","NOTICE","docs/third-party/NOTICE.md","docs/third-party/licenses/tinyasr-source-Apache-2.0.txt"):

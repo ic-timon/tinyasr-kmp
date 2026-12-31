@@ -7,11 +7,11 @@ import kotlinx.cinterop.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import platform.posix.*
-import io.github.ictimon.tinyasr.internal.nativebridge.NativeTransport
-import io.github.ictimon.tinyasr.internal.events.*
-import io.github.ictimon.tinyasr.internal.lifecycle.*
-import io.github.ictimon.tinyasr.internal.pcm.*
-import io.github.ictimon.tinyasr.internal.transport.*
+import top.aporia.tinyasr.internal.nativebridge.NativeTransport
+import top.aporia.tinyasr.internal.events.*
+import top.aporia.tinyasr.internal.lifecycle.*
+import top.aporia.tinyasr.internal.pcm.*
+import top.aporia.tinyasr.internal.transport.*
 import kotlin.math.abs
 import kotlin.time.Duration
 

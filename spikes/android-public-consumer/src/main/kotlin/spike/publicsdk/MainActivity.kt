@@ -7,7 +7,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.last
-import io.github.ictimon.tinyasr.*
+import top.aporia.tinyasr.*
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

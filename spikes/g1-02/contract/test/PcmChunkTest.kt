@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.proposal
+package top.aporia.tinyasr.proposal
 
 import kotlin.test.*
 

@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.bootstrap
+package top.aporia.tinyasr.bootstrap
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

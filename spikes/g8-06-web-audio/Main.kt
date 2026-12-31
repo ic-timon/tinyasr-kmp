@@ -1,7 +1,7 @@
 @file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 
-import io.github.ictimon.tinyasr.*
-import io.github.ictimon.tinyasr.audio.*
+import top.aporia.tinyasr.*
+import top.aporia.tinyasr.audio.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlin.js.JsAny

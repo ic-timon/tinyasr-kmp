@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.audio.proposal
+package top.aporia.tinyasr.audio.proposal
 
 /** Internal dedicated scratch validation only; no packaged or implicit loader. */
 internal object MacJni:MacCalls {

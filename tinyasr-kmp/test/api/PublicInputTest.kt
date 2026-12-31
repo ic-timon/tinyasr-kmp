@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr
+package top.aporia.tinyasr
 
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.runTest

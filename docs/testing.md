@@ -25,7 +25,7 @@ For an exact historical reproduction, check out the cited reviewed PR
 head/merge commit and use its corresponding isolated inputs; do not use
 a pre-normalization artifact with the current Kotlin package.
 Current executable samples and generators use
-`io.github.ictimon.tinyasr`; rebuild matching dependencies in fresh
+`top.aporia.tinyasr`; rebuild matching dependencies in fresh
 private staging. Native C names, resource names and model pins are unchanged.
 
 For separate CI commonTest, compile, artifact checks and explicit actual

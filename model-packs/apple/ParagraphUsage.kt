@@ -1,7 +1,7 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 import platform.Foundation.NSBundle
-import io.github.ictimon.tinyasr.*
-import io.github.ictimon.tinyasr.packs.*
+import top.aporia.tinyasr.*
+import top.aporia.tinyasr.packs.*
 import kotlinx.coroutines.*
 
 private fun words(units:List<TimedText>)=units.filterNot { it.text=="\n" || it.text=="\n\n" }

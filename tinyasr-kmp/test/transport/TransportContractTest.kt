@@ -1,9 +1,9 @@
-package io.github.ictimon.tinyasr.internal.transport
+package top.aporia.tinyasr.internal.transport
 
 import kotlin.coroutines.*
 import kotlin.test.*
 import kotlin.time.Duration.Companion.seconds
-import io.github.ictimon.tinyasr.internal.events.*
+import top.aporia.tinyasr.internal.events.*
 
 /** All fake implementations complete immediately; no scheduler/model/env. */
 private fun runImmediate(block: suspend () -> Unit) {

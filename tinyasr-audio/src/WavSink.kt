@@ -1,11 +1,11 @@
-package io.github.ictimon.tinyasr.audio
+package top.aporia.tinyasr.audio
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.onEach
 import kotlin.math.roundToInt
-import io.github.ictimon.tinyasr.PcmChunk
-import io.github.ictimon.tinyasr.PcmSource
-import io.github.ictimon.tinyasr.OwnedAudioInput
+import top.aporia.tinyasr.PcmChunk
+import top.aporia.tinyasr.PcmSource
+import top.aporia.tinyasr.OwnedAudioInput
 
 /**
  * Explicit host-owned staging destination only. No implicit file paths,

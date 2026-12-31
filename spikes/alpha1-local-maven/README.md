@@ -1,7 +1,10 @@
 # Mac ARM64 core alpha.1 local Maven candidate (Related #25/#41/#46)
 
-Maintainer explicitly approved **io.github.ic-timon:tinyasr-kmp:0.1.0-alpha.1**
-for local building, not namespace ownership or public release. Real Kotlin
+Maintainer now explicitly approved **top.aporia.tinyasr:tinyasr-kmp:0.1.0-alpha.1**
+for local building and the matching Kotlin/Android namespace, superseding
+the earlier io.github.ic-timon group and io.github.ictimon.tinyasr Kotlin
+package. The maintainer reports top.aporia registration; ownership has
+not been independently verified and no public release was approved. Real Kotlin
 Toolchain 0.15/Kotlin2.5 producer publication to a new explicit scratch
 MavenLocal; core only, JVM and macosArm64, no model weights/audio or other
 target payload. No fabricated metadata and no modifications to the normal
@@ -10,14 +13,16 @@ project or wider target declarations.
 The exact receipt and command observations below predate the namespace
 migration (reproduce the old bytes only from the reviewed #129 commit
 `1106059f796accda6af80b620e346797b0b8f8e4`; #130 additionally proves
-relocation). Current sources now use `io.github.ictimon.tinyasr`.
+relocation). The subsequent #132 exact source/evidence is preserved at
+merge `8258111fb23eb80e1c66d8afae541f32bbfd4026`. Current sources use
+`top.aporia.tinyasr`; the historical receipts below are not current artifacts.
 Build in a new isolated repository, never overwrite or mix prior artifacts.
 The attested native builder's intermediate definition is unchanged;
 the generated cinterop registration normalizes only the Kotlin package.
 
-## Rebuilt candidate after Kotlin package normalization
+## Historical #132 candidate after first Kotlin package normalization
 
-The maintainer approved the new base package `io.github.ictimon.tinyasr`
+At #132 the maintainer had approved the base package `io.github.ictimon.tinyasr`
 before release, with optional `.audio`, `.packs` and non-public
 `.internal` subpackages. Maven group remains `io.github.ic-timon`;
 artifact families are `tinyasr-kmp`, `tinyasr-audio` and
@@ -30,7 +35,7 @@ same private projection/build below generated a fresh **different**
 repository at the approved local alpha.1 coordinate. The
 [new exact receipt](normalized-local-receipt.json) records all 13 actual
 files, SHA256 `e1423749b08d6863f998ecfecdc4df4a1e9a9c90768d1e7f1cd53faf84f37eb8`.
-The earlier receipt remains byte-identical historical evidence.
+Both earlier receipts remain byte-identical historical evidence.
 Actual JVM JAR size 1,488,495, SHA256
 `5b16a7df57c06e610930a39896426fcabd0d097c260022f794fdbbaca18cc974`.
 Actual Native cinterop KLIB size 7,429,497, SHA256

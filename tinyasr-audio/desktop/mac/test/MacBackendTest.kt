@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.audio.proposal
+package top.aporia.tinyasr.audio.proposal
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*

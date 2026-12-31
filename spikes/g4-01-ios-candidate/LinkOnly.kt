@@ -1,3 +1,3 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
-import io.github.ictimon.tinyasr.internal.capi.tinyasr_version
+import top.aporia.tinyasr.internal.capi.tinyasr_version
 fun main() { check(tinyasr_version() == 10u) }

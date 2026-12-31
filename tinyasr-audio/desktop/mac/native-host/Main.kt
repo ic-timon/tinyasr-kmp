@@ -1,8 +1,8 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
 import kotlinx.cinterop.*
-import io.github.ictimon.tinyasr.audio.proposal.*
-import io.github.ictimon.tinyasr.desktop.capi.*
+import top.aporia.tinyasr.audio.proposal.*
+import top.aporia.tinyasr.desktop.capi.*
 
 private fun writeResult(output:CPointer<ByteVar>?,capacity:ULong,result:String){
     if(output==null || capacity !in 2uL..1024uL)return

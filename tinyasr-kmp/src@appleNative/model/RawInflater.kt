@@ -1,5 +1,5 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
-package io.github.ictimon.tinyasr
+package top.aporia.tinyasr
 
 import kotlinx.cinterop.*
 import platform.zlib.*

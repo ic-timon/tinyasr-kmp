@@ -1,3 +1,3 @@
-package io.github.ictimon.tinyasr.bootstrap
+package top.aporia.tinyasr.bootstrap
 
 internal actual fun bootstrapTarget(): String = "wasmJs"

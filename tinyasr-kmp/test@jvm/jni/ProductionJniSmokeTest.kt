@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.internal.jni
+package top.aporia.tinyasr.internal.jni
 
 import java.io.File
 import java.nio.ByteBuffer
@@ -6,10 +6,10 @@ import java.nio.ByteOrder
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import kotlin.test.*
-import io.github.ictimon.tinyasr.internal.lifecycle.SessionOwner
-import io.github.ictimon.tinyasr.internal.pcm.PcmInput
-import io.github.ictimon.tinyasr.internal.pcm.ingestPcm
-import io.github.ictimon.tinyasr.internal.transport.*
+import top.aporia.tinyasr.internal.lifecycle.SessionOwner
+import top.aporia.tinyasr.internal.pcm.PcmInput
+import top.aporia.tinyasr.internal.pcm.ingestPcm
+import top.aporia.tinyasr.internal.transport.*
 
 /** Run in a separate JVM from JniBridgeTest so the production library
  * must satisfy JNI method resolution without any test-hook symbols.

@@ -27,8 +27,8 @@ with zipfile.ZipFile(args.apk) as apk, zipfile.ZipFile(args.aar) as aar, args.ap
         assert offset % 16384==0
         print(i.filename,len(data),hashlib.sha256(data).hexdigest(),"payload offset",offset)
     dex=[apk.read(n) for n in apk.namelist() if n.endswith(".dex")]
-    for name in (b"Lio/github/ictimon/tinyasr/internal/jni/AndroidRuntime;",b"Lio/github/ictimon/tinyasr/internal/jni/AndroidTransport;",b"Lio/github/ictimon/tinyasr/internal/jni/JniBindings;"):
+    for name in (b"Ltop/aporia/tinyasr/internal/jni/AndroidRuntime;",b"Ltop/aporia/tinyasr/internal/jni/AndroidTransport;",b"Ltop/aporia/tinyasr/internal/jni/JniBindings;"):
         assert any(name in d for d in dex),name
-    assert not any(b"Lio/github/ictimon/tinyasr/internal/jni/JvmRuntime;" in d or b"JniTestBindings" in d for d in dex)
+    assert not any(b"Ltop/aporia/tinyasr/internal/jni/JvmRuntime;" in d or b"JniTestBindings" in d for d in dex)
     assert not any(n.endswith((".tzf",".onnx",".tpar",".dylib",".a")) for n in apk.namelist())
 print("PASS exact both APK ABI payload bytes and 16 KiB data offsets, Android classes only")

@@ -59,7 +59,7 @@ def descriptor(name, layout="v1"):
         source = "source"
         dependency = "" if name == "paragraph" else "    dependencies = listOf(common),\n"
     revision = optional_revision(name) if layout == "v2" else f"{PIN}-{name}"
-    return (f"package io.github.ictimon.tinyasr.packs\n\nimport io.github.ictimon.tinyasr.*\n\n{declaration} = ModelPack(\n"
+    return (f"package top.aporia.tinyasr.packs\n\nimport top.aporia.tinyasr.*\n\n{declaration} = ModelPack(\n"
             f'    revision = "{revision}",\n    languages = listOf({codes}),\n'
             "    assets = listOf(\n" + "\n".join(asset_records(name, pins)) + "\n    ),\n" + dependency +
             f'    source = {source}("{name}"),\n)\n')
@@ -220,7 +220,7 @@ def selected_resources(staged, names, host_resources, mac, layout="v1"):
         resources = bundle/"Contents/Resources" if mac else bundle
         resources.mkdir(parents=True)
         info = bundle/"Contents/Info.plist" if mac else bundle/"Info.plist"
-        info.write_bytes(plistlib.dumps({"CFBundleIdentifier": "io.github.ictimon.tinyasr.models."+name+(".v2" if layout=="v2" else ""),
+        info.write_bytes(plistlib.dumps({"CFBundleIdentifier": "top.aporia.tinyasr.models."+name+(".v2" if layout=="v2" else ""),
                                         "CFBundleName": name, "CFBundlePackageType": "BNDL",
                                         "CFBundleVersion": "2" if layout=="v2" else "1", "CFBundleInfoDictionaryVersion": "6.0"}))
         files = pins[name][2]
@@ -273,7 +273,7 @@ def link(a):
         executable_dir.mkdir(parents=True)
         host_resources = app/"Contents/Resources" if mac else app
         info = app/"Contents/Info.plist" if mac else app/"Info.plist"
-        info.write_bytes(plistlib.dumps({"CFBundleIdentifier": "io.github.ictimon.tinyasr.packdemo",
+        info.write_bytes(plistlib.dumps({"CFBundleIdentifier": "top.aporia.tinyasr.packdemo",
                                         "CFBundleName": "ModelPackDemo", "CFBundleExecutable": "ModelPackDemo.kexe",
                                         "CFBundlePackageType": "APPL", "CFBundleVersion": "1",
                                         "CFBundleInfoDictionaryVersion": "6.0"}))

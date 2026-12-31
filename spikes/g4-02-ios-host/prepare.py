@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode=True
-BUNDLE="io.github.ictimon.tinyasr.normal-host-probe"
+BUNDLE="top.aporia.tinyasr.normal-host-probe"
 FRAMEWORK="TinyAsrHostProbe"
 
 
@@ -36,7 +36,7 @@ def prepare(a):
     framework_dir=a.output/"framework";framework_dir.mkdir()
     argv=[str(a.konanc),"-target","ios_simulator_arm64","-produce","framework","-o",
           str(framework_dir/FRAMEWORK),"-module-name",FRAMEWORK,
-          "-Xbinary=bundleId=io.github.ictimon.tinyasr.normal-host-probe.framework"]
+          "-Xbinary=bundleId=top.aporia.tinyasr.normal-host-probe.framework"]
     for lib in libs:argv.extend(["-library",str(lib)])
     argv.extend([str(Path(__file__).with_name("SdkProbe.kt")),str(ROOT/"spikes/g3-04-auto/platforms/NativePcm.kt")])
     subprocess.run(argv,check=True)

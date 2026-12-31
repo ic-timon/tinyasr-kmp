@@ -1,6 +1,6 @@
-package io.github.ictimon.tinyasr
+package top.aporia.tinyasr
 
-import io.github.ictimon.tinyasr.internal.jni.AndroidTransport
+import top.aporia.tinyasr.internal.jni.AndroidTransport
 
 internal actual fun openLocalModel(roles: LocalRoles): PlatformModel {
     // Only host-authorized absolute regular files; no URI resolution,

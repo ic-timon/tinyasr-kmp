@@ -1,11 +1,11 @@
-package io.github.ictimon.tinyasr
+package top.aporia.tinyasr
 
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.runTest
 import kotlin.test.*
-import io.github.ictimon.tinyasr.internal.pcm.PcmChunk as InternalChunk
-import io.github.ictimon.tinyasr.internal.pcm.PcmInput
-import io.github.ictimon.tinyasr.internal.pcm.PcmFailure
+import top.aporia.tinyasr.internal.pcm.PcmChunk as InternalChunk
+import top.aporia.tinyasr.internal.pcm.PcmInput
+import top.aporia.tinyasr.internal.pcm.PcmFailure
 
 class LidReplayTest {
     @Test fun contextStrictBoundedUtf8AndFiniteScore() {
