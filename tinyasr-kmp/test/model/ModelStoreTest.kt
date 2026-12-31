@@ -1,5 +1,7 @@
 package tinyasr
 
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.runTest
 import kotlin.test.*
 
@@ -116,4 +118,146 @@ class ModelStoreTest {
         assertEquals(setOf("/store"), fs.directories)
         assertEquals(setOf("/store/unrelated"), fs.files.keys)
     }
+
+    private val gzip = "1f8b08000000000002ff4b4c4a0600c241243503000000"
+        .chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    private val text = "abc".encodeToByteArray()
+    // Fake DEFLATE only, for common transaction/framing tests. Actual JVM
+    // Inflater and Native zlib are separately exercised by public consumers.
+    private fun decoder() = object : RawInflater {
+        override fun step(input: ByteArray, offset: Int, count: Int, output: ByteArray): InflateStep {
+            assertTrue(count >= 5)
+            assertContentEquals(gzip.copyOfRange(10, 15), input.copyOfRange(offset, offset + 5))
+            text.copyInto(output)
+            return InflateStep(5, 3, true)
+        }
+        override fun close() = Unit
+    }
+    private fun download(revision: String, compressed: ByteArray = gzip, sourceSuffix: String = ""): ModelDownload {
+        val m = ModelManifest(revision, listOf(LanguageCode("en")), listOf("asr", "vad").map {
+            ModelFile(it, 3, checksum(text))
+        })
+        return ModelDownload(m, m.files.map {
+            CompressedModelFile(it.role, "https://fixture.invalid/${it.role}$sourceSuffix", compressed.size.toLong(), checksum(compressed))
+        })
+    }
+
+    @Test fun identicalDownloadsDeduplicatedAndConflictRejected() = runTest {
+        val fs = MemoryFs()
+        val store = ModelStore("/store", fs, ::decoder)
+        val request = download("compressed")
+        val entered = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        var calls = 0
+        val fetcher = ModelFetcher {
+            flow {
+                calls++
+                if (calls == 1) { entered.complete(Unit); resume.await() }
+                for (byte in gzip) emit(byteArrayOf(byte))
+            }
+        }
+        val first = async { store.download(request, fetcher, "compressed") }
+        entered.await()
+        val second = async(start = CoroutineStart.UNDISPATCHED) { store.download(request, fetcher, "compressed") }
+        assertFalse(second.isCompleted)
+        assertFailsWith<AsrException.ModelRevisionMismatch> {
+            store.download(download("compressed", sourceSuffix = "-other"), fetcher, "compressed")
+        }
+        resume.complete(Unit)
+        first.await(); second.await()
+        assertEquals(2, calls)
+        val offline = ModelFetcher { error("cache hit must not fetch") }
+        store.download(request, offline, "compressed")
+        assertFailsWith<AsrException.ModelRevisionMismatch> {
+            store.download(download("compressed", sourceSuffix = "-other"), offline, "compressed")
+        }
+        assertContentEquals(text, fs.files.getValue("/store/compressed/asr.tzf"))
+        assertTrue(fs.files.keys.none { it.endsWith(".part") })
+    }
+
+    @Test fun downloadFailuresAndCancelledWaiterRetryDoNotDamagePriorCache() = runTest {
+        val fs = MemoryFs()
+        val store = ModelStore("/store", fs, ::decoder)
+        val good = ModelFetcher { flowOf(gzip) }
+        val prior = download("prior")
+        store.download(prior, good, "prior")
+        val original = fs.files.mapValues { it.value.copyOf() }
+        val request = download("retry")
+        fun intact() {
+            assertEquals(original.keys, fs.files.keys)
+            for ((path, value) in original) assertContentEquals(value, fs.files.getValue(path))
+            assertTrue(fs.directories.none { it.startsWith("/store/retry") })
+        }
+        assertFailsWith<AsrException.ModelUnavailable> {
+            store.download(request, ModelFetcher { flow { emit(gzip.copyOfRange(0, 2)); error("offline") } }, "retry")
+        }
+        intact()
+        assertFailsWith<AsrException.ModelCorrupt> {
+            store.download(request, ModelFetcher { flowOf(gzip.copyOfRange(0, 2)) }, "retry")
+        }
+        intact()
+        assertFailsWith<AsrException.ModelCorrupt> {
+            store.download(request, ModelFetcher { flowOf(gzip.copyOf().also { it[3] = 1 }) }, "retry")
+        }
+        intact()
+        fs.failWrite = "asr.tzf"
+        assertFailsWith<AsrException.ModelUnavailable> { store.download(request, good, "retry") }
+        intact()
+        fs.failWrite = null
+        val entered = CompletableDeferred<Unit>()
+        val cancelled = launch {
+            store.download(request, ModelFetcher { flow {
+                emit(gzip.copyOfRange(0, 2))
+                entered.complete(Unit)
+                awaitCancellation()
+            } }, "retry")
+        }
+        entered.await()
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) { store.download(request, good, "retry") }
+        assertFalse(waiting.isCompleted)
+        cancelled.cancelAndJoin()
+        waiting.await()
+        assertContentEquals(text, fs.files.getValue("/store/retry/asr.tzf"))
+        for ((path, value) in original) assertContentEquals(value, fs.files.getValue(path))
+    }
+
+    @Test fun validCompressedPinDoesNotPermitBadGzipEnvelope() = runTest {
+        val variants = listOf(gzip.copyOf(gzip.size - 1), gzip.copyOf().also { it[15] = 0 },
+            gzip + byteArrayOf(1), gzip + gzip)
+        for ((i, bytes) in variants.withIndex()) {
+            val fs = MemoryFs()
+            val store = ModelStore("/store", fs, ::decoder)
+            val request = download("invalid$i", bytes)
+            assertFailsWith<AsrException.ModelCorrupt> {
+                store.download(request, ModelFetcher { flowOf(bytes) }, request.manifest.revision)
+            }
+            assertTrue(fs.files.isEmpty())
+            assertEquals(setOf("/store"), fs.directories)
+        }
+    }
+
+
+    @OptIn(InternalCoroutinesApi::class)
+    @Test fun swallowedInvalidFetchCallbackCannotCommit() = runTest {
+        val fs = MemoryFs()
+        val store = ModelStore("/store", fs, ::decoder)
+        val request = download("swallowed")
+        val broken = ModelFetcher {
+            object : Flow<ByteArray> {
+                override suspend fun collect(collector: FlowCollector<ByteArray>) {
+                    // Deliberately violates the Flow contract by swallowing a
+                    // downstream failure and trying to continue.
+                    runCatching { collector.emit(byteArrayOf()) }
+                    runCatching { collector.emit(gzip) }
+                }
+            }
+        }
+        assertFailsWith<AsrException.ModelCorrupt> {
+            store.download(request, broken, request.manifest.revision)
+        }
+        assertTrue(fs.files.isEmpty())
+        assertEquals(setOf("/store"), fs.directories)
+        store.download(request, ModelFetcher { flowOf(gzip) }, request.manifest.revision)
+    }
+
 }
