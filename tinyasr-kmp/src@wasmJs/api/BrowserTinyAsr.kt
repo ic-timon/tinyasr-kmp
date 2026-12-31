@@ -9,6 +9,7 @@ import kotlinx.serialization.json.*
 import kotlin.js.JsAny
 import kotlin.js.Promise
 import tinyasr.internal.transport.*
+import tinyasr.internal.pcm.PcmFailure
 
 /** An explicitly supplied browser Blob/File or owned ArrayBuffer. The
  * browser cache/Worker transfers owned bytes; no implicit URL fetching. */
@@ -145,49 +146,15 @@ suspend fun openTinyAsr(config: BrowserTinyAsrConfig): TinyAsr {
         throw AsrException.Unsupported("browser explicit ASR and VAD pack required")
     // Validate before launching a Worker or asking a host source.
     ModelManifest(pack.revision, pack.languages, pack.assets.map { it.file() })
-    val assets = pack.assets.associateWith { it.browserJson() }
+    pack.assets.forEach { it.browserJson() }
     if (pack.languages.isEmpty() || config.moduleUrl.isBlank() || config.workerUrl.isBlank() ||
         config.maxCacheBytes !in 1..(512 * 1024 * 1024) || config.timeoutMs !in 1..600_000 ||
         !Regex("[A-Za-z0-9_-]{1,64}").matches(config.cacheNamespace))
         throw AsrException.InvalidInput("invalid browser configuration")
-    var host: JsAny? = null
-    try {
-        val caller = currentCoroutineContext()
-        // Once admitted, a bounded browser operation must settle so its
-        // owner can be released. Cancellation wins before any next admission,
-        // including a failed cache probe that would otherwise call the host.
-        suspend fun <T> admit(block: suspend () -> T): T {
-            caller.ensureActive()
-            try { return withContext(NonCancellable) { block() } }
-            finally { caller.ensureActive() }
-        }
-        admit {
-            host = result(jsHost(config.moduleUrl, config.workerUrl, config.cacheNamespace,
-                config.cachePolicy.name.lowercase(), config.maxCacheBytes, config.timeoutMs))
-        }
-        val runtime = checkNotNull(host)
-        admit { result(jsCall(runtime, "init", sourceObject(config.wasm.value))) }
-        suspend fun asset(role: ModelRole): JsAny {
-            val record = pack.assets.single { it.role == role }
-            val json = assets.getValue(record)
-            // First inspect cache; corrupt hits intentionally reject this
-            // attempt instead of calling the source automatically.
-            return try {
-                admit { result(jsCall(runtime, "asset", assetObject(json, null))) }
-            } catch (failure: BrowserFailure) {
-                caller.ensureActive()
-                if (failure.code != "missing" || config.source == null) throw failure
-                val supplied = try { config.source.load(record) }
-                catch (failure: CancellationException) { throw failure }
-                catch (failure: AsrException) { throw failure }
-                catch (_: Exception) { throw AsrException.ModelUnavailable("browser model source failed") }
-                finally { caller.ensureActive() }
-                admit { result(jsCall(runtime, "asset", assetObject(json, supplied.value))) }
-            }
-        }
-        val asr = asset(ModelRole.ASR)
-        val vad = asset(ModelRole.VAD)
-        val opened = admit { result(jsCall(runtime, "open", modelObject(asr, vad))) }
+    return browserOpening(config) { runtime ->
+        val asr = runtime.asset(pack.assets.single { it.role == ModelRole.ASR })
+        val vad = runtime.asset(pack.assets.single { it.role == ModelRole.VAD })
+        val opened = runtime.admit("open", modelObject(asr, vad))
         val data = response(opened)
         val codes = data["languages"]?.jsonArray?.map { it.jsonPrimitive.content }
             ?: throw BrowserFailure("worker", "missing browser model languages")
@@ -196,8 +163,48 @@ suspend fun openTinyAsr(config: BrowserTinyAsrConfig): TinyAsr {
         val chunkMs = data.number("chunkMs")
         if (chunkMs !in 1..4096) throw BrowserFailure("worker", "invalid browser model chunk")
         val info = TransportInfo(10, codes, codes.associateWith { chunkMs * 16 }, 65536, false)
-        val transport = BrowserTransport(runtime, data.number("handle"), info)
-        return LocalTinyAsr(PlatformModel(transport, transport::dispose), info, supportsContext = false)
+        val transport = BrowserTransport(runtime.host, data.number("handle"), info)
+        LocalTinyAsr(PlatformModel(transport, transport::dispose), info, supportsContext = false)
+    }
+}
+
+private class BrowserOpening(val host: JsAny, private val source: BrowserByteSource?, private val caller: kotlin.coroutines.CoroutineContext) {
+    // Once admitted, settle the operation so its owner can be released.
+    suspend fun admit(op: String, data: JsAny): JsAny {
+        caller.ensureActive()
+        try { return withContext(NonCancellable) { result(jsCall(host, op, data)) } }
+        finally { caller.ensureActive() }
+    }
+    suspend fun asset(record: PackAsset): JsAny {
+        val json = record.browserJson()
+        return try { admit("asset", assetObject(json, null)) }
+        catch (failure: BrowserFailure) {
+            caller.ensureActive()
+            if (failure.code != "missing" || source == null) throw failure
+            val supplied = try { source.load(record) }
+            catch (failure: CancellationException) { throw failure }
+            catch (failure: AsrException) { throw failure }
+            catch (_: Exception) { throw AsrException.ModelUnavailable("browser model source failed") }
+            finally { caller.ensureActive() }
+            admit("asset", assetObject(json, supplied.value))
+        }
+    }
+}
+
+private suspend fun <T> browserOpening(config: BrowserTinyAsrConfig, block: suspend (BrowserOpening) -> T): T {
+    var host: JsAny? = null
+    val caller = currentCoroutineContext()
+    try {
+        caller.ensureActive()
+        try {
+            withContext(NonCancellable) {
+                host = result(jsHost(config.moduleUrl, config.workerUrl, config.cacheNamespace,
+                    config.cachePolicy.name.lowercase(), config.maxCacheBytes, config.timeoutMs))
+            }
+        } finally { caller.ensureActive() }
+        val runtime = BrowserOpening(checkNotNull(host), config.source, caller)
+        runtime.admit("init",sourceObject(config.wasm.value))
+        return block(runtime).also { caller.ensureActive() }
     } catch (failure: Throwable) {
         val mapped = if (failure is BrowserFailure) browserError(failure) else failure
         withContext(NonCancellable) {
@@ -207,8 +214,122 @@ suspend fun openTinyAsr(config: BrowserTinyAsrConfig): TinyAsr {
         throw mapped
     }
 }
+
 suspend fun <T> withTinyAsr(config: BrowserTinyAsrConfig, block: suspend (TinyAsr) -> T): T =
     withOpenedTinyAsr(openTinyAsr(config), block)
+
+/** Provisional browser catalog. The Wasm Blob is reusable across scoped
+ * Workers; each model task opens only its selected ASR+VAD. Browser-specific
+ * sources use explicit immutable Blob/File or transferred ArrayBuffer. */
+data class BrowserModelSetConfig(
+    val moduleUrl: String,
+    val workerUrl: String,
+    val wasm: BrowserBytes,
+    val models: ModelSet,
+    val source: BrowserByteSource? = null,
+    val cacheNamespace: String,
+    val cachePolicy: BrowserCachePolicy = BrowserCachePolicy.Prefer,
+    val maxCacheBytes: Int = 256 * 1024 * 1024,
+    val timeoutMs: Int = 120_000,
+) {
+    internal fun config(pack: ModelPack) = BrowserTinyAsrConfig(moduleUrl,workerUrl,wasm,pack,source,
+        cacheNamespace,cachePolicy,maxCacheBytes,timeoutMs)
+}
+
+@JsFun("(lid,vad)=>({lid,vad})")
+private external fun lidObject(lid: JsAny,vad: JsAny): JsAny
+@JsFun("(handle,n,get,codes)=>{const pcm=new Float32Array(n);for(let i=0;i<n;i++)pcm[i]=get(i);return {handle,pcm,candidates:JSON.parse(codes)};}")
+private external fun lidPcmObject(handle:Int,n:Int,get:(Int)->Float,codes:String):JsAny
+
+private class BrowserDetector(val opening: BrowserOpening, val handle:Int, val classes:List<String>) {
+    suspend fun detect(samples:FloatArray,candidates:List<String>):TransportLidResult {
+        val names = JsonArray(candidates.map(::JsonPrimitive)).toString()
+        val raw = response(opening.admit("detect",lidPcmObject(handle,samples.size,{samples[it]},names)))
+        val rc=raw["rc"]?.jsonPrimitive?.intOrNull ?: throw AsrException.Protocol("invalid browser LID status")
+        val code=raw["code"]?.jsonPrimitive?.contentOrNull ?: throw AsrException.Protocol("invalid browser LID code")
+        val probability=raw["probability"]?.jsonPrimitive?.floatOrNull ?: throw AsrException.Protocol("invalid browser LID probability")
+        return TransportDecoding().lid(rc,code,probability)
+    }
+}
+private suspend fun <T> withDetector(config:BrowserTinyAsrConfig,lid:PackAsset,vad:PackAsset,block:suspend (BrowserDetector)->T):T =
+    browserOpening(config) { runtime ->
+        val l=runtime.asset(lid)
+        val v=runtime.asset(vad)
+        val opened=response(runtime.admit("openLid",lidObject(l,v)))
+        val classes=opened["classes"]?.jsonArray?.map { it.jsonPrimitive.content }
+            ?: throw AsrException.Protocol("missing browser LID classes")
+        if(classes.isEmpty() || classes.size>4096 || classes.distinct().size!=classes.size)
+            throw AsrException.Protocol("invalid browser LID classes")
+        var primary:Throwable?=null
+        try { block(BrowserDetector(runtime,opened.number("handle"),classes)) }
+        catch(e:Throwable){primary=e;throw e}
+        finally {
+            // On failure browserOpening owns disposal (including constructor
+            // errors). On successful completion close the detector Worker.
+            if(primary==null) withContext(NonCancellable) { result(jsCall(runtime.host,"close",emptyObject())) }
+        }
+    }
+
+suspend fun openTinyAsr(config:BrowserModelSetConfig):TinyAsr {
+    if(!isBlob(config.wasm.value)) throw AsrException.InvalidInput("browser model set requires reusable Wasm Blob")
+    if(config.models.sources.isNotEmpty())
+        throw AsrException.Unsupported("browser model set requires explicit BrowserByteSource")
+    val resolved=config.models.resolved
+    // The common graph has already validated ownership, compatibility and
+    // cycles. Paragraph assets are not accepted until Web formatting lands.
+    if(resolved.any { p->p.assets.any { it.role==ModelRole.PARAGRAPH } })
+        throw AsrException.Unsupported("browser paragraph model unavailable")
+    val plain=resolved.map { p->
+        ModelPack(p.revision,p.languages,p.assets.filter { it.role in setOf(ModelRole.ASR,ModelRole.VAD) })
+    }
+    val byLanguage=plain.flatMap { p->p.languages.map { it to p } }.toMap()
+    val first=resolved.first()
+    val lid=first.assets.single { it.role==ModelRole.LID }
+    val vad=first.assets.single { it.role==ModelRole.VAD }
+    resolved.forEach { p->p.assets.forEach { it.browserJson() } }
+    val detectorConfig=config.config(plain.first())
+    if(config.moduleUrl.isBlank() || config.workerUrl.isBlank() ||
+        config.maxCacheBytes !in 1..(512*1024*1024) || config.timeoutMs !in 1..600_000 ||
+        !Regex("[A-Za-z0-9_-]{1,64}").matches(config.cacheNamespace))
+        throw AsrException.InvalidInput("invalid browser configuration")
+    // Validate detector actual model and feature capability on open, without
+    // loading any ASR pack. Only the selected task's ASR is opened lazily.
+    val classes = withDetector(detectorConfig,lid,vad){ it.classes }
+    val available=byLanguage.keys
+    return CatalogTinyAsr(byLanguage, { pack->openTinyAsr(config.config(pack)) },
+        auto={input, language, limit, selected ->
+            try {
+                // The detector worker is fully released before selected ASR
+                // starts. The common bounded replay retains only original PCM.
+                val plan = if(language.detection.candidates.any { it !in available }) null
+                    else lidPlan(available.map { it.value }, true, classes, language.detection)
+                if(plan==null) {
+                    selected(resolveAuto(noSupportedCandidate(),language.fallback,available),input,null)
+                } else withLidReplay(input,limit) { prefix,replay ->
+                    val decision=withDetector(detectorConfig,lid,vad){ detector->
+                        if(detector.classes!=classes) throw AsrException.ModelRevisionMismatch("browser LID classes changed")
+                        classifyLid(plan,prefix,language.detection.minimumConfidence,detector::detect)
+                    }
+                    val choice=resolveAuto(decision,language.fallback,available)
+                    selected(choice,if(choice.code==null)null else replay,null)
+                }
+            } catch(e:PcmFailure){throw pcmError(e)}
+            catch(e:TransportFailure){throw transportError(e)}
+        },
+        detect={audio,options ->
+            try {
+                val plan=lidPlan(available.map{it.value},true,classes,options)
+                if(plan==null) noSupportedCandidate()
+                else withDetector(detectorConfig,lid,vad){ detector->
+                    if(detector.classes!=classes) throw AsrException.ModelRevisionMismatch("browser LID classes changed")
+                    classifyLid(plan,lidPrefix(sourceInput(audio)),options.minimumConfidence,detector::detect)
+                }
+            } catch(e:PcmFailure){throw pcmError(e)}
+            catch(e:TransportFailure){throw transportError(e)}
+        }, supportsContext=false)
+}
+suspend fun <T> withTinyAsr(config:BrowserModelSetConfig,block:suspend(TinyAsr)->T):T =
+    withOpenedTinyAsr(openTinyAsr(config),block)
 
 private class BrowserTransport(
     private val host: JsAny, private val model: Int, private val metadata: TransportInfo,

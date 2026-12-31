@@ -31,23 +31,40 @@ suspend fun openTinyAsr(models: List<InstalledModel>): TinyAsr {
             throw AsrException.Protocol("installed pack capability differs")
         // openTinyAsr(InstalledModel) already validates actual language set.
     }
-    return CatalogTinyAsr(byLanguage.toMap(), detector)
+    return CatalogTinyAsr(byLanguage.toMap(), ::openTinyAsr,
+        detector?.let { lid ->
+            { input, language, limit, selected ->
+                withTinyAsr(lid) { runtime ->
+                    (runtime as LocalTinyAsr).autoInput(input, language, byLanguage.keys, limit) { decision, replay ->
+                        // Keep detector model only if it owns the selected language.
+                        // Selected task is scoped independently; close detector before new open.
+                        if (decision.code != null && byLanguage[decision.code] !== lid) runtime.close()
+                        selected(decision, replay, if (decision.code != null && byLanguage[decision.code] === lid) runtime else null)
+                    }
+                }
+            }
+        },
+        detector?.let { lid -> { audio, options -> withTinyAsr(lid) { it.detectLanguage(audio, options) } } }
+    )
 }
 
 suspend fun <T> withTinyAsr(models: List<InstalledModel>, block: suspend (TinyAsr) -> T): T =
     withOpenedTinyAsr(openTinyAsr(models), block)
 
-private class CatalogTinyAsr(
-    private val byLanguage: Map<LanguageCode, InstalledModel>,
-    private val detector: InstalledModel?,
+internal class CatalogTinyAsr<P>(
+    private val byLanguage: Map<LanguageCode, P>,
+    private val open: suspend (P) -> TinyAsr,
+    private val auto: (suspend (PcmInput, Language.Auto, Int, suspend (TaskLanguage, PcmInput?, TinyAsr?) -> Unit) -> Unit)?,
+    private val detect: (suspend (PcmSource, LanguageDetectionOptions) -> LanguageDetection)?,
+    private val supportsContext: Boolean = true,
 ) : TinyAsr {
     // Catalog lease is resource-free; each opened pack owns its own model
     // and session leases. Closing catalog waits for all scoped pack cleanup.
     private val owner = SessionOwner()
     private val closed = MutableStateFlow(false)
-    override val capabilities = AsrCapabilities(byLanguage.keys.toSet(), true, detector != null, 10)
+    override val capabilities = AsrCapabilities(byLanguage.keys.toSet(), true, detect != null, 10)
 
-    private fun pack(code: LanguageCode): InstalledModel =
+    private fun pack(code: LanguageCode): P =
         byLanguage[code] ?: throw AsrException.Unsupported("language not installed")
     private fun active() { if (closed.value) throw AsrException.Closed() }
 
@@ -60,35 +77,26 @@ private class CatalogTinyAsr(
         }
     }
 
-    private suspend fun <T> select(
+    private suspend fun <T> withPack(pack: P, block: suspend (TinyAsr) -> T): T =
+        withOpenedTinyAsr(open(pack), block)
+
+    private suspend fun select(
         audio: AudioInput, language: Language, prefixLimit: Int,
-        block: suspend (TaskLanguage, PcmInput?, TinyAsr?) -> T,
-    ): T {
+        block: suspend (TaskLanguage, PcmInput?, TinyAsr?) -> Unit,
+    ) {
         val input = sourceInput(audio)
-        return when (language) {
-            is Language.Exact -> withTinyAsr(pack(language.code)) { runtime ->
+        when (language) {
+            is Language.Exact -> withPack(pack(language.code)) { runtime ->
                 block(TaskLanguage(language.code), input, runtime)
             }
             is Language.Auto -> {
-                val lid = detector ?: throw AsrException.Unsupported("LID model unavailable")
+                val select = auto ?: throw AsrException.Unsupported("LID model unavailable")
                 checkFallback(language, capabilities.availableLanguages)
-                withTinyAsr(lid) { runtime ->
-                    // Only the existing checked Mac local runtime is used.
-                    val local = runtime as LocalTinyAsr
-                    local.autoInput(input, language, capabilities.availableLanguages, prefixLimit) { selected, replay ->
-                        val code = selected.code
-                        if (code == null) block(selected, null, null)
-                        else {
-                            val chosen = pack(code)
-                            if (chosen === lid) block(selected, replay, runtime)
-                            else {
-                                // Detector native call has settled; close its
-                                // pack before opening another ASR pack.
-                                runtime.close()
-                                withTinyAsr(chosen) { selectedRuntime -> block(selected, replay, selectedRuntime) }
-                            }
-                        }
-                    }
+                select(input, language, prefixLimit) { selected, replay, runtime ->
+                    val code = selected.code
+                    if (code == null) block(selected, null, null)
+                    else if (runtime != null) block(selected, replay, runtime)
+                    else withPack(pack(code)) { selectedRuntime -> block(selected, replay, selectedRuntime) }
                 }
             }
         }
@@ -98,6 +106,7 @@ private class CatalogTinyAsr(
         lease {
             validateBeamWidth(options.beamWidth)
             validateContext(options.context)
+            if (!supportsContext && options.context != null) throw AsrException.Unsupported("context bias unavailable on this backend")
             select(audio, language, LID_PREFIX_FRAMES) { selected, input, runtime ->
                 val code = selected.code
                 if (code == null) emit(TranscriptChunk.Completed(null, Completion.NO_SPEECH, selected.detection))
@@ -116,6 +125,7 @@ private class CatalogTinyAsr(
         lease {
             validateBeamWidth(options.beamWidth)
             validateContext(options.context)
+            if (!supportsContext && options.context != null) throw AsrException.Unsupported("context bias unavailable on this backend")
             select(audio, language, AUTO_LIVE_PREFIX_FRAMES) { selected, input, runtime ->
                 val code = selected.code
                 if (code == null) {
@@ -128,14 +138,14 @@ private class CatalogTinyAsr(
     }
 
     override suspend fun detectLanguage(audio: PcmSource, options: LanguageDetectionOptions): LanguageDetection = lease {
-        val lid = detector ?: throw AsrException.Unsupported("LID model unavailable")
+        val detector = detect ?: throw AsrException.Unsupported("LID model unavailable")
         val effective = if (options.candidates.isEmpty())
             LanguageDetectionOptions(capabilities.availableLanguages.sortedBy { it.value }, options.minimumConfidence) else options
-        withTinyAsr(lid) { it.detectLanguage(audio, effective) }
+        detector(audio, effective)
     }
 
     override suspend fun prewarm(language: LanguageCode) = lease {
-        withTinyAsr(pack(language)) { it.prewarm(language) }
+        withPack(pack(language)) { it.prewarm(language) }
     }
 
     override suspend fun close() {

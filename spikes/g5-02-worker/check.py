@@ -20,7 +20,10 @@ def main():
         p.add_argument("--"+name,type=Path,required=True)
     p.add_argument("--cache-models",type=Path,help="explicit verified gzip directory for G5-03 cache smoke")
     p.add_argument("--typed-app",type=Path,help="explicit isolated compiled Kotlin/Wasm app for G5-04")
+    p.add_argument("--catalog",action="store_true",help="include pinned Mandarin/LID fixtures for Kotlin/Wasm catalog smoke")
     a=p.parse_args()
+    if a.catalog and (a.typed_app is None or a.cache_models is None):
+        raise ValueError("catalog requires typed app and pinned models")
     if a.typed_app is not None and a.cache_models is None:
         raise ValueError("typed app requires explicit pinned gzip fixtures")
     tmp=Path("/tmp").resolve();root=a.browser_root.resolve();work=a.work.absolute()
@@ -49,6 +52,14 @@ def main():
         pins.update({
             "/asr-gzip":(32201841,"7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20"),
             "/vad-gzip":(1936861,"4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"),
+        })
+    if a.catalog:
+        data.update({"/zh-gzip":a.cache_models/"zh.tzf.gz","/lid-gzip":a.cache_models/"tinylid.bin.gz",
+                     "/zh-pcm":a.fixtures/"pcm/zh.f32le"})
+        pins.update({
+            "/zh-gzip":(37248428,"533cd1ccf30fc6f4e0308dfa81f80f0323bacc51a927c1850a24e7a8e176bb59"),
+            "/lid-gzip":(3877996,"40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876"),
+            "/zh-pcm":(357120,"0a61d6c89eefb984c3bbccde0fb95497e5a1b3508f3f2c70da9996a5faf5d695"),
         })
     for key,path in data.items():
         if path.is_symlink() or not path.is_file() or path.stat().st_size!=pins[key][0]:
