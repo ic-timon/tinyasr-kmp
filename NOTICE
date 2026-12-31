@@ -31,6 +31,6 @@ Header miniaudio.h MIT-0 statement: Copyright 2026 David Reid.
 The original full license and separate provenance are retained in
 docs/third-party/licenses/miniaudio-0.11.26-LICENSE.txt and
 tinyasr-audio/desktop/miniaudio-candidate.lock.json. No miniaudio source
-implementation or binary is bundled here; exact source retrieved and
-verified on demand. Dependency inclusion does not approve capture, SDK
+implementation or binary is committed in this repository; exact source
+verified on demand for the opt-in local Mac JVM audio JAR packaging. Dependency inclusion does not approve capture, SDK
 distribution or release.

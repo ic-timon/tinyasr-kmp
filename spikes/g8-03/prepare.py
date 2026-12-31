@@ -12,8 +12,17 @@ p.add_argument("output",type=Path)
 a=p.parse_args()
 subprocess.run([sys.executable,str(ROOT/"spikes/g8-01/prepare.py"),"--data-plane",str(a.output)],check=True)
 desktop=ROOT/"tinyasr-audio/desktop"
-for tree in ("src","src@jvm","src@macosArm64","test"):
+for tree in ("src@jvm","src@macosArm64","test"):
     shutil.copytree(desktop/tree,a.output/"audio"/tree/"desktop")
+# Reproject the same native ingress source into the historical fake
+# contract graph (its old default points at the scratch fake binding).
+target=a.output/"audio"/"src"/"desktop"
+target.mkdir()
+ingress=ROOT/"tinyasr-audio"/"src"/"desktop"/"DesktopRingInput.kt"
+text=ingress.read_text().replace("package tinyasr.audio","package tinyasr.audio.proposal")
+text=text.replace("calls:DesktopCalls):DesktopRingInput", "calls:DesktopCalls=desktopHarnessCalls()):DesktopRingInput")
+text=text.replace("}\n\n/**\n * Direct C mono ingress","}\ninternal expect fun desktopHarnessCalls():DesktopCalls\n\n/**\n * Direct C mono ingress",1)
+(target/"DesktopFakeInput.kt").write_text(text)
 native=a.output/"native-fake"
 native.mkdir()
 for name in ("capture_bridge.c","capture_bridge.h","capture_internal.h"):
