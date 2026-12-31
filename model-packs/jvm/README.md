@@ -4,7 +4,9 @@ These opt-in packs are **not** part of the default SDK build, ordinary core
 artifact, remote publication, or a release. This directory contains binding
 source and a staging tool, **no model weights**. It uses the exact selected
 Hugging Face model revision already locked and locally verified in
-`upstream.lock`. Do not stage inside the source checkout or upload artifacts.
+`upstream.lock`. Do not stage inside any Git checkout/worktree or upload artifacts. The stage
+refuses both lexical and resolved physical destinations inside a checkout,
+including symlink aliases, before reading inputs or writing weights.
 
 ## Developer usage
 

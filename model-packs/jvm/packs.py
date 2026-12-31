@@ -114,9 +114,25 @@ def entry(archive, name, data):
     archive.writestr(info, data)
 
 
-def stage(build, models, output):
-    if output.resolve().is_relative_to(ROOT.resolve()):
+def outside_checkout(output):
+    # Reject both the spelling and physical destination before any pin read
+    # or mkdir. A Git worktree uses a .git file rather than a directory.
+    lexical = output.absolute()
+    physical = output.resolve()
+    if physical.is_relative_to(ROOT.resolve()):
         raise ValueError("model pack staging must be outside the source checkout")
+    for path in (lexical, physical):
+        for ancestor in (path, *path.parents):
+            marker = ancestor / ".git"
+            try:
+                marker.lstat()
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            raise ValueError("model pack staging must be outside Git checkouts/worktrees")
+
+
+def stage(build, models, output):
+    outside_checkout(output)
     # Verify all pins and notices before creating output.
     licenses = ROOT / "docs/third-party/licenses"
     verify(licenses / "tinyasr-models-Apache-2.0.txt", MODELS["license_file"])
