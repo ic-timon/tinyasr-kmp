@@ -57,6 +57,16 @@ private suspend fun runSmoke() = coroutineScope {
     val mandarin=MandarinPack.assets.single()
     val vad=CommonPack.assets.single { it.role==ModelRole.VAD }
     val lid=CommonPack.assets.single { it.role==ModelRole.LID }
+    // An already-cancelled direct public source caller must not initiate fetch.
+    val cancelledBeforeLoad=launch(start=CoroutineStart.UNDISPATCHED) {
+        currentCoroutineContext().cancel()
+        staticSource.load(vad)
+        error("cancelled direct source returned")
+    }
+    cancelledBeforeLoad.join()
+    check(cancelledBeforeLoad.isCancelled)
+    // The exact final four URL assertion below includes any attempted request.
+
     check(runCatching {browserModelPackSource("https://invalid.example/")}.exceptionOrNull() is AsrException.InvalidInput)
     suspend fun load(url:String,sha:String):FloatArray {
         val pcm=fetchPcm(url,sha).await<JsAny>()

@@ -60,7 +60,8 @@ The destination must be new, under /tmp and outside any Git checkout
 or worktree (including symlink alias). Guard runs before pin reads and
 writes. Staging verifies original compressed and decoded size/SHA and
 license files, copies exact raw gzip to static per-pack directories
-with license/NOTICE sidecars, and emits a resource receipt. Include
+with license/NOTICE sidecars including byte-exact third-party
+`NOTICE-MODELS.md`, and emits a resource receipt. Include
 `cantonese` in `--packs` only if desired; common is included once.
 Private staging is not a license/release or publishing decision.
 
@@ -95,23 +96,28 @@ a single dependency. KLIB ZIP inspection found no model payload.
 
 | KLIB | Bytes | SHA256 |
 |---|---:|---|
-| common | 10431 | `d1370d2330eb296e6b53529f5a3c9d80092c408d9fba432ac0841f5cc28959ac` |
-| latin | 4386 | `51843235c2054ea3655f41f0730c39190f0a7c6d24303b1bcda7e5aa9f56ef7a` |
-| mandarin | 4389 | `c8b46ecde80fbdda8b8e204430424026d31d7532be9da6828f6fe9c54b1a7676` |
-| cantonese | 4313 | `af2a3b854362d3c798f8cba727a6c74f54adf65b3bb2cea2feb350854d2cd3a4` |
+| common | 10958 | `1e729fd967d67cab35932912a9b265a3092c87e3944310acebf217dca62933bc` |
+| latin | 4387 | `12f2194fe98b3b952ab0337bba43e02ce84a676f823ce373e0bfc3e56d14f497` |
+| mandarin | 4392 | `0a5ae1ba9b1a595a4dfc29f51293562e3ea56eac16871325ad0883a0623493ce` |
+| cantonese | 4313 | `abe118762466699473fc30c787a92d27f1a55478949570f823e27a0102f803c3` |
 
 The full private resource stage had 5 pinned assets / 114,993,253 bytes,
 one VAD/LID common. The selected stage had four assets / 75,265,126
 bytes, no Cantonese or TinyPar; no copied model bytes by ABI. The
-actual linked app.wasm was 3151403 bytes SHA256
-`862f1456b4c30f0bbc29ea7d92ec478fc649fbba23707e742d29e78aa4f93a9f`.
+actual linked app.wasm was 3154068 bytes SHA256
+`a601c10290eb947d4b194b3bee49d9775725b1e6c4deefdbfabfabf23aa422c1`.
 
 Actual isolated Chromium loaded the ordinary consumer and pinned
 non-release ABI10 Wasm: English FILE Auto/exact 17 timed units
 identical and Mandarin LIVE Auto/exact final units identical, four
 source calls AND four exact selected static path requests (one each
-VAD, LID, Latin, Mandarin), no Cantonese. Candidate/fallback, silence
+VAD, LID, Latin, Mandarin), no Cantonese. Already-cancelled direct public source caller initiated
+zero extra requests (the exact four-URL assertion includes the attempted
+cancelled call). Candidate/fallback, silence
 and once-only PCM claim regression also passed. Three model-free
-staging guard/descriptor tests passed. No new data/tool downloads,
+staging guard/descriptor tests passed. Both selected/full resource trees
+restaged with exact model receipts unchanged and each included
+`NOTICE-MODELS.md` byte-identical to docs/third-party/NOTICE.md
+(SHA256 `b357e1fd28e172f5be7b958b8114490731c4f062682e1f3182ccc9bc14436c6b`). No new data/tool downloads,
 actual Cantonese inference, Safari/mobile/JS-IR/device runtime, fresh
 Wasm attestation, public distribution or release. #25/#41/#40 stay open.

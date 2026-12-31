@@ -96,6 +96,7 @@ def stage(models, output, packs):
             verify(dest, compressed, decoded)
             receipt[str(dest.relative_to(output))] = {k: compressed[k] for k in ("size", "sha256")}
         for src, filename in ((ROOT/"LICENSE","LICENSE-SDK.txt"),(ROOT/"NOTICE","NOTICE.txt"),
+                              (ROOT/"docs/third-party/NOTICE.md","NOTICE-MODELS.md"),
                               (licenses/"tinyasr-models-Apache-2.0.txt","LICENSE-MODELS.txt")):
             shutil.copyfile(src,directory/filename)
         if name == "common":

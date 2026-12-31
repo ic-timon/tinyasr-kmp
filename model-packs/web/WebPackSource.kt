@@ -4,6 +4,8 @@ package tinyasr.packs
 
 import tinyasr.*
 import kotlinx.coroutines.await
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlin.js.JsAny
 import kotlin.js.Promise
 
@@ -19,8 +21,11 @@ fun browserModelPackSource(base: String): BrowserByteSource {
     return BrowserByteSource { asset ->
         val path = paths[asset] ?: throw AsrException.InvalidInput("unknown browser pack asset")
         val size = asset.gzip?.sizeBytes ?: throw AsrException.InvalidInput("missing browser gzip size")
+        currentCoroutineContext().ensureActive()
         val job = fetchAsset(directory,path,size.toInt())
-        val envelope = try { fetchResult(job).await<JsAny>() }
+        val envelope = try {
+            fetchResult(job).await<JsAny>().also { currentCoroutineContext().ensureActive() }
+        }
             finally { abortFetch(job) }
         val blob = suppliedBlob(envelope) ?: throw AsrException.ModelUnavailable("browser pack resource unavailable")
         BrowserBytes.fromBlob(blob)
