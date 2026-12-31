@@ -82,7 +82,9 @@ def compile_wasm(args,lock,rust,lexical,work):
     crate=source/"web/wasm";b.reject_ambient_cargo_config(crate)
     flags=[f.format(source=source,work=work,rust_dir=rust,rust_lexical=lexical) for f in FLAGS]
     env=b.build_env(rust,work,flags)
-    env["CARGO_PROFILE_RELEASE_TRIM_PATHS"]="all" # upstream single-thread path
+    # Cargo 1.98 stable does not support the upstream script's unstable
+    # trim-paths profile setting. Retain explicit Rust remaps and the
+    # embedded-path check below, without nightly or a new toolchain.
     cargo=rust/"bin/cargo"
     metadata=json.loads(b.run([cargo,"metadata","--offline","--locked","--format-version","1"],cwd=crate,env=env,capture=True))
     actual=sorted((p["name"],p["version"],sorted(d["name"] for d in p["dependencies"])) for p in metadata["packages"])
@@ -141,7 +143,7 @@ def build(args,lock,host,wasm):
             "rust_toolchain":b.identity(args.rust_toolchain),"wasm_lock":b.identity(LOCK),
             "builder":b.identity(Path(__file__)),"base_builder":b.identity(Path(b.__file__)),
             "abi_checks":{p.name:b.identity(p) for p in (CHECK,ABI_CHECK)},
-            "cargo_flags":ARGS,"rust_flags":FLAGS,"trim_paths":"all","tool_identity":core,"probe_identity":probe}
+            "cargo_flags":ARGS,"rust_flags":FLAGS,"trim_paths":"explicit-rust-remaps","tool_identity":core,"probe_identity":probe}
     expected=trusted(inputs)
     requested=args.output.absolute()
     b.require(not requested.is_symlink(),"Wasm output may not be symlink")
