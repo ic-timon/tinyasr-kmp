@@ -96,6 +96,7 @@ private class CatalogTinyAsr(
 
     override fun transcribeChunks(audio: PcmSource, language: Language, options: TranscriptionOptions): Flow<TranscriptChunk> = flow {
         lease {
+            validateBeamWidth(options.beamWidth)
             select(audio, language, LID_PREFIX_FRAMES) { selected, input, runtime ->
                 val code = selected.code
                 if (code == null) emit(TranscriptChunk.Completed(null, Completion.NO_SPEECH, selected.detection))
@@ -112,6 +113,7 @@ private class CatalogTinyAsr(
 
     override fun recognize(audio: AudioInput, language: Language, options: StreamingOptions): Flow<RecognitionUpdate> = flow {
         lease {
+            validateBeamWidth(options.beamWidth)
             select(audio, language, AUTO_LIVE_PREFIX_FRAMES) { selected, input, runtime ->
                 val code = selected.code
                 if (code == null) {

@@ -5,6 +5,23 @@ import kotlinx.coroutines.flow.*
 private const val PIN = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
 private val vad = ModelFile("vad", 2204103, "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31")
 
+private suspend fun verifyInvalidOptions(asr: TinyAsr, silence: FloatArray) {
+    for (language in listOf(Language.English, Language.auto(),
+        Language.auto(LanguageDetectionOptions(listOf(LanguageCode("yue")))))) {
+        var starts = 0
+        val source = PcmSource.singleUse(flow {
+            starts++
+            emit(PcmChunk.copyOf(0, silence))
+        })
+        check(runCatching { asr.transcribe(source, language, TranscriptionOptions(-1)) }.exceptionOrNull() is AsrException.InvalidInput)
+        check(runCatching { asr.transcribeChunks(source, language, TranscriptionOptions(65)).toList() }.exceptionOrNull() is AsrException.InvalidInput)
+        check(runCatching { asr.recognize(source, language, StreamingOptions(65)).toList() }.exceptionOrNull() is AsrException.InvalidInput)
+        check(starts == 0)
+        check(asr.transcribe(source, Language.auto()).completion == Completion.NO_SPEECH)
+        check(starts == 1)
+    }
+}
+
 fun main(args: Array<String>) = runBlocking {
     require(args.size == 2)
     val store = ModelStore(args[0])
@@ -35,6 +52,7 @@ fun main(args: Array<String>) = runBlocking {
 
     // Existing single-pack entry point retains same result shape.
     withTinyAsr(en) { asr ->
+        verifyInvalidOptions(asr, silence)
         val direct = asr.transcribe(PcmSource.fromSamples(english), Language.English)
         val result = asr.transcribe(PcmSource.fromSamples(english), Language.auto())
         check(result.units == direct.units && result.language?.value == "en")
@@ -42,6 +60,7 @@ fun main(args: Array<String>) = runBlocking {
     }
 
     withTinyAsr(listOf(en, zh)) { asr ->
+        verifyInvalidOptions(asr, silence)
         check(asr.capabilities.availableLanguages == (enManifest.languages + zhManifest.languages).toSet())
         check(asr.capabilities.supportsLanguageDetection)
         var starts = 0
@@ -140,4 +159,5 @@ fun main(args: Array<String>) = runBlocking {
         check(runCatching { catalog.transcribe(PcmSource.fromSamples(english), auto) }.exceptionOrNull() is AsrException.Closed)
     } finally { active.cancelAndJoin(); sibling.cancelAndJoin(); catalog.close() }
     println("PASS public Auto FILE/LIVE/chunks multi-pack selection/replay/fallback/no-speech/cancel/close")
+    println("PASS invalid beam bounds before PCM claim (single pack/catalog, Exact/Auto/unsupported candidate)")
 }

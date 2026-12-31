@@ -197,6 +197,7 @@ internal class LocalTinyAsr(model: PlatformModel, private val info: TransportInf
     }
 
     override fun transcribeChunks(audio: PcmSource, language: Language, options: TranscriptionOptions): Flow<TranscriptChunk> = collection {
+        validateBeamWidth(options.beamWidth)
         taskInput(audio, language, LID_PREFIX_FRAMES) { selected, input ->
             var speech = false
             val code = selected.code
@@ -215,6 +216,7 @@ internal class LocalTinyAsr(model: PlatformModel, private val info: TransportInf
         collectTranscript(transcribeChunks(audio, language, options))
 
     override fun recognize(audio: AudioInput, language: Language, options: StreamingOptions): Flow<RecognitionUpdate> = collection {
+        validateBeamWidth(options.beamWidth)
         taskInput(audio, language, AUTO_LIVE_PREFIX_FRAMES) { selected, input ->
             val reducer = RecognitionReducer()
             val code = selected.code
@@ -246,6 +248,13 @@ internal class LocalTinyAsr(model: PlatformModel, private val info: TransportInf
         catch (e: LifecycleViolation) { throw AsrException.Protocol("cannot close from active task") }
         catch (e: TransportFailure) { closed.value = true; throw transportError(e) }
     }
+}
+
+// Validate public task options before claiming PCM or selecting a language;
+// Auto no-speech must not bypass the same native request bounds.
+internal fun validateBeamWidth(beamWidth: Int?) {
+    if (beamWidth != null && beamWidth !in 0..64)
+        throw AsrException.InvalidInput("beam width must be in 0..64")
 }
 
 internal fun sourceInput(audio: AudioInput): PcmInput {

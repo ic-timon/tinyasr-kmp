@@ -8,6 +8,12 @@ import tinyasr.internal.pcm.PcmInput
 import tinyasr.internal.pcm.PcmFailure
 
 class LidReplayTest {
+    @Test fun taskBeamWidthBounds() {
+        for (valid in listOf(null, 0, 1, 64)) validateBeamWidth(valid)
+        for (invalid in listOf(Int.MIN_VALUE, -1, 65, Int.MAX_VALUE))
+            assertFailsWith<AsrException.InvalidInput> { validateBeamWidth(invalid) }
+    }
+
     @Test fun exactPrefixBoundaryAndContinuationOnce() = runTest {
         val original = FloatArray(1583) { ((it % 127) - 63) / 64f }
         var starts = 0
