@@ -237,3 +237,32 @@ For the still-unverified physical ARM64 leg, see the separate
 [dedicated handset preparation and approval gate](PHYSICAL.md).
 This is an offline-only checker and guarded prospective operator
 runbook; it does not remove or bypass the emulator-only guards.
+
+
+## Separate cross-platform quality diagnostics (draft, no acceptance)
+
+The owner approved strict same-device C/JNI full V2 transport parity
+and separate cross-platform quantified quality evaluation on
+2026-12-31 13:46 UTC+08. The concrete corpus, thresholds and holdout
+protocol are still a proposal; do not weaken or replace the existing
+strict comparator yet. Existing #67 cross-host mismatch and missing
+physical ARM64/x86 runtime remain blocked.
+
+From this spike, run the fixed historical-only diagnostic into a
+fresh private scratch file:
+
+    work=$(mktemp -d /tmp/tinyasr-quality.XXXXXX)
+    python3 quality_diagnostics.py --output "$work/quality.json"
+    python3 -m unittest test_quality_diagnostics
+
+The CLI verifies fixed historical evidence/checksum/fixture manifest
+pins, actual historical input hash records and locked Mac references.
+It emits per-case raw and normalized human/other-host scores, exact
+unit alignments, event diagnostics and per-language/condition
+pooled + macro rates; silence and repeated-clip stress are separate.
+Success means only the *offline diagnostic* ran; formal V2 and human
+timing remain NOT_MEASURED. The report contains text derivatives,
+CC BY-SA 4.0 with [attribution](results/NOTICE.md); retain locally,
+do not commit or upload raw report. See the
+[corpus/metric proposal and actual observations](../../docs/evidence/G2-06-quality-protocol.md).
+No policy, real-device, acceptance or support claim.
