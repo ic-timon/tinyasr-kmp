@@ -20,10 +20,13 @@ def main():
         p.add_argument("--"+name,type=Path,required=True)
     p.add_argument("--cache-models",type=Path,help="explicit verified gzip directory for G5-03 cache smoke")
     p.add_argument("--typed-app",type=Path,help="explicit isolated compiled Kotlin/Wasm app for G5-04")
+    p.add_argument("--audio",action="store_true",help="test-only injected browser media APIs, never actual capture")
     p.add_argument("--catalog",action="store_true",help="include pinned Mandarin/LID fixtures for Kotlin/Wasm catalog smoke")
     p.add_argument("--pack-resources",type=Path,help="explicit selected private browser model pack static tree")
     p.add_argument("--paragraph",action="store_true",help="include pinned TinyPar gzip for public context/paragraph smoke")
     a=p.parse_args()
+    if a.audio and (a.typed_app is None or a.catalog):
+        raise ValueError("audio fake smoke needs explicit typed app and English only")
     if a.paragraph and not a.catalog:
         raise ValueError("paragraph smoke needs explicit catalog assets")
     if a.pack_resources is not None and not a.catalog:
@@ -122,6 +125,11 @@ def main():
             if path.is_symlink() or not path.is_file() or path.stat().st_size>16*1024*1024:
                 raise ValueError("invalid explicit compiled consumer artifact")
             scripts["/"+name]=path
+    if a.audio:
+        scripts["/smoke.mjs"]=ROOT/"spikes/g8-06-web-audio/entry.mjs"
+        scripts["/fake-media.mjs"]=ROOT/"spikes/g8-06-web-audio/fake-media.mjs"
+        scripts["/capture.mjs"]=ROOT/"tinyasr-audio/web/capture.mjs"
+        scripts["/capture-worklet.mjs"]=ROOT/"tinyasr-audio/web/capture-worklet.mjs"
     for url,path in scripts.items():
         dest=work/path.name;shutil.copyfile(path,dest)
         files[url]={"path":str(dest),"type":"text/html" if url=="/" else "application/wasm" if url.endswith(".wasm") else "text/javascript"}
