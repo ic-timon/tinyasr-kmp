@@ -81,7 +81,12 @@ internal class RecognitionReducer(private val parser: NativeEventParser = Native
 
     fun accept(raw: String): List<RecognitionSnapshot> {
         check(!ended) { "recognition ended" }
-        return parser.parse(raw).map { event ->
+        return acceptEvents(parser.parse(raw))
+    }
+
+    fun acceptEvents(events: List<NativeEvent>): List<RecognitionSnapshot> {
+        check(!ended) { "recognition ended" }
+        return events.map { event ->
             when (event) {
                 is NativeEvent.Commit -> {
                     confirmed = confirmed.append(event.units)

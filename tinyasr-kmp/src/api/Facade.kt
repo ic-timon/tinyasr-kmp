@@ -1,0 +1,204 @@
+package tinyasr
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.channels.ProducerScope
+import tinyasr.internal.events.*
+import tinyasr.internal.lifecycle.*
+import tinyasr.internal.pcm.PcmInput
+import tinyasr.internal.pcm.PcmFailure
+import tinyasr.internal.pcm.PcmFailureKind
+import tinyasr.internal.pcm.ingestPcm
+import tinyasr.internal.transport.*
+
+internal class Source private constructor(internal val input: PcmInput) : PcmSource {
+    override val format = PcmFormat()
+    override val replayable get() = input.replayable
+    override val chunks: Flow<PcmChunk> get() = flow {
+        try { input.claim().collect { emit(PcmChunk.wrap(it)) } }
+        catch (e: PcmFailure) { throw pcmError(e) }
+    }
+    companion object {
+        fun fromSamples(samples: FloatArray): Source = try { Source(PcmInput.fromSamples(samples)) }
+            catch (e: PcmFailure) { throw pcmError(e) }
+        fun singleUse(chunks: Flow<PcmChunk>) = Source(PcmInput.singleUse(chunks = chunks.map { it.snapshot }))
+        fun replayable(chunks: () -> Flow<PcmChunk>) = Source(PcmInput.replayable { chunks().map { it.snapshot } })
+    }
+}
+private fun pcmError(e: PcmFailure): AsrException =
+    if (e.kind == PcmFailureKind.CONSUMED) AsrException.InputConsumed()
+    else AsrException.InvalidInput(e.message ?: "invalid PCM")
+
+internal data class LocalRoles(val asr: String, val vad: String, val paragraph: String?)
+internal class PlatformModel(val transport: RecognitionTransport, val dispose: suspend () -> Unit)
+internal expect fun openLocalModel(roles: LocalRoles): PlatformModel
+
+private fun roles(config: TinyAsrConfig): LocalRoles {
+    if (config.modelCacheBytes != null) throw AsrException.Unsupported("model cache policy is not implemented")
+    val values = config.models.toList()
+    if (values.any { it.id !in setOf("asr", "vad", "paragraph") } ||
+        values.map { it.id }.distinct().size != values.size)
+        throw AsrException.ModelUnavailable("unknown or duplicate local model role")
+    val paths = values.associate { it.id to it.location }
+    if (paths.values.any { it.isBlank() || '\u0000' in it || "://" in it })
+        throw AsrException.ModelUnavailable("explicit local model paths required")
+    return LocalRoles(paths["asr"] ?: throw AsrException.ModelUnavailable("asr role required"),
+        paths["vad"] ?: throw AsrException.ModelUnavailable("vad role required"), paths["paragraph"])
+}
+
+private fun transportError(e: TransportFailure): AsrException = when (e.kind) {
+    TransportFailureKind.UNSUPPORTED -> AsrException.Unsupported(e.message ?: "unsupported backend")
+    TransportFailureKind.INVALID_REQUEST -> AsrException.InvalidInput(e.message ?: "invalid request")
+    TransportFailureKind.PROTOCOL, TransportFailureKind.RESOURCE_LIMIT -> AsrException.Protocol(e.message ?: "native protocol failure")
+    TransportFailureKind.BACKEND -> AsrException.Protocol("native operation failed")
+}
+
+suspend fun openTinyAsr(config: TinyAsrConfig): TinyAsr {
+    val local = roles(config)
+    var model: PlatformModel? = null
+    try {
+        currentCoroutineContext().ensureActive()
+        val info = withContext(NonCancellable) {
+            val opened = openLocalModel(local)
+            model = opened
+            opened.transport.info()
+        }
+        currentCoroutineContext().ensureActive()
+        return LocalTinyAsr(checkNotNull(model), info)
+    } catch (failure: Throwable) {
+        val result = if (failure is TransportFailure) {
+            if (failure.kind == TransportFailureKind.UNSUPPORTED) transportError(failure)
+            else AsrException.ModelUnavailable("local model could not be opened")
+        } else failure
+        withContext(NonCancellable) {
+            try { model?.dispose?.invoke() }
+            catch (cleanup: Throwable) { if (cleanup !== result) result.addSuppressed(cleanup) }
+        }
+        throw result
+    }
+}
+
+suspend fun <T> withTinyAsr(config: TinyAsrConfig, block: suspend (TinyAsr) -> T): T {
+    val asr = openTinyAsr(config)
+    var failure: Throwable? = null
+    try { return block(asr) }
+    catch (e: Throwable) { failure = e; throw e }
+    finally {
+        try { asr.close() } catch (e: Throwable) {
+            val original = failure
+            if (original == null) throw e
+            if (original !== e) original.addSuppressed(e)
+        }
+    }
+}
+
+private fun TimedUnit.publicUnit() = TimedText(text, start, end, joinPrevious)
+private fun render(units: List<TimedText>): String = buildString {
+    for ((i, unit) in units.withIndex()) {
+        if (i != 0 && !unit.joinPrevious) append(' ')
+        append(unit.text)
+    }
+}
+// Lazy view over immutable history, not eager copies of each previous snapshot.
+private class PublicUnits(private val history: UnitHistory) : AbstractList<TimedText>() {
+    override val size get() = history.size
+    override fun get(index: Int) = history[index].publicUnit()
+    override fun iterator(): Iterator<TimedText> = history.asSequence().map { it.publicUnit() }.iterator()
+}
+
+private class PublicUpdate(private val snapshot: RecognitionSnapshot, override val language: LanguageCode) : RecognitionUpdate {
+    override val revision get() = snapshot.revision
+    override val confirmed: List<TimedText> = PublicUnits(snapshot.confirmed)
+    override val draft: List<TimedText> = PublicUnits(snapshot.draft)
+    override val text get() = snapshot.text
+    override val languageDetection: LanguageDetection? = null
+    override val endOfUtterances = snapshot.endOfUtterances.map { EndOfUtterance(it.at, it.probability) }
+    override val completion = snapshot.completion?.let { if (it == RecognitionCompletion.SPEECH) Completion.SPEECH else Completion.NO_SPEECH }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo) : TinyAsr {
+    private val owner = SessionOwner(model.transport, model.dispose)
+    private val closed = MutableStateFlow(false)
+    override val capabilities = AsrCapabilities(info.languages.map(::LanguageCode).toSet(), true, false, info.abiVersion)
+    private fun active() { if (closed.value) throw AsrException.Closed() }
+    private fun exact(language: Language): LanguageCode {
+        active()
+        val code = (language as? Language.Exact)?.code ?: throw AsrException.Unsupported("Auto language detection is not implemented")
+        if (code.value !in info.languages) throw AsrException.Unsupported("language not present in local model")
+        return code
+    }
+    private fun source(audio: AudioInput): PcmInput {
+        if (audio.format != PcmFormat()) throw AsrException.InvalidInput("core requires 16 kHz mono Float32")
+        return (audio as? Source)?.input ?: throw AsrException.Unsupported("use a PcmSource factory for this SDK increment")
+    }
+    private suspend fun ingest(audio: AudioInput, code: LanguageCode, mode: TransportMode, beamWidth: Int?, packet: suspend (TransportRead) -> Unit) {
+        try { ingestPcm(owner, TransportRequest(mode, code.value, beamWidth), info, source(audio), packet) }
+        catch (e: PcmFailure) { throw pcmError(e) }
+        catch (e: LifecycleViolation) { if (closed.value || e.message == "owner closing") throw AsrException.Closed() else throw AsrException.Protocol("invalid scoped lifecycle") }
+        catch (e: TransportFailure) { throw transportError(e) }
+    }
+
+    private fun <T> collection(producer: suspend ProducerScope<T>.() -> Unit): Flow<T> = flow {
+        active()
+        try {
+            owner.withCollection {
+                channelFlow(producer).buffer(0).collect { emit(it) }
+            }
+        } catch (e: LifecycleViolation) {
+            if (e.message == "owner closing") throw AsrException.Closed()
+            throw AsrException.Protocol("invalid scoped lifecycle")
+        }
+    }
+
+    override fun transcribeChunks(audio: PcmSource, language: Language, options: TranscriptionOptions): Flow<TranscriptChunk> = collection {
+        val code = exact(language)
+        var speech = false
+        ingest(audio, code, TransportMode.FILE, options.beamWidth) { packet ->
+            val units = (packet as TransportRead.FileUnits).units
+            if (units.isNotEmpty()) {
+                speech = true
+                send(TranscriptChunk.Text(units.map { it.publicUnit() }))
+            }
+        }
+        send(TranscriptChunk.Completed(code, if (speech) Completion.SPEECH else Completion.NO_SPEECH))
+    }
+
+    override suspend fun transcribe(audio: PcmSource, language: Language, options: TranscriptionOptions): Transcript {
+        val units = mutableListOf<TimedText>()
+        var completed: TranscriptChunk.Completed? = null
+        transcribeChunks(audio, language, options).collect {
+            when (it) {
+                is TranscriptChunk.Text -> units.addAll(it.units)
+                is TranscriptChunk.Completed -> completed = it
+            }
+        }
+        val result = checkNotNull(completed)
+        val snapshot = units.toList()
+        return Transcript(render(snapshot), snapshot, result.language, result.completion)
+    }
+
+    override fun recognize(audio: AudioInput, language: Language, options: StreamingOptions): Flow<RecognitionUpdate> = collection {
+        val code = exact(language)
+        val reducer = RecognitionReducer()
+        var speech = false
+        ingest(audio, code, TransportMode.LIVE, options.beamWidth) { packet ->
+            for (update in reducer.acceptEvents((packet as TransportRead.LiveEvents).events)) {
+                speech = update.confirmed.isNotEmpty()
+                send(PublicUpdate(update, code))
+            }
+        }
+        send(PublicUpdate(reducer.finish(if (speech) RecognitionCompletion.SPEECH else RecognitionCompletion.NO_SPEECH), code))
+    }
+
+    override suspend fun detectLanguage(audio: PcmSource, options: LanguageDetectionOptions): LanguageDetection {
+        active()
+        throw AsrException.Unsupported("LID policy is not implemented")
+    }
+    override suspend fun prewarm(language: LanguageCode) { exact(Language.Exact(language)) }
+    override suspend fun close() {
+        try { owner.close(); closed.value = true }
+        catch (e: LifecycleViolation) { throw AsrException.Protocol("cannot close from active task") }
+        catch (e: TransportFailure) { closed.value = true; throw transportError(e) }
+    }
+}

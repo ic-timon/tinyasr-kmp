@@ -336,7 +336,9 @@ tinyasr-kmp/
 
   **2026-12-31 14:01 UTC+08 标定目标**：维护者批准先按 en/zh/yue 每种语言 ≥120 条独立语句、≥20 个已验证 speaker、≥100 条无语音候选，clean WER/CER 15%/15%/25%、noisy 25%/25%/35% 作标定目标，时间/事件/静音分别核验；正式阈值与 holdout 审定仍待标定结果，目标不是现行通过线。先核实公开来源及逐条许可、身份/会话与语料分布、成本；FLEURS 现有 dev metadata 可供小规模读语音标定准备，但没有 speaker/session、声学条件或人工时间标注，不能当作代表性 holdout。新资产/下载须另授权，#19 真机与原严格 comparator 保持。见 [语料预注册与取得方案](evidence/G2-06-corpus-prereg.md)。
 
-- **G2-07 小型开发者样例**：外部录音/PCM 输入，示例仅负责平台采集或解码；SDK 不依赖 UI。验收：使用少量公开 API，无须进入私有实现；Kotlin Toolchain 工程和独立 Gradle 消费项目均能用本地发布产物在干净环境集成。
+  **2026-12-31 14:30 UTC+08 最新维护者决定（取代上述规模/阈值标定方向）**：重点回归 SDK，本阶段及以后发版不要求扩大 ASR 语料、120/20/100 标定规模、跨平台 WER/CER 阈值或大规模质量 benchmark；先用少量已有锁定 fixture 实测。原差异证据/诊断工具保留为可选分析，不算通过，也不再设为发布前置条件。#19 仍需真实 Android arm64 真机和 x86_64 模拟器、同设备 C/JNI 完整 V2 严格并验证任务生命周期；不能以 Mac 代替。
+
+- **G2-07 小型开发者样例**：外部录音/PCM 输入，示例仅负责平台采集或解码；SDK 不依赖 UI。验收：使用少量公开 API，无须进入私有实现；Kotlin Toolchain 工程和独立 Gradle 消费项目均能用本地发布产物在干净环境集成。Mac ARM64 JVM/Native 已验证平台子项可先行独立验收并启动 #24 开发；Android 对应 #19/#22 关口仍需完成才可关闭完整工单/发布该目标。
 
 **G2 通过条件**：Android、JVM/macOS ARM64 与 macOS Native 的真实行为通过；构建/包装证据分开。此时可由负责人决定是否形成首个 preview。
 
@@ -392,7 +394,7 @@ tinyasr-kmp/
 
 - **G6-01 多平台验证矩阵**：CI 分 commonTest、编译、产物检查、真实 inference；依 CI 环境可用性对 Apple、Android、Windows、Linux、Web 分流。固定 actions、toolchains、cache key；integration fixture 缺失算阻塞/失败不算跳过成功。
 
-  **v0.1 Mac 验收基准（维护者 2026-12-31 13:31 UTC+08 批准）**：以固定本机 macOS ARM64 27.2.1（26B131）/Xcode 27.2（27B52）及既有锁定工具链、原生归档认证为 Mac 验收环境，不以 GitHub Hosted Mac 通过作为本机已验证开发的额外前置条件。真实 commonTest、生产编译、工件/认证与同模式参考 inference 的标准不变，各项必须有当前 commit 的实际通过证据；JVM 和 Native、公开独立消费、录音/权限等各自关口不能互相替代。Hosted Mac CI 保留为独立后续验证目标，现仍阻塞，#20 保持打开，不能标记 CI 已通过；不改构建/认证规则、Actions 配置或依赖解锁条件。Android 真机 arm64、真实 x86_64 模拟器及严格跨主机 parity、其他平台与 G6/G8 剩余发行门槛均不变。见 [Mac 本机验收证据与 Hosted 区分](evidence/G6-01.md#owner-approved-v01-local-mac-baseline)。
+  **v0.1 Mac 验收基准（维护者 2026-12-31 13:31 UTC+08 批准）**：以固定本机 macOS ARM64 27.2.1（26B131）/Xcode 27.2（27B52）及既有锁定工具链、原生归档认证为 Mac 验收环境，不以 GitHub Hosted Mac 通过作为本机已验证开发的额外前置条件。真实 commonTest、生产编译、工件/认证与同模式参考 inference 的标准不变，各项必须有当前 commit 的实际通过证据；JVM 和 Native、公开独立消费、录音/权限等各自关口不能互相替代。Hosted Mac CI 保留为独立后续验证目标，现仍阻塞，#20 保持打开，不能标记 CI 已通过；不改构建/认证规则、Actions 配置或依赖解锁条件。Android 真机 arm64、真实 x86_64 模拟器及同设备 C/JNI 严格验收、其他平台与 G6/G8 剩余发行门槛均不变。见 [Mac 本机验收证据与 Hosted 区分](evidence/G6-01.md#owner-approved-v01-local-mac-baseline)。
 
 - **G6-02 发布工件清单**：每平台 native 包、AAR、KMP metadata/klib、Web assets；SHA256SUMS、许可和版本关联。验收：missing/wrong-arch/ABI/version 都拒绝生成 release manifest；不误将模型字段打进 SDK。
 

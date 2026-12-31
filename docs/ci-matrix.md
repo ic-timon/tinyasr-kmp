@@ -27,7 +27,7 @@ pass and not a further prerequisite for verified local development
 on this baseline. The workflow and its admission/attestation gates
 remain unchanged. Keep #20 open, no dependency unlock or publishing
 authorization from this clarification. Android physical arm64,
-real x86_64 emulator, strict cross-host parity and other-platform
+real x86_64 emulator, strict same-device C/JNI and other-platform
 acceptance remain unchanged.
 
 ## Workflows and authority
@@ -135,8 +135,7 @@ Every positive gate rejects tracked or untracked dirty checkout changes;
 all common, producer and inference sources are copied from a committed
 `git archive HEAD` snapshot, never ignored working-tree content. Fresh
 output/work root required after changing commit or inputs; no silently
-reused success. The common projection deliberately tests only
-production shared code, not proposal or spike code. Inference copies the
+reused success. The common projection deliberately tests only production shared code, not proposal or spike code. It generates an explicitly Unsupported platform model actual only in scratch (no native/runtime proof). Inference copies the
 actual JAR into a disposable test-only Maven coordinate with a minimal
 synthetic locator POM, not a real publication or P5 proof. The existing
 source-free friend consumer checks strict same-mode committed C references,
@@ -151,9 +150,7 @@ the trusted CI job only; they are not implicit build steps.
 Native Mac / Apple, final Android AAR/AGP and host tests, x86+arm physical
 Android runtime, Linux/Windows desktop, Web/Worker sidecar and real browser
 runtime are separate future lanes. An unsupported lane has no green result.
-Android #19 remains blocked: arm64 16KiB emulator same-device C equivalence
-is not cross-host parity, physical arm64 or x86 runtime; strict English
-timestamp and material Cantonese differences still unresolved. The 1,098
+Android #19 remains blocked: arm64 16KiB emulator is not physical arm64 or x86 runtime. Full same-device C/JNI strict V2 must run on required targets. Owner 14:30 UTC+08 directs finite existing fixture SDK regression; cross-host English timestamp and material Cantonese differences remain diagnostic, not a large ASR benchmark/release gate. Existing comparator is unchanged. The 1,098
 Kotlin 2.5/D8 metadata warnings and minified/R8 and actual independent Kotlin
 consumer compatibility are #22/#41 gates. No promise of full release
 aggregation, iOS physical, browser or mic support. See

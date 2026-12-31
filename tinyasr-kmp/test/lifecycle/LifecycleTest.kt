@@ -26,6 +26,50 @@ class LifecycleTest {
         return false
     }
 
+    @Test fun collectionLeaseRejectsSelfCloseAndWaitsForDeliveryCleanup() = runTest {
+        var disposed = 0
+        val owner = SessionOwner(ControlledTransport(emptyList())) { disposed++ }
+        owner.withCollection {
+            coroutineScope {
+                assertFailsWith<LifecycleViolation> { owner.close() }
+                async { assertFailsWith<LifecycleViolation> { owner.close() } }.await()
+            }
+        }
+        assertEquals(0, disposed)
+        val entered = CompletableDeferred<Unit>()
+        val unwinding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val unrelated = launch { awaitCancellation() }
+        val collecting = launch {
+            owner.withCollection {
+                entered.complete(Unit)
+                try { awaitCancellation() }
+                finally {
+                    withContext(NonCancellable) {
+                        unwinding.complete(Unit)
+                        release.await()
+                    }
+                }
+            }
+        }
+        entered.await()
+        val close = async { owner.close() }
+        unwinding.await()
+        assertFalse(close.isCompleted)
+        assertEquals(0, disposed)
+        assertTrue(unrelated.isActive)
+        release.complete(Unit)
+        close.await()
+        collecting.join()
+        assertTrue(collecting.isCancelled)
+        assertEquals(1, disposed)
+        assertTrue(unrelated.isActive)
+        unrelated.cancelAndJoin()
+        assertFailsWith<LifecycleViolation> { owner.withCollection { fail("closed owner admitted work") } }
+        owner.close()
+        assertEquals(1, disposed)
+    }
+
     @Test fun normalStatesDrainAndRepeatedFinishClose() = runTest {
         val raw = ControlledSession().apply {
             reads.add(TransportRead.AwaitingInput)

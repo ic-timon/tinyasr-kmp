@@ -1,5 +1,7 @@
 # G2-06: calibration target and corpus preregistration preparation (#19)
 
+**Superseded active scope (2026-12-31 14:30 UTC+08):** owner directs SDK regression using a small existing fixture set, not expanded ASR corpus/threshold calibration as a development or release gate. Historical results and this optional diagnostic proposal remain available, not required acquisition or acceptance. #19 real physical arm64/x86_64 and full strict same-device C/JNI still required.
+
 **Maintainer decision (2026-12-31 14:01 UTC+08):**
 “批准作为标定目标，正式阈值另审（推荐）”.
 Specifically en/zh/yue >=120 distinct clips each, >=20 verified
