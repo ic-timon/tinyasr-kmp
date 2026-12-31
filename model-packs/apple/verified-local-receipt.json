@@ -1,0 +1,188 @@
+{
+  "resources": {
+    "cantonese": {
+      "yue.tzf.gz": {
+        "sha256": "8e7cce5aed5c546930259bb7f0eb5073b72194c2a403775b5b30e00c32fec29e",
+        "size": 39728127
+      }
+    },
+    "common": {
+      "silero_vad.onnx.gz": {
+        "sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+        "size": 1936861
+      },
+      "tinylid.bin.gz": {
+        "sha256": "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876",
+        "size": 3877996
+      },
+      "tinypar.tpar.gz": {
+        "sha256": "cc84c450dd4e4fd84932e09f1e4154cced22ce2026a2e949d26ceeca072a4d50",
+        "size": 714826
+      }
+    },
+    "latin": {
+      "en-es-it-pt.tzf.gz": {
+        "sha256": "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20",
+        "size": 32201841
+      }
+    },
+    "mandarin": {
+      "zh.tzf.gz": {
+        "sha256": "533cd1ccf30fc6f4e0308dfa81f80f0323bacc51a927c1850a24e7a8e176bb59",
+        "size": 37248428
+      }
+    }
+  },
+  "targets": {
+    "iosArm64": {
+      "dependencies": {
+        "atomicfu-iosarm64-0.26.1-cinterop-interop.klib": {
+          "sha256": "4f9fad07dd900e0b48f62b747ae510e524a1ab3c63501cab55d84a368af47e6f",
+          "size": 3745
+        },
+        "atomicfu-iosarm64-0.26.1.klib": {
+          "sha256": "b1b4615f6515a7ed6fe58ab9c129d0c5a66694d75a27dc2253f436ed4468e819",
+          "size": 51156
+        },
+        "kotlinx-coroutines-core-iosarm64-1.10.2.klib": {
+          "sha256": "ab366e02eafb48e7cfd94f3f57ba1e7c3593fcb8bd347d8f364e46efe84ba173",
+          "size": 888174
+        },
+        "kotlinx-serialization-core-iosarm64-1.11.0.klib": {
+          "sha256": "c4231813a585384c493947756ee1ffbbd4d3e0b76ac98d2ed8335909aa1316a2",
+          "size": 394835
+        },
+        "kotlinx-serialization-json-iosarm64-1.11.0.klib": {
+          "sha256": "b6bdde447bac2dc90e9d73a107aedb130cc4bd873227d87ce3009659434f9903",
+          "size": 382240
+        },
+        "tinyasr-kmp-cinterop-tinyasr.klib": {
+          "sha256": "65ef55b58f05d1c2963a9294908365b114fe614f48fe3e3947c6ce697f88e1c5",
+          "size": 7307852
+        },
+        "tinyasr-kmp.klib": {
+          "sha256": "408a6ce9185496367fa908a07261674ffb35e07da323345e422480c95bdfc35e",
+          "size": 391185
+        }
+      },
+      "packs": {
+        "cantonese": {
+          "sha256": "bda2e176017ef798f2fe3bd465a32750f6b94eed5412689d9296d73a0cf1b432",
+          "size": 5519
+        },
+        "common": {
+          "sha256": "3291a8beea0d36e12b562bd79feca6fcbc36c809f42dc1bf7b23fc5bbeb58b2d",
+          "size": 13442
+        },
+        "latin": {
+          "sha256": "d2344f310aca0ee00a74985002207555f6ac9cfe63c5bec11bc41db6e4e9da08",
+          "size": 5603
+        },
+        "mandarin": {
+          "sha256": "6ca0634164e7bd2b91c38a677affcd4843797212ab5fcc6194869594844deff1",
+          "size": 5606
+        }
+      }
+    },
+    "iosSimulatorArm64": {
+      "dependencies": {
+        "atomicfu-iossimulatorarm64-0.26.1-cinterop-interop.klib": {
+          "sha256": "97b7bbfb050b0a1618386d0de30ab35e144b0077d6eeb5dbdfe212c4d320e61f",
+          "size": 3821
+        },
+        "atomicfu-iossimulatorarm64-0.26.1.klib": {
+          "sha256": "6af88eac3e6c92569bdc7cd2eb9d4a6e9fd83e288ad21461386e6e40fc8644cc",
+          "size": 51240
+        },
+        "kotlinx-coroutines-core-iossimulatorarm64-1.10.2.klib": {
+          "sha256": "d4d751fac309d442688b03ecf4bc7fe63cbb7c2d9f6eee42e468733837a98beb",
+          "size": 888260
+        },
+        "kotlinx-serialization-core-iossimulatorarm64-1.11.0.klib": {
+          "sha256": "6f4dbb2d2b56a25b8ec0fe620d2f0f6f5c88510d81d8361cf9fc1807c83e57a5",
+          "size": 394902
+        },
+        "kotlinx-serialization-json-iossimulatorarm64-1.11.0.klib": {
+          "sha256": "4083d68d4c3f31b9c30972c3bf5b02a6dc274f3fcafb1637182fa9b6db09bd73",
+          "size": 382304
+        },
+        "tinyasr-kmp-cinterop-tinyasr.klib": {
+          "sha256": "73c7b04220218667926a14a36653a6ce61265bdd814c5eae7ab8bbe56d353c6f",
+          "size": 7310160
+        },
+        "tinyasr-kmp.klib": {
+          "sha256": "6967b64cf8494a54aa5b3235b363fae22770f1b97de29a9dcdb9c584032b9b40",
+          "size": 391256
+        }
+      },
+      "packs": {
+        "cantonese": {
+          "sha256": "16dd08ab1538a12d261f7a50953e7f63e779ad7a16b8effa7181661a072dbe43",
+          "size": 5586
+        },
+        "common": {
+          "sha256": "a88346f9cdda0e0220ee0fffc63ff9a4957269f3985d86c784e3921c4e7d36f2",
+          "size": 13508
+        },
+        "latin": {
+          "sha256": "aec06e90310cdbc0fde57335220d7903c69ad4c7c800580f819df9c29febc714",
+          "size": 5669
+        },
+        "mandarin": {
+          "sha256": "248ad800b12baa86aa90c2a6546d3bb3cb5d516ecd578441e27a0bc22f89556c",
+          "size": 5673
+        }
+      }
+    },
+    "macosArm64": {
+      "dependencies": {
+        "atomicfu-macosarm64-0.26.1-cinterop-interop.klib": {
+          "sha256": "274be07b17a85bcdaecd380fe6f74957c749b6fa40c06ffc0ad50173b100b080",
+          "size": 3770
+        },
+        "atomicfu-macosarm64-0.26.1.klib": {
+          "sha256": "657e9676e4c63ff597a5b5d3d43441b8556b3221ce4631a62338bd53f2e6d71b",
+          "size": 51173
+        },
+        "kotlinx-coroutines-core-macosarm64-1.10.2.klib": {
+          "sha256": "82bffcd0f5f8802191b511777781b278772c587e4aa9273ee38aed30ac49e14e",
+          "size": 888192
+        },
+        "kotlinx-serialization-core-macosarm64-1.11.0.klib": {
+          "sha256": "551d11833d5611afe63dac02c05dd21611fe5f43d002e014cbe61b380551e3e4",
+          "size": 394849
+        },
+        "kotlinx-serialization-json-macosarm64-1.11.0.klib": {
+          "sha256": "422eb1c46ccf299e35575cbca2227d23e8873d2da9ce86c5e968a7a3ddedcb2b",
+          "size": 382253
+        },
+        "tinyasr-kmp-cinterop-tinyasr.klib": {
+          "sha256": "f0c81533ef5e1ccb51604ce75ea981840c524c0acefb2c662c3ba1cfac33ac55",
+          "size": 7429181
+        },
+        "tinyasr-kmp.klib": {
+          "sha256": "20b5d3627335029235fc90cb44a3f89436984501d400fb47bb18ce25f44fbfd7",
+          "size": 391203
+        }
+      },
+      "packs": {
+        "cantonese": {
+          "sha256": "a029766dcdb5e549c249e64a7e37fd276ba440420486a3b16fd49b4b0de1e3c7",
+          "size": 5532
+        },
+        "common": {
+          "sha256": "20b4b5abec619c5dec5d83fbc8085ffaf8faee7c8a7eff8dd4c615112a0450f1",
+          "size": 13455
+        },
+        "latin": {
+          "sha256": "2ee2e2683df6a4e3822ceec24f2a8779fbc99e8d20e584e4f1d8175e11ac6487",
+          "size": 5616
+        },
+        "mandarin": {
+          "sha256": "fbdeca2a28f2bce0862209a50fbe9b23d404ebb86a986ef91d40c683de732536",
+          "size": 5619
+        }
+      }
+    }
+  }
+}
