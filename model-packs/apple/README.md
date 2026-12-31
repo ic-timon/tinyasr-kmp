@@ -2,7 +2,11 @@
 
 Same six verified HF gzip assets and typed descriptors as the optional
 [JVM](../jvm/README.md) and [Android](../android/README.md) packs. Native binding
-KLIBs are independently selectable for each target, **contain no weights or
+KLIBs are independently selectable for each target. The explicitly selected
+v2 layout has a VAD/LID-only common bundle and separate optional TinyPar,
+consistent with JVM/Android/Web. All pack descriptor revisions and binding
+module identities are distinct from v1; no v1 artifact or install marker
+is overwritten. KLIBs **contain no weights or
 native archives**, and share one core SDK and common descriptor. Resource
 content is staged once outside all Git checkouts and copied into each
 selected host app's resource bundles, not embedded in each architecture
@@ -37,6 +41,17 @@ is implicit. The holder owns one common descriptor; language bindings
 contribute separate extension properties (add Cantonese KLIB and its
 bundle to use `packs.cantonese`). Existing exact-language/Auto options
 and explicit local/host transport alternatives stay available.
+
+For optional paragraph formatting link the v2 paragraph binding and copy
+its resource bundle. The host then explicitly selects shared paragraph:
+
+```kotlin
+ModelSet.auto(packs.latin, packs.mandarin, shared = listOf(packs.paragraph))
+```
+
+The default app does not link the paragraph binding or package TinyPar.
+Both layouts share exact existing decoded content identities; the v2
+optional graph adds one unique paragraph blob.
 No global bundle scanning or arbitrary source search; only the supplied
 host bundle's exact `TinyASRModels/<pack>.bundle` resource path. The
 selected nested NSBundle's resource directory is resolved with POSIX
@@ -75,14 +90,26 @@ compiles small binding leaves using that same Native compiler (as the
 independent core link proof), not a new primary project build system.
 
 ```sh
-python3 model-packs/apple/packs.py build --core-build "$CORE_BUILD" \
+python3 model-packs/apple/packs.py build --layout v2 --core-build "$CORE_BUILD" \
   --cache "$ISOLATED_KOTLIN_CACHE" --konanc "$PINNED_KONANC" \
   --models "$VERIFIED_HF_MODEL_DIRECTORY" --output "$SCRATCH/staged" \
   --target macosArm64 --target iosArm64 --target iosSimulatorArm64
-python3 model-packs/apple/packs.py link --stage "$SCRATCH/staged" \
+python3 model-packs/apple/packs.py link --layout v2 --stage "$SCRATCH/staged" \
   --konanc "$PINNED_KONANC" --output "$SCRATCH/consumer" \
   --target macosArm64 --target iosArm64 --target iosSimulatorArm64
+# Separate opt-in consumer uses the same stage, with one extra binding/bundle:
+python3 model-packs/apple/packs.py link --layout v2 --paragraph --stage "$SCRATCH/staged" \
+  --konanc "$PINNED_KONANC" --output "$SCRATCH/consumer-paragraph" \
+  --target macosArm64 --target iosArm64 --target iosSimulatorArm64
 ```
+
+The explicit v2 flag is required: the no-flag/v1 mode intentionally
+retains the historical v1 common VAD/LID/TinyPar inventory, binding module
+names, generated source bytes and receipt shape for the existing #118/#119
+simulator/host proof tools. v2 receipts carry the layout and cannot be
+consumed by the old layout; v2 KLIB names are suffixed `-v2` and nested
+bundle Info.plist identities use v2. Only the v2 generated holder extends
+the existing pack allowlist for paragraph.
 
 The first command uses fixed existing source/asset pins and checks all
 encoded + decoded SHA/length before staging. Both outputs must be new
@@ -91,7 +118,8 @@ each target's KLIBs and exact dependency receipt; a successful
 `pack-receipt.json` only after all selected target leaves validate.
 The second command copies just selected KLIBs and dependencies to
 a separate source-free consumer link tree, compiles only the ordinary
-[Usage.kt](Usage.kt) and existing PCM helper (no friend/producer model
+[Usage.kt](Usage.kt) (or [ParagraphUsage.kt](ParagraphUsage.kt) for explicit
+opt-in) and existing PCM helper (no friend/producer model
 bindings), checks Mach-O platform and iOS15 deployment, and copies
 only selected bundle assets with exact hash and original notices.
 This is trusted private local staging of known compiled inputs, not
@@ -109,7 +137,52 @@ No GUI/mic or real user audio; never execute either iOS binary as part
 of this check. Release/framework format and actual iOS runtime remain
 separate gates.
 
-## Actual verified local evidence
+## Actual verified v2 local evidence
+
+Fresh actual Mac/device/simulator ARM64 core build with pinned isolated
+Toolchain 0.15/Kotlin2.5.0 and exact attested platform C archives, network
+denied. Fifteen actual descriptor-only binding KLIBs (five per target,
+about 5.5–13.4KB each), distinct v2 identities, exact common dependency,
+no embedded models/native payload. One canonical set of six compressed
+resources outside Git. The [v2 receipt](verified-v2-local-receipt.json)
+contains all exact sizes/SHA-256; SHA256
+`1114b8617f43398171a548438dfdbf73788e4f3818beaed844413aaca122eb7b`.
+Existing v1 #108/#118 generated descriptors and holder byte-identical,
+16 previously staged KLIB receipt checks passed; v1 resource helper
+still selects TinyPar in common. Five mixed-layout/legacy optional
+selection checks reject before creating output.
+
+Actual separate independent source-free links (six app directories):
+
+| Mode | Target / platform | Executable bytes | SHA256 |
+|---|---|---:|---|
+| default | Mac ARM64 / 1 | 7,205,136 | `044d886191ba76d9edff23754b996347e6d76729aabd81d37010e2f5d6ba086c` |
+| default | iOS ARM64 / 2 | 7,169,800 | `ab3235f483c622556973371bcb61370caad41eb7082bcf8c2fcd56ac6ec54f9e` |
+| default | iOS Simulator ARM64 / 7 | 7,176,384 | `85e66ecfecfa336948c6de315e965f715fdfbf3ea5fd7cdff8feefe5035fcccf` |
+| paragraph | Mac ARM64 / 1 | 7,204,208 | `2f2c68ca5f6167f896eeff17b7d26f3d7a1e91d94e74a6fef793bfe66f4d558b` |
+| paragraph | iOS ARM64 / 2 | 7,168,888 | `8806837e3d06dbdc3b91090006c5579bbe1494ad9eae02262ca731f7e8ef7fbc` |
+| paragraph | iOS Simulator ARM64 / 7 | 7,191,968 | `089d35a36db60102c54b4f778c623e7f6265db0a29215e268d12559be90ac77d` |
+
+Each default app selected four exact encoded assets 75,265,126 bytes;
+paragraph app five 75,979,952 bytes. Independent readback of all six apps
+verified exact selected KLIBs, bundle membership and identities, asset
+SHA/size and license bytes. Neither selected Cantonese; default contains
+no paragraph binding or bundle. Both iOS targets min15, link/package only,
+not executed or installed. No new device/simulator or permission action.
+
+Actual Mac CLI with existing licensed public PCM (network denied):
+English Auto LIVE17 and Mandarin Auto LIVE11 exactly equal same-mode
+explicit timed output. Default private store had four verified content
+SHA blobs (93,423,173 decoded bytes), three v2 descriptor manifests.
+Same store reused by optional app: English Auto FILE17 before and after
+TinyPar, raw timed words exactly equal (no formatting-quality claim).
+All four previous blob identities/sizes reverified; only new TinyPar blob
+809,036 bytes added, total five blobs 94,232,209 bytes and four v2
+descriptor manifests. Both sets reinstalled with throwing source to
+prove cache hits. No raw weight Git commit, new downloads, public release,
+microphone or actual iOS runtime in this packaging slice. #25/#41 open.
+
+## Historical v1 verified local evidence
 
 Mac ARM64, pinned Toolchain 0.15.0/Kotlin2.5.0, JDK25 Native compiler,
 existing attested core Apple archives, network denied. Current actual
