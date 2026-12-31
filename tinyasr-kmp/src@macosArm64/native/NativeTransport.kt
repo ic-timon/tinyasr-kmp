@@ -15,6 +15,7 @@ import platform.posix.CLOCK_MONOTONIC
 import platform.posix.clock_gettime
 import platform.posix.timespec
 import platform.posix.strnlen
+import tinyasr.MAX_CONTEXT_BYTES
 import tinyasr.internal.capi.*
 import tinyasr.internal.transport.*
 
@@ -140,15 +141,21 @@ internal class NativeTransport private constructor(
             val code = cInput(request.language, op, MAX_CODE)
             val err = allocArray<ByteVar>(512)
             err[0] = 0
+            val context = request.context
+            val score = context?.score ?: 0f
+            if (!score.isFinite()) invalid(op, "invalid context score")
+            val title = context?.title?.let { cInput(it, op, MAX_CONTEXT_BYTES, true) }
+            val description = context?.description?.let { cInput(it, op, MAX_CONTEXT_BYTES, true) }
+            val caption = context?.caption?.let { cInput(it, op, MAX_CONTEXT_BYTES, true) }
             when (request.mode) {
                 TransportMode.FILE -> {
                     val pointer = tinyasr_file_new(m, code, beam.toUInt(), err, 512uL) ?: backend(op, "native file create failed")
-                    try { ChildHandle.File(pointer) } catch (failure: Throwable) { tinyasr_file_free(pointer); throw failure }
+                    try { tinyasr_file_set_context(pointer, title, description, caption, score); ChildHandle.File(pointer) } catch (failure: Throwable) { tinyasr_file_free(pointer); throw failure }
                 }
                 TransportMode.LIVE -> {
                     val pointer = tinyasr_session_new(m, code, staticCFunction(::monotonicSeconds), beam.toUInt(), 0, err, 512uL)
                         ?: backend(op, "native live create failed")
-                    try { ChildHandle.Live(pointer) } catch (failure: Throwable) { tinyasr_session_free(pointer); throw failure }
+                    try { tinyasr_session_set_context(pointer, title, description, caption, score); ChildHandle.Live(pointer) } catch (failure: Throwable) { tinyasr_session_free(pointer); throw failure }
                 }
             }
         }

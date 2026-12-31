@@ -63,7 +63,11 @@ internal class JniTransport private constructor(
     override suspend fun create(request: TransportRequest): TransportSession = synchronized(gate) {
         bridgeCall(TransportOperation.CREATE) {
             val h = modelHandle(TransportOperation.CREATE)
-            val id = JniBindings.createSession(h, request.mode.nativeKind(), utf8Input(request.language, TransportOperation.CREATE), request.beamWidth ?: 0)
+            val context = request.context
+            val id = JniBindings.createSession(h, request.mode.nativeKind(), utf8Input(request.language, TransportOperation.CREATE),
+                request.beamWidth ?: 0, context?.title?.let { utf8Input(it, TransportOperation.CREATE) },
+                context?.description?.let { utf8Input(it, TransportOperation.CREATE) },
+                context?.caption?.let { utf8Input(it, TransportOperation.CREATE) }, context?.score ?: 0f)
             try { JniSession(request.mode, id) }
             catch (failure: Throwable) {
                 runCatching { JniBindings.closeHandle(id, request.mode.nativeKind()) }.exceptionOrNull()?.let(failure::addSuppressed)

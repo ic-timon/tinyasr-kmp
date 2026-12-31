@@ -17,7 +17,7 @@ enum { MODEL = 1, FILE_MODE = 2, LIVE_MODE = 3, LID = 4 };
 enum { MAX_HANDLES = 4096, MAX_PUSH = 16000, MAX_LID_FRAMES = 480000,
        MAX_PATH = 4096, MAX_CODE = 128, MAX_CANDIDATES = 4096,
        MAX_MODEL_BYTES = 32 * 1024 * 1024, MAX_PACKET_BYTES = 4 * 1024 * 1024,
-       MAX_BEAM = 64 };
+       MAX_BEAM = 64, MAX_CONTEXT = 4096 };
 
 typedef struct Entry {
     jlong id;
@@ -236,26 +236,46 @@ static double monotonic(void) {
     if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) return 0.0;
     return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec;
 }
-JNIEXPORT jlong JNICALL JNI_METHOD(createSession)(JNIEnv *env, jobject self, jlong model, jint mode, jbyteArray lang, jint beam) {
+JNIEXPORT jlong JNICALL JNI_METHOD(createSessionWithContext)(JNIEnv *env, jobject self, jlong model, jint mode, jbyteArray lang, jint beam,
+        jbyteArray title, jbyteArray description, jbyteArray caption, jfloat score) {
     (void)self;
-    if ((mode != FILE_MODE && mode != LIVE_MODE) || beam < 0 || beam > MAX_BEAM) { invalid(env, "invalid recognition mode/beam"); return 0; }
+    if ((mode != FILE_MODE && mode != LIVE_MODE) || beam < 0 || beam > MAX_BEAM || !isfinite(score)) {
+        invalid(env, "invalid recognition mode/beam/context score"); return 0;
+    }
     char *code = text(env, lang, MAX_CODE, false); if (code == NULL) return 0;
-    if (!valid_codes(code, false)) { free(code); invalid(env, "expected one exact language code"); return 0; }
-    Entry *m = acquire(env, model, MODEL); if (m == NULL) { free(code); return 0; }
+    char *fields[3] = {NULL, NULL, NULL};
+    jbyteArray inputs[3] = {title, description, caption};
+    jlong id = 0;
+    Entry *m = NULL;
+    if (!valid_codes(code, false)) { invalid(env, "expected one exact language code"); goto cleanup; }
+    for (size_t i = 0; i < 3; ++i) {
+        if (inputs[i] != NULL) {
+            fields[i] = text(env, inputs[i], MAX_CONTEXT, true);
+            if (fields[i] == NULL) goto cleanup;
+        }
+    }
+    m = acquire(env, model, MODEL); if (m == NULL) goto cleanup;
     bool available = false;
     for (uint32_t i = 0, n = tinyasr_lang_count(m->ptr); i < n; ++i) {
         const char *candidate = tinyasr_lang(m->ptr, i);
         if (candidate != NULL && strcmp(candidate, code) == 0) { available = true; break; }
     }
-    if (!available) { free(code); release_entry(m); invalid(env, "language not available in model"); return 0; }
+    if (!available) { invalid(env, "language not available in model"); goto cleanup; }
     char err[512] = {0};
     void *child = mode == FILE_MODE ? (void *)tinyasr_file_new(m->ptr, code, (uint32_t)beam, err, sizeof(err)) :
         (void *)tinyasr_session_new(m->ptr, code, monotonic, (uint32_t)beam, 0, err, sizeof(err));
-    free(code);
-    jlong id = 0;
     if (child == NULL) backend(env, "native recognition create failed");
-    else { id = register_entry(env, mode, child, m); if (id == 0) native_free(mode, child); }
-    release_entry(m); return id;
+    else {
+        if (mode == FILE_MODE) tinyasr_file_set_context(child, fields[0], fields[1], fields[2], score);
+        else tinyasr_session_set_context(child, fields[0], fields[1], fields[2], score);
+        id = register_entry(env, mode, child, m);
+        if (id == 0) native_free(mode, child);
+    }
+cleanup:
+    if (m != NULL) release_entry(m);
+    free(code);
+    for (size_t i = 0; i < 3; ++i) free(fields[i]);
+    return id;
 }
 JNIEXPORT jbyteArray JNICALL JNI_METHOD(push)(JNIEnv *env, jobject self, jlong id, jint mode, jfloatArray pcm, jint offset, jint count) {
     (void)self;

@@ -11,7 +11,7 @@ import build as b
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = {"Java_tinyasr_internal_jni_JniBindings_" + name for name in (
     "version", "openModel", "modelLangCount", "modelLang", "modelChunkMs", "openLid",
-    "createSession", "push", "fileNext", "finish", "detect", "closeHandle",
+    "createSessionWithContext", "push", "fileNext", "finish", "detect", "closeHandle",
 )}
 
 

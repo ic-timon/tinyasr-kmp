@@ -139,8 +139,8 @@ internal class LocalTinyAsr(model: PlatformModel, private val info: TransportInf
         if (code.value !in info.languages) throw AsrException.Unsupported("language not present in local model")
         return code
     }
-    private suspend fun ingest(input: PcmInput, code: LanguageCode, mode: TransportMode, beamWidth: Int?, packet: suspend (TransportRead) -> Unit) {
-        try { ingestPcm(owner, TransportRequest(mode, code.value, beamWidth), info, input, packet) }
+    private suspend fun ingest(input: PcmInput, code: LanguageCode, mode: TransportMode, beamWidth: Int?, context: RecognitionContext?, packet: suspend (TransportRead) -> Unit) {
+        try { ingestPcm(owner, TransportRequest(mode, code.value, beamWidth, context), info, input, packet) }
         catch (e: PcmFailure) { throw pcmError(e) }
         catch (e: LifecycleViolation) { if (closed.value || e.message == "owner closing") throw AsrException.Closed() else throw AsrException.Protocol("invalid scoped lifecycle") }
         catch (e: TransportFailure) { throw transportError(e) }
@@ -198,10 +198,11 @@ internal class LocalTinyAsr(model: PlatformModel, private val info: TransportInf
 
     override fun transcribeChunks(audio: PcmSource, language: Language, options: TranscriptionOptions): Flow<TranscriptChunk> = collection {
         validateBeamWidth(options.beamWidth)
+        validateContext(options.context)
         taskInput(audio, language, LID_PREFIX_FRAMES) { selected, input ->
             var speech = false
             val code = selected.code
-            if (code != null) ingest(checkNotNull(input), code, TransportMode.FILE, options.beamWidth) { packet ->
+            if (code != null) ingest(checkNotNull(input), code, TransportMode.FILE, options.beamWidth, options.context) { packet ->
                 val units = (packet as TransportRead.FileUnits).units
                 if (units.isNotEmpty()) {
                     speech = true
@@ -217,11 +218,12 @@ internal class LocalTinyAsr(model: PlatformModel, private val info: TransportInf
 
     override fun recognize(audio: AudioInput, language: Language, options: StreamingOptions): Flow<RecognitionUpdate> = collection {
         validateBeamWidth(options.beamWidth)
+        validateContext(options.context)
         taskInput(audio, language, AUTO_LIVE_PREFIX_FRAMES) { selected, input ->
             val reducer = RecognitionReducer()
             val code = selected.code
             var speech = false
-            if (code != null) ingest(checkNotNull(input), code, TransportMode.LIVE, options.beamWidth) { packet ->
+            if (code != null) ingest(checkNotNull(input), code, TransportMode.LIVE, options.beamWidth, options.context) { packet ->
                 for (update in reducer.acceptEvents((packet as TransportRead.LiveEvents).events)) {
                     speech = update.confirmed.isNotEmpty()
                     send(PublicUpdate(update, code, selected.detection))
@@ -255,6 +257,21 @@ internal class LocalTinyAsr(model: PlatformModel, private val info: TransportInf
 internal fun validateBeamWidth(beamWidth: Int?) {
     if (beamWidth != null && beamWidth !in 0..64)
         throw AsrException.InvalidInput("beam width must be in 0..64")
+}
+
+internal const val MAX_CONTEXT_BYTES = 4096
+
+internal fun validateContext(context: RecognitionContext?) {
+    if (context == null) return
+    if (!context.score.isFinite()) throw AsrException.InvalidInput("context score must be finite")
+    for (field in listOf(context.title, context.description, context.caption)) {
+        if (field == null) continue
+        if (field.length > MAX_CONTEXT_BYTES || '\u0000' in field)
+            throw AsrException.InvalidInput("invalid context text")
+        val bytes = try { field.encodeToByteArray(throwOnInvalidSequence = true) }
+        catch (_: CharacterCodingException) { throw AsrException.InvalidInput("invalid context Unicode") }
+        if (bytes.size > MAX_CONTEXT_BYTES) throw AsrException.InvalidInput("context field exceeds UTF-8 byte limit")
+    }
 }
 
 internal fun sourceInput(audio: AudioInput): PcmInput {
