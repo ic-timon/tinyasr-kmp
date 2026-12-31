@@ -78,8 +78,10 @@ suspend fun openTinyAsr(config: TinyAsrConfig): TinyAsr {
     }
 }
 
-suspend fun <T> withTinyAsr(config: TinyAsrConfig, block: suspend (TinyAsr) -> T): T {
-    val asr = openTinyAsr(config)
+suspend fun <T> withTinyAsr(config: TinyAsrConfig, block: suspend (TinyAsr) -> T): T =
+    withOpenedTinyAsr(openTinyAsr(config), block)
+
+internal suspend fun <T> withOpenedTinyAsr(asr: TinyAsr, block: suspend (TinyAsr) -> T): T {
     var failure: Throwable? = null
     try { return block(asr) }
     catch (e: Throwable) { failure = e; throw e }

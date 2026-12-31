@@ -165,6 +165,7 @@ def common_graph(project, source):
     # JVM declaration, not a fabricated transport or copied JNI implementation.
     new_dir(module / "src@jvm")
     shutil.copy2(source / "tinyasr-kmp/src@jvm/BootstrapTarget.kt", module / "src@jvm")
+    shutil.copytree(source / "tinyasr-kmp/src@jvm/model", module / "src@jvm/model")
     # Model-free common graph deliberately does not package/load native
     # runtime. Explicit unsupported actual is generated only in scratch.
     write_new(module / "src@jvm/NoRuntime.kt",

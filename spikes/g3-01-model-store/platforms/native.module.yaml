@@ -1,0 +1,9 @@
+product: macos/app
+repositories:
+  - url: mavenLocal
+dependencies:
+  - org.tinyasr.g2check:tinyasr-kmp-macosarm64:0.0.1-g2-07-native
+  - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2
+settings:
+  kotlin:
+    version: 2.5.0
