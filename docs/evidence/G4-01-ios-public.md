@@ -1,3 +1,5 @@
+> Subsequent actual isolated simulator standalone SDK execution: [probe](../../spikes/g4-01-ios-simulator/README.md). UIKit application receipt remains unverified.
+
 # G4-01 iOS public SDK compile/link (partial #36)
 
 Actual core iOS ARM64 device and ARM64 simulator targets are now
