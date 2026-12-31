@@ -58,9 +58,42 @@ internal suspend fun lidPrefix(input: PcmInput): LidPrefix {
     // Native Silero processes only whole 512-frame blocks. At actual EOF
     // zero-pad only this private detector copy so no source tail is skipped.
     // examinedFrames remains the original number of real source frames.
-    val padded = if (filled == 0) 0 else ((filled + LID_VAD_BLOCK - 1) / LID_VAD_BLOCK) * LID_VAD_BLOCK
-    return LidPrefix(samples.copyOf(padded), filled.toLong(), !reached)
+    return paddedPrefix(samples, filled, !reached)
 }
+
+internal fun paddedPrefix(samples: FloatArray, filled: Int, eof: Boolean): LidPrefix {
+    val padded = if (filled == 0) 0 else ((filled + LID_VAD_BLOCK - 1) / LID_VAD_BLOCK) * LID_VAD_BLOCK
+    return LidPrefix(FloatArray(padded).also { samples.copyInto(it, 0, 0, filled) }, filled.toLong(), eof)
+}
+
+internal data class LidPlan(val candidates: List<String>, val outputs: Set<String>)
+
+internal fun lidPlan(
+    available: List<String>, supported: Boolean, classes: List<String>, options: LanguageDetectionOptions,
+): LidPlan? {
+    if (!supported || classes.isEmpty()) throw AsrException.Unsupported("LID model unavailable")
+    if (options.candidates.size > 4096) throw AsrException.InvalidInput("LID candidate list exceeds native limit")
+    val candidates = if (options.candidates.isEmpty()) available.sorted() else options.candidates.map { it.value }
+    val usable = classes.filterNot { it in NON_LANGUAGE_CLASSES }
+    if (candidates.isEmpty() || candidates.any { c ->
+        !validLidCode(c) || c.lowercase() in NON_LANGUAGE_CLASSES || usable.none { allowsLid(c, it) }
+    }) return null
+    var candidateBytes = 0
+    for (code in candidates) {
+        candidateBytes += code.length + if (candidateBytes == 0) 0 else 1
+        if (candidateBytes > 4096) throw AsrException.InvalidInput("LID candidate list exceeds native limit")
+    }
+    val outputs = usable.mapNotNull { cls ->
+        candidates.firstOrNull { allowsLid(it, cls) }?.let { listed ->
+            if (listed.length >= cls.length) listed else cls
+        }
+    }.toSet()
+    return LidPlan(candidates, outputs)
+}
+
+internal fun noSupportedCandidate() =
+    LanguageDetection.Uncertain(UncertaintyReason.NO_SUPPORTED_CANDIDATE, null, null, 0)
+
 
 internal suspend fun detectLid(
     owner: SessionOwner,
@@ -70,43 +103,29 @@ internal suspend fun detectLid(
     input: PcmInput,
     options: LanguageDetectionOptions,
 ): LanguageDetection = owner.withCollection {
-    if (!info.supportsLid || classes.isEmpty()) throw AsrException.Unsupported("LID model unavailable")
-    if (options.candidates.size > 4096) throw AsrException.InvalidInput("LID candidate list exceeds native limit")
-    val candidates = if (options.candidates.isEmpty()) info.languages.sorted() else options.candidates.map { it.value }
-    val usable = classes.filterNot { it in NON_LANGUAGE_CLASSES }
-    // Never pass an empty candidate list (that would silently ask native
-    // for every class). Unknown explicit/default codes are not dropped.
-    if (candidates.isEmpty() || candidates.any { c ->
-        !validLidCode(c) || c.lowercase() in NON_LANGUAGE_CLASSES || usable.none { allowsLid(c, it) }
-    }) return@withCollection LanguageDetection.Uncertain(UncertaintyReason.NO_SUPPORTED_CANDIDATE, null, null, 0)
-    var candidateBytes = 0
-    for (code in candidates) {
-        candidateBytes += code.length + if (candidateBytes == 0) 0 else 1
-        if (candidateBytes > 4096) throw AsrException.InvalidInput("LID candidate list exceeds native limit")
-    }
-    // The actual native pick may return a more exact class when the caller
-    // requested a broad base; first listed same-sounding variant wins.
-    val outputs = usable.mapNotNull { cls ->
-        candidates.firstOrNull { allowsLid(it, cls) }?.let { listed ->
-            if (listed.length >= cls.length) listed else cls
-        }
-    }.toSet()
-    val prefix = lidPrefix(input)
+    val plan = lidPlan(info.languages, info.supportsLid, classes, options)
+        ?: return@withCollection noSupportedCandidate()
+    classifyLid(transport, plan, lidPrefix(input), options.minimumConfidence)
+}
+
+internal suspend fun classifyLid(
+    transport: RecognitionTransport, plan: LidPlan, prefix: LidPrefix, minimumConfidence: Float,
+): LanguageDetection {
     currentCoroutineContext().ensureActive()
-    if (prefix.pcm.isEmpty()) return@withCollection LanguageDetection.NoSpeech(0)
+    if (prefix.pcm.isEmpty()) return LanguageDetection.NoSpeech(0)
     // Admission before shielding: already admitted native operation may
     // finish, but owner close cancels this lease and awaits its release.
-    val result = withContext(NonCancellable) { transport.detectLanguage(prefix.pcm, candidates) }
+    val result = withContext(NonCancellable) { transport.detectLanguage(prefix.pcm, plan.candidates) }
     currentCoroutineContext().ensureActive()
-    when (result) {
+    return when (result) {
         TransportLidResult.NoDecision ->
             if (prefix.eof) LanguageDetection.NoSpeech(prefix.examinedFrames)
             else LanguageDetection.Uncertain(UncertaintyReason.PREFIX_INCONCLUSIVE, null, null, prefix.examinedFrames)
         is TransportLidResult.Candidate -> {
-            if (result.language !in outputs || !result.probability.isFinite() || result.probability !in 0f..1f)
+            if (result.language !in plan.outputs || !result.probability.isFinite() || result.probability !in 0f..1f)
                 throw AsrException.Protocol("invalid native LID decision")
             val code = LanguageCode(result.language)
-            if (result.probability < options.minimumConfidence)
+            if (result.probability < minimumConfidence)
                 LanguageDetection.Uncertain(UncertaintyReason.LOW_CONFIDENCE, code, result.probability, prefix.examinedFrames)
             else LanguageDetection.Detected(code, result.probability, prefix.examinedFrames)
         }
