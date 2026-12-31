@@ -21,7 +21,10 @@ def main():
     p.add_argument("--cache-models",type=Path,help="explicit verified gzip directory for G5-03 cache smoke")
     p.add_argument("--typed-app",type=Path,help="explicit isolated compiled Kotlin/Wasm app for G5-04")
     p.add_argument("--catalog",action="store_true",help="include pinned Mandarin/LID fixtures for Kotlin/Wasm catalog smoke")
+    p.add_argument("--pack-resources",type=Path,help="explicit selected private browser model pack static tree")
     a=p.parse_args()
+    if a.pack_resources is not None and not a.catalog:
+        raise ValueError("pack resources require catalog")
     if a.catalog and (a.typed_app is None or a.cache_models is None):
         raise ValueError("catalog requires typed app and pinned models")
     if a.typed_app is not None and a.cache_models is None:
@@ -61,12 +64,33 @@ def main():
             "/lid-gzip":(3877996,"40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876"),
             "/zh-pcm":(357120,"0a61d6c89eefb984c3bbccde0fb95497e5a1b3508f3f2c70da9996a5faf5d695"),
         })
+    if a.pack_resources is not None:
+        resources=a.pack_resources.resolve(strict=True)
+        if not resources.is_relative_to(tmp):
+            raise ValueError("private model pack resources required")
+        selected={
+            "/asr-gzip":"tinyasr-models/latin/en-es-it-pt.tzf.gz.pack",
+            "/vad-gzip":"tinyasr-models/common/silero_vad.onnx.gz.pack",
+            "/lid-gzip":"tinyasr-models/common/tinylid.bin.gz.pack",
+            "/zh-gzip":"tinyasr-models/mandarin/zh.tzf.gz.pack",
+        }
+        actual={str(path.relative_to(resources)) for path in resources.rglob("*.pack")}
+        if actual!=set(selected.values()):
+            raise ValueError("unexpected selected model resource set")
+        for old,name in selected.items():
+            path=resources/name
+            if path.resolve()!=path:
+                raise ValueError("model resource path must not escape")
+            data.pop(old)
+            data["/"+name]=path
+            pins["/"+name]=pins.pop(old)
     for key,path in data.items():
         if path.is_symlink() or not path.is_file() or path.stat().st_size!=pins[key][0]:
             raise ValueError("fixture size differs")
         with path.open("rb") as stream:
             if hashlib.file_digest(stream,"sha256").hexdigest()!=pins[key][1]:raise ValueError("fixture digest differs")
         dest=work/key[1:]
+        dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(path,dest)
         files[key]={"path":str(dest),"type":"application/octet-stream"}
     scripts={"/":Path(__file__).with_name("index.html"),
