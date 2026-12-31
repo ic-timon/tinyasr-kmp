@@ -166,6 +166,8 @@ def common_graph(project, source):
     new_dir(module / "src@jvm")
     shutil.copy2(source / "tinyasr-kmp/src@jvm/BootstrapTarget.kt", module / "src@jvm")
     shutil.copytree(source / "tinyasr-kmp/src@jvm/model", module / "src@jvm/model")
+    # Shared JVM/Android JDK inflater has no JNI dependency.
+    shutil.copy2(source / "tinyasr-kmp/src@jni/RawInflater.kt", module / "src@jvm/model")
     # Model-free common graph deliberately does not package/load native
     # runtime. Explicit unsupported actual is generated only in scratch.
     write_new(module / "src@jvm/NoRuntime.kt",
