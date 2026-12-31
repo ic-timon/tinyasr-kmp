@@ -2,8 +2,9 @@
 
 Related #25/#41/#40. These separate descriptor artifacts and static
 assets use the exact upstream.lock model pins, never put weights in
-the SDK KLIB, source checkout or public repository. Common contains
-VAD/LID only; TinyPar is not yet supported on Web and is **not included**.
+the SDK KLIB, source checkout or public repository. Default common contains
+VAD/LID only; TinyPar is available as a separate explicitly selected
+`ParagraphPack` descriptor and resource.
 The Latin, Mandarin and Cantonese descriptors each depend on the same
 common descriptor; only selected static resource packs need deploying.
 
@@ -72,7 +73,7 @@ as documented in
 [typed Web smoke](../../spikes/g5-04-kotlin-web/README.md).
 Publish to that local repo only:
 `./kotlin --shared-cache-dir=<isolated cache> publish --build-dir=<scratch build> mavenLocal`.
-The four modules contain descriptor code but no model data. Create a
+The five modules contain descriptor code but no model data. Create a
 separate application using [Usage.kt](Usage.kt) in its app/src and
 [consumer.module.yaml](consumer.module.yaml) as app/module.yaml;
 build `-m app -p wasmJs` into a new private directory. Only the two
@@ -86,7 +87,7 @@ rejects surplus pack files, checks the compiled app in scratch, and
 uses private pinned headless shell 1248, localhost-only networking,
 same-origin CSP and no default browser caches.
 
-## Actual evidence
+## Initial four-pack evidence (before optional paragraph)
 
 Actual isolated macOS ARM64 offline Amper publication of all four
 descriptor-only KLIB leaves and ordinary separate two-coordinate
@@ -121,3 +122,69 @@ restaged with exact model receipts unchanged and each included
 (SHA256 `b357e1fd28e172f5be7b958b8114490731c4f062682e1f3182ccc9bc14436c6b`). No new data/tool downloads,
 actual Cantonese inference, Safari/mobile/JS-IR/device runtime, fresh
 Wasm attestation, public distribution or release. #25/#41/#40 stay open.
+
+## Explicit optional TinyPar
+
+The default two-language invocation above remains unchanged. Add just
+the local `tinyasr-model-paragraph:0.0.1-development` coordinate and
+compose with the additive shared dependency overload:
+
+```kotlin
+val configured = config.copy(
+    models = ModelSet.auto(LatinPack, MandarinPack, shared = listOf(ParagraphPack))
+)
+withTinyAsr(configured) { asr ->
+    asr.recognize(pcm).collect { update -> /* render */ }
+}
+```
+
+Shared roots must be language-free; the existing graph resolver checks
+role, revision identity, ABI, graph/cycle and source compatibility for
+every owner. The original vararg overload and original root pack
+markers are unchanged; the resolved graph/bindings include the
+additional shared pack. Default and explicit selections coexist in
+ModelStore, with verified content shared. No implicit model load or
+change to language ownership.
+
+Stage exactly one additional asset by adding `--paragraph` to the
+private stage command and use [ParagraphUsage.kt](ParagraphUsage.kt)
+and [paragraph-consumer.module.yaml](paragraph-consumer.module.yaml)
+for the source-free consumer. The static resource directory is
+`tinyasr-models/paragraph/`; the exact pinned original TinyPar gzip
+(714826 bytes, SHA256
+`cc84c450dd4e4fd84932e09f1e4154cced22ce2026a2e949d26ceeca072a4d50`)
+and verified model NOTICE/license sidecars are included only when
+requested. With the runner, add `--paragraph` alongside `--catalog`
+and the explicit selected `--pack-resources`. The regular default
+runner still refuses a surplus paragraph resource.
+
+Actual renewed local offline Amper publication of SDK and five
+descriptor-only artifacts; ordinary default two-coordinate and opt-in
+three-coordinate independent browser apps compile/link. Exact receipts:
+
+| Artifact | Bytes | SHA256 |
+|---|---:|---|
+| common KLIB | 11182 | `6d3a2da39554afba536b33a0ab4e5b6608c1a44f581e32435dee301c7744aa74` |
+| latin KLIB | 4383 | `4e7d611f9d892a3ba9f53ffa1c0528e7859406e1103b94a89eefd03a5f60ae5f` |
+| mandarin KLIB | 4389 | `bf93057225dd7e0fccdf6ddfb6da1a982104ad5542d72c26bf64693f310d96d1` |
+| cantonese KLIB | 4317 | `b3e28c5c1f0854d7dfe0f1d84ad040475464dff24054c6f26294f56483fb9f9d` |
+| paragraph KLIB | 4336 | `f8441ad6e29e6133ca426d782a97bac062c165e0a2757421c762639532e39b42` |
+| default app.wasm | 3156601 | `f770590fc239e8a23262b0a106df4fab079632f654897071c2159f29c6dc4356` |
+| opt-in app.wasm | 3144976 | `a746c8ce35762b8368192e8434a90b8629548050945dad1f344aa20b23e14207` |
+
+No model payload in KLIB ZIPs. Default static selected receipt has
+4 assets / 75,265,126 bytes; opt-in selected has the exact same four
+plus only TinyPar (5 / 75,979,952 bytes, no Cantonese). Paragraph
+NOTICE-MODELS.md byte-identical to original third-party notice.
+Actual isolated Chromium default consumer passed exact English FILE17
+and Mandarin LIVE final units, 4 exact static requests, no paragraph
+request. Separate opt-in consumer first ran default English FILE17,
+then opened composed ModelSet with ParagraphPack; no extra request at
+detector startup nor Auto silence; selected English FILE then loaded
+the single optional paragraph resource, actual same-mode raw timed
+words matched default. Exact four requests in this finite opt-in
+English-only run: VAD, LID, Latin, paragraph. No claim of visible
+newline change or new model quality. Existing actual common JVM suite
+80/80 (new shared graph/store/identity/role/source test) and three
+model-free packaging checks passed. No additional assets downloaded,
+no raw data Git/public distribution, hardware or fresh Wasm attestation.

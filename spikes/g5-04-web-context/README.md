@@ -24,8 +24,9 @@ pack or common compatible ModelSet dependency). Worker checks its
 bytes and adds it to the private ASR model with actual
 `tinyasr_set_para` before any child exists. The combined ASR/VAD/optional
 paragraph input bound remains 64MiB. No default extra load or
-per-task mutation. Standard Web resource artifacts remain VAD/LID-only
-until an opt-in paragraph pack resource layout is added. Existing
+per-task mutation. Default Web common resources remain VAD/LID-only. The separate
+[opt-in ParagraphPack](../../model-packs/web/README.md#explicit-optional-tinypar)
+adds the exact resource explicitly. Existing
 common parser/reducer keeps native raw timed units, join/newline,
 Replace and ordered EOU; the wrapper does not fabricate formatting or
 EOU and does not turn EOU into completion.
