@@ -3,12 +3,15 @@
 A Kotlin Multiplatform SDK in development for the on-device
 [TinyASR](https://github.com/dkaraush/tinyasr) speech recognition engine.
 
-**Status: G2 native integration in progress.** G0 foundation and G1
-reference/common contract gates are complete. The Kotlin library now
-includes internal contract code, a pinned native static build path and
-internal JNI and macOS Native bridges;
-it does not yet implement public speech recognition or microphone capture.
-No package is published.
+**Status: G3 public ASR development.** G0 foundation and G1 common
+contract gates are complete. Actual independent public JVM and Native
+consumers on macOS ARM64 have exercised offline transcription, streaming,
+ModelStore, language detection and Auto. Other targets and production
+packaging/release gates remain in progress; no package is published.
+
+Local SDK examples: [ModelStore](spikes/g3-01-model-store/README.md),
+[Auto language](spikes/g3-04-auto/README.md), and
+[task context / optional TinyPar](spikes/g3-05-context/README.md).
 
 ## Build the foundation
 
@@ -29,7 +32,7 @@ See [native build setup](native-build/README.md) for the explicit source
 pin, Rust/NDK prerequisites and cache verification; [testing and setup](docs/testing.md)
 for isolated runs and fixture checks. [JNI bridge checks](native-build/jni/README.md)
 require explicit local verified model inputs and a scratch-linked library;
-automatic loading and public consumer packages are not implemented yet.
+the independent Mac samples use actual locally staged SDK artifacts with automatic loading.
 [Native internal artifact check](spikes/g2-04-consumer/README.md) uses a
 scratch local repository and explicit test-only compiler friend access,
 not a public SDK consumer.

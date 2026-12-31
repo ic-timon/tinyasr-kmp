@@ -5,6 +5,17 @@ import kotlinx.coroutines.flow.*
 private const val PIN = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
 private fun words(units: List<TimedText>) = units.filterNot { it.text == "\n" || it.text == "\n\n" }
 
+private suspend fun verifyInvalidContext(asr: TinyAsr, silence: FloatArray) {
+    // Invalid context must not claim PCM, even Auto no-speech.
+    var starts = 0
+    val once = PcmSource.singleUse(flow { starts++; emit(PcmChunk.copyOf(0, silence)) })
+    check(runCatching { asr.transcribe(once, Language.auto(), TranscriptionOptions(context = RecognitionContext(score = Float.NaN))) }.exceptionOrNull() is AsrException.InvalidInput)
+    check(runCatching { asr.transcribeChunks(once, Language.auto(), TranscriptionOptions(context = RecognitionContext(title = "x\u0000"))).toList() }.exceptionOrNull() is AsrException.InvalidInput)
+    check(runCatching { asr.recognize(once, Language.auto(), StreamingOptions(context = RecognitionContext(title = "粵".repeat(1366)))).toList() }.exceptionOrNull() is AsrException.InvalidInput)
+    check(starts == 0)
+    check(asr.transcribe(once, Language.auto()).completion == Completion.NO_SPEECH && starts == 1)
+}
+
 fun main(args: Array<String>) = runBlocking {
     require(args.size == 2)
     val store = ModelStore(args[0])
@@ -36,12 +47,13 @@ fun main(args: Array<String>) = runBlocking {
     var plainLive = emptyList<RecognitionUpdate>()
 
     withTinyAsr(plain) { asr ->
+        verifyInvalidContext(asr, silence)
         suspend fun file(options: TranscriptionOptions = TranscriptionOptions()) =
             asr.transcribe(PcmSource.fromSamples(english), Language.English, options)
         val direct = file()
         check(direct.completion == Completion.SPEECH && direct.units.size == 17)
         val biased = file(TranscriptionOptions(context = context))
-        check(biased.completion == Completion.SPEECH)
+        check(biased.completion == Completion.SPEECH && biased.units != direct.units)
         check(file(TranscriptionOptions(context = clear)).units == direct.units)
         check(file().units == direct.units)
         val auto = asr.transcribe(PcmSource.fromSamples(english), Language.auto(), TranscriptionOptions(context = context))
@@ -51,7 +63,7 @@ fun main(args: Array<String>) = runBlocking {
             asr.recognize(PcmSource.fromSamples(pcm), Language.English, options).toList()
         val baseline = live().last()
         val biasedLive = live(StreamingOptions(context = context)).last()
-        check(biasedLive.completion == Completion.SPEECH)
+        check(biasedLive.completion == Completion.SPEECH && biasedLive.confirmed != baseline.confirmed)
         check(live(StreamingOptions(context = clear)).last().confirmed == baseline.confirmed)
         check(live().last().confirmed == baseline.confirmed)
         println("Context LIVE set/clear: changed=${baseline.confirmed != biasedLive.confirmed}, cleared exact")
@@ -60,14 +72,7 @@ fun main(args: Array<String>) = runBlocking {
     }
 
     withTinyAsr(listOf(formatted)) { asr ->
-        // Catalog path must validate optional context before Auto no-speech/claim.
-        var starts = 0
-        val once = PcmSource.singleUse(flow { starts++; emit(PcmChunk.copyOf(0, silence)) })
-        check(runCatching { asr.transcribe(once, Language.auto(), TranscriptionOptions(context = RecognitionContext(score = Float.NaN))) }.exceptionOrNull() is AsrException.InvalidInput)
-        check(runCatching { asr.transcribeChunks(once, Language.auto(), TranscriptionOptions(context = RecognitionContext(title = "x\u0000"))).toList() }.exceptionOrNull() is AsrException.InvalidInput)
-        check(runCatching { asr.recognize(once, Language.auto(), StreamingOptions(context = RecognitionContext(title = "粵".repeat(1366)))).toList() }.exceptionOrNull() is AsrException.InvalidInput)
-        check(starts == 0)
-        check(asr.transcribe(once, Language.auto()).completion == Completion.NO_SPEECH && starts == 1)
+        verifyInvalidContext(asr, silence)
         val actual = asr.transcribe(PcmSource.fromSamples(repeated), Language.English)
         val live = asr.recognize(PcmSource.fromSamples(repeated), Language.English).toList()
         check(actual.completion == Completion.SPEECH && live.last().completion == Completion.SPEECH)
