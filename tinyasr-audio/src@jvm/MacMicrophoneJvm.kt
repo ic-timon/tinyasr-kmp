@@ -1,6 +1,6 @@
 package tinyasr.audio
 
-internal actual class MacAdmissionGate actual constructor() {
+internal actual class ForegroundAdmissionGate actual constructor() {
     private val gate = Any()
     actual fun <T> locked(block: () -> T): T = synchronized(gate, block)
 }

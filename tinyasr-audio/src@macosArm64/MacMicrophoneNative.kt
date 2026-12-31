@@ -2,7 +2,7 @@ package tinyasr.audio
 
 import platform.Foundation.NSLock
 
-internal actual class MacAdmissionGate actual constructor() {
+internal actual class ForegroundAdmissionGate actual constructor() {
     private val gate = NSLock()
     actual fun <T> locked(block: () -> T): T {
         gate.lock()

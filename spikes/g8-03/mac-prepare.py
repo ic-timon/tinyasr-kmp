@@ -25,6 +25,7 @@ for name in ("MacCaptureBackend.kt","MacForegroundPermission.kt"):
         text=text.replace("                beforeDriverCall(currentCoroutineContext().job)\n", "")
         text=text.replace("}\n\n/** Physical release", "}\ninternal expect fun macHarnessCalls():MacCalls\n\n/** Physical release",1)
     else:
+        text=text.replace("    internal fun terminate(reason:CaptureFault){\n        stage=Stage.Terminal\n        state.value=state.value.copy(terminal=state.value.terminal?:reason)\n    }\n", "")
         text=text.replace("override suspend fun requestForUserAction():MacAccess = consume()\n\n    internal fun consume():MacAccess {",
                           "override suspend fun requestForUserAction():MacAccess {")
     (a.output/"audio"/"src"/"mac"/name).write_text(text)

@@ -17,7 +17,8 @@ Local SDK examples: [ModelStore](spikes/g3-01-model-store/README.md),
 The optional [audio module](tinyasr-audio/README.md) now compiles against
 the real core SDK; macOS ARM64 JVM and opt-in Native share the foreground
 host factory and locally staged native artifacts, with new physical
-acceptance pending.
+acceptance pending. Android optional audio is implemented and has a
+source-free compile-only APK; real device capture is not yet accepted.
 
 ## Build the foundation
 

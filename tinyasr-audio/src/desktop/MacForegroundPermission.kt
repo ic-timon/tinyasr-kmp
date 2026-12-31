@@ -55,6 +55,10 @@ internal class MacForegroundPermission : MacHostAccess {
         state.value=state.value.copy(permission=PermissionObservation.Denied,
             terminal=state.value.terminal?:CaptureFault.PermissionRevoked)
     }
+    internal fun terminate(reason:CaptureFault){
+        stage=Stage.Terminal
+        state.value=state.value.copy(terminal=state.value.terminal?:reason)
+    }
     override suspend fun requestForUserAction():MacAccess = consume()
 
     internal fun consume():MacAccess {
