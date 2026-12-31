@@ -89,6 +89,8 @@ support list. See the [platform matrix](platform-matrix.md).
 
 ## Release and remaining gates
 
+Current priority: **v0.1.0-alpha.1 local core candidate preparation**. Mac ARM64 JVM/Native initial scope; supplemental Android ARM64 emulator evaluation; iOS Simulator and Chromium development previews only. Audio and unverified platforms excluded from initial distribution scope. See [candidate scope and finite checklist](../ROADMAP.md#alpha1-候选范围与检查清单). No release/tag/publication approval, no original gate changes.
+
 - Owner-approved [v0.1 fixed local Mac ARM64 baseline](evidence/G6-01.md#owner-approved-v01-local-mac-baseline)
   has actual compile/artifact/inference evidence. Separate hosted Mac
   automatic compile-only CI remains blocked by native archive input-key

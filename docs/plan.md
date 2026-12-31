@@ -432,6 +432,8 @@ G0–G8 顺序：G0 → G1 → G2 → G3；G8-01/02 可在 G1 PCM 接口冻结�
 
 # 7. 测试矩阵与发布门槛
 
+维护者当前优先准备 **v0.1.0-alpha.1 本地 core 候选**，范围、有限检查清单见 [ROADMAP](../ROADMAP.md#alpha1-候选范围与检查清单)。Mac ARM64 JVM/Native 为初始候选；Android ARM64 模拟器普通 SDK 实测仅作初步候选评估，iOS Simulator 与固定上游 Chromium Wasm 为开发预览。录音、未测目标及未通过工件不纳入初始分发。该优先级不改变 #19/#25/#41/#46 等原工单验收或发行关口，也不授权 tag、公共发布或模型上传。
+
 **不可替代真实推理的测试层**：T0 commonTest（纯逻辑与 fake）→ T1 C/JNI/cinterop/Wasm 边界合同 → T2 真实推理（相同 PCM, 同一模型 SHA，和 C reference 对照）→ T3 packaging/clean consumer → T4 手工设备/长时稳定。CI 只报告实际执行的层级。
 
 关键用例：
