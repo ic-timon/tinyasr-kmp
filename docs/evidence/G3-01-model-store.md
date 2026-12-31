@@ -77,3 +77,22 @@ consumer Main sources byte identical. Mac offline core satisfies scoped
 other hosts, broader model download/cache, Auto/LID and #19/#22 full
 publication/device gates remain. No change to core public task contract,
 no remote publication or hardware access.
+
+## Independent review correction
+
+Commit `bf343e83d6bc349f32431a5dd2a768949c9258c9`: Native previously
+opened the last path before checking the opened handle's regular-file type.
+A stable nonregular path could therefore invoke an unintended special-file
+open. Native now lstat-checks regularity before any open, matching JVM,
+and retains O_NOFOLLOW/O_NONBLOCK plus post-open fstat. No stronger
+concurrent hostile-writer security claim. Added actual Native regression
+using a newly owned temporary directory, synthetic FIFO and regular file,
+checking rejected nonregular paths and successful regular read. No real
+device/special-device probe. Fresh network-denied Native build/test
+**69/69**; unchanged common 64/64 and JVM/CI evidence. New verified main
+Native KLIB 246,038 bytes SHA256
+`98ef9711965b80716269f166b2420160cf88bf49ad8ff628723513d4a6ac5d39`;
+cinterop KLIB, embedded attested archive, JVM JAR unchanged. Newly staged
+ordinary Native public consumer in another scratch locator/store repeated
+`PASS ModelStore offline bytes/files/revision/integrity/reopen/public FILE/LIVE`.
+No broader changes.
