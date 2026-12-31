@@ -95,13 +95,13 @@ private object AndroidModelFs : ModelFs {
 
     override fun removeFile(path: String) = fileIo {
         val local = modelPath(path)
-        directory(parent(local))
-        Os.unlink(local)
+        regular(local)
+        Os.remove(local)
     }
     override fun removeDirectory(path: String) = fileIo {
         val local = modelPath(path)
         directory(local)
-        Os.rmdir(local)
+        Os.remove(local)
     }
 
     override fun sha256(): StoreDigest = object : StoreDigest {
