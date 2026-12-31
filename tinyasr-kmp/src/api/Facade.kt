@@ -29,21 +29,21 @@ private fun pcmError(e: PcmFailure): AsrException =
     if (e.kind == PcmFailureKind.CONSUMED) AsrException.InputConsumed()
     else AsrException.InvalidInput(e.message ?: "invalid PCM")
 
-internal data class LocalRoles(val asr: String, val vad: String, val paragraph: String?)
-internal class PlatformModel(val transport: RecognitionTransport, val dispose: suspend () -> Unit)
+internal data class LocalRoles(val asr: String, val vad: String, val paragraph: String?, val lid: String? = null)
+internal class PlatformModel(val transport: RecognitionTransport, val dispose: suspend () -> Unit, val lidClasses: List<String> = emptyList())
 internal expect fun openLocalModel(roles: LocalRoles): PlatformModel
 
 private fun roles(config: TinyAsrConfig): LocalRoles {
     if (config.modelCacheBytes != null) throw AsrException.Unsupported("model cache policy is not implemented")
     val values = config.models.toList()
-    if (values.any { it.id !in setOf("asr", "vad", "paragraph") } ||
+    if (values.any { it.id !in setOf("asr", "vad", "paragraph", "lid") } ||
         values.map { it.id }.distinct().size != values.size)
         throw AsrException.ModelUnavailable("unknown or duplicate local model role")
     val paths = values.associate { it.id to it.location }
     if (paths.values.any { it.isBlank() || '\u0000' in it || "://" in it })
         throw AsrException.ModelUnavailable("explicit local model paths required")
     return LocalRoles(paths["asr"] ?: throw AsrException.ModelUnavailable("asr role required"),
-        paths["vad"] ?: throw AsrException.ModelUnavailable("vad role required"), paths["paragraph"])
+        paths["vad"] ?: throw AsrException.ModelUnavailable("vad role required"), paths["paragraph"], paths["lid"])
 }
 
 private fun transportError(e: TransportFailure): AsrException = when (e.kind) {
@@ -61,7 +61,10 @@ suspend fun openTinyAsr(config: TinyAsrConfig): TinyAsr {
         val info = withContext(NonCancellable) {
             val opened = openLocalModel(local)
             model = opened
-            opened.transport.info()
+            opened.transport.info().also {
+                if (it.supportsLid != opened.lidClasses.isNotEmpty())
+                    throw AsrException.Protocol("LID capability metadata differs")
+            }
         }
         currentCoroutineContext().ensureActive()
         return LocalTinyAsr(checkNotNull(model), info)
@@ -120,9 +123,11 @@ private class PublicUpdate(private val snapshot: RecognitionSnapshot, override v
 
 @OptIn(ExperimentalCoroutinesApi::class)
 private class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo) : TinyAsr {
-    private val owner = SessionOwner(model.transport, model.dispose)
+    private val transport = model.transport
+    private val lidClasses = model.lidClasses.toList()
+    private val owner = SessionOwner(transport, model.dispose)
     private val closed = MutableStateFlow(false)
-    override val capabilities = AsrCapabilities(info.languages.map(::LanguageCode).toSet(), true, false, info.abiVersion)
+    override val capabilities = AsrCapabilities(info.languages.map(::LanguageCode).toSet(), true, info.supportsLid, info.abiVersion)
     private fun active() { if (closed.value) throw AsrException.Closed() }
     private fun exact(language: Language): LanguageCode {
         active()
@@ -195,7 +200,13 @@ private class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo
 
     override suspend fun detectLanguage(audio: PcmSource, options: LanguageDetectionOptions): LanguageDetection {
         active()
-        throw AsrException.Unsupported("LID policy is not implemented")
+        try { return detectLid(owner, transport, info, lidClasses, source(audio), options) }
+        catch (e: PcmFailure) { throw pcmError(e) }
+        catch (e: LifecycleViolation) {
+            if (closed.value || e.message == "owner closing") throw AsrException.Closed()
+            throw AsrException.Protocol("invalid scoped lifecycle")
+        }
+        catch (e: TransportFailure) { throw transportError(e) }
     }
     override suspend fun prewarm(language: LanguageCode) { exact(Language.Exact(language)) }
     override suspend fun close() {

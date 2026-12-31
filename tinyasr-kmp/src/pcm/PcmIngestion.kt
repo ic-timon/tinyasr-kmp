@@ -123,7 +123,7 @@ internal suspend fun ingestPcm(
  * point; if violation happens afterwards, that admitted call may settle,
  * but no subsequent native operation or successful EOF can be admitted.
  */
-private class CollectorGuard(private val collectorJob: Job) {
+internal class CollectorGuard(private val collectorJob: Job) {
     private sealed interface State {
         data object Idle : State
         data object Emitting : State

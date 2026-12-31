@@ -7,7 +7,7 @@ import platform.posix.*
 import tinyasr.internal.nativebridge.NativeTransport
 
 internal actual fun openLocalModel(roles: LocalRoles): PlatformModel {
-    val paths = listOfNotNull(roles.asr, roles.vad, roles.paragraph)
+    val paths = listOfNotNull(roles.asr, roles.vad, roles.paragraph, roles.lid)
     if (paths.any { path ->
         !path.startsWith("/") || memScoped {
             val details = alloc<stat>()
@@ -16,6 +16,7 @@ internal actual fun openLocalModel(roles: LocalRoles): PlatformModel {
                 access(path, R_OK) != 0
         }
     }) throw AsrException.ModelUnavailable("absolute readable local model files required")
-    val model = NativeTransport.open(roles.asr, roles.vad, roles.paragraph)
-    return PlatformModel(model) { model.close() }
+    val lid = localLidPack(roles)
+    val model = NativeTransport.open(roles.asr, roles.vad, roles.paragraph, lid?.model, lid?.vad)
+    return PlatformModel(model, { model.close() }, lid?.classes.orEmpty())
 }
