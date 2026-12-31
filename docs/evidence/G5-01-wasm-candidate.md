@@ -60,3 +60,15 @@ reported same contract as Node; distinct from Node-only proof.
 fresh SDK build, no trusted new Wasm, no real browser recognition or
 publication. Worker/data-plane/model cache and platform readiness remain
 future gates.
+
+Independent review correction: exact LLVM instruction-row mnemonics
+are now checked before Node, rejecting atomic and relaxed SIMD forms
+while requiring a real SIMD128 instruction. Symbol names/local
+declarations do not count as instructions. Two deterministic parser
+tests passed. Actual synthetic scratch copy of the pinned upstream module
+appended a new no-arg/void type/function with unused body
+`00 fe 03 00 0b` (zero locals, atomic.fence/reserved 0, end), retaining
+all original exports/imports and Node ABI10; corrected validate rejected
+`atomic.fence` before Node. Exact untouched upstream artifact still
+passes actual SIMD/Node guard (45 exports); prior browser proof bytes
+unchanged, no browser rerun or fresh-build claim.

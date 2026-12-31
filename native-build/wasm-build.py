@@ -94,11 +94,26 @@ def compile_wasm(args,lock,rust,lexical,work):
     for p in {str(rust),str(lexical),str(work),str(source)}:b.require(os.fsencode(p) not in payload,"local path embedded in Wasm")
     return path
 
+def check_disassembly(text):
+    # LLVM Wasm -d instruction rows are address, hex opcode bytes, mnemonic;
+    # ignore function/symbol names, operands and local declarations.
+    mnemonics = re.findall(
+        r"^[ \t]*[0-9a-f]+:[ \t]+(?:[0-9a-f]{2}[ \t]+)+([a-z][a-z0-9_.]*)\b",
+        text, re.M,
+    )
+    for mnemonic in mnemonics:
+        parts = mnemonic.split(".")
+        b.require("atomic" not in parts and not any(
+            part == "relaxed" or part.startswith("relaxed_") for part in parts
+        ), "forbidden Wasm atomic/relaxed SIMD instruction: "+mnemonic)
+    b.require(any(m.split(".")[0] in {"v128","i8x16","i16x8","i32x4","i64x2","f32x4","f64x2"}
+                  for m in mnemonics), "missing SIMD128 opcode")
+
 def validate(path,node,objdump):
     b.require(path.is_file() and not path.is_symlink() and 8<=path.stat().st_size<=8*1024*1024,"invalid bounded Wasm artifact")
     b.require(path.read_bytes()[:8]==b"\0asm\x01\0\0\0","invalid Wasm binary")
     text=b.run([objdump,"-d",path],capture=True)
-    b.require(re.search(r"\b(v128|i8x16|i16x8|i32x4|i64x2|f32x4|f64x2)\.[a-z]",text) is not None,"missing SIMD128 opcode")
+    check_disassembly(text)
     receipt=json.loads(b.run([node,CHECK,path],capture=True),object_pairs_hook=b.unique_object)
     b.require(receipt["abi"]==b.ABI and receipt["memory"]=="unshared","invalid Node ABI receipt")
     return receipt
