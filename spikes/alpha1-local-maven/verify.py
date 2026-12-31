@@ -62,7 +62,7 @@ def verify(repo,build,out):
         with zipfile.ZipFile(p) as z:
             packages={part for x in z.namelist() for part in x.split("/") if part.startswith("package_")}
             required=PACKAGE+".internal.capi" if p==interop else PACKAGE
-            require("package_"+required in packages and not any(x=="package_tinyasr" or x.startswith("package_tinyasr.") for x in packages),"wrong Native/common Kotlin package")
+            require("package_"+required in packages and all(x=="package_"+PACKAGE or x.startswith("package_"+PACKAGE+".") for x in packages),"wrong Native/common Kotlin package")
     for p in (j,main,interop,common):
         with zipfile.ZipFile(p) as z:
             require(not any("top/aporia/tinyasr/audio/" in x or "package_"+PACKAGE+".audio" in x or x.startswith("tinyasr/audio/") or x.endswith((".tzf",".onnx",".tpar",".gz",".bin")) for x in z.namelist()),"unexpected models/audio payload")

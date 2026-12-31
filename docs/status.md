@@ -116,7 +116,12 @@ Current checkpoint: **v0.1.0-alpha.1 local core candidate generated and consumed
   `top.aporia.tinyasr`, with local core coordinate
   `top.aporia.tinyasr:tinyasr-kmp:0.1.0-alpha.1`. They report Maven
   top.aporia registration; independent namespace ownership verification
-  and release authorization still pending.
+  and release authorization still pending. New current
+  [private artifact receipt](../spikes/alpha1-local-maven/aporia-local-receipt.json)
+  records 13 actual artifact/metadata files; the ordinary root JVM/Native
+  consumers passed FILE17/LIVE17 under the new coordinate, with six-target
+  compile and dual ABI Android package evidence, no new device runs.
+  See the [current private staging guide](../spikes/alpha1-local-maven/README.md).
 - Owner-approved [v0.1 fixed local Mac ARM64 baseline](evidence/G6-01.md#owner-approved-v01-local-mac-baseline)
   has actual compile/artifact/inference evidence. Separate hosted Mac
   automatic compile-only CI remains blocked by native archive input-key

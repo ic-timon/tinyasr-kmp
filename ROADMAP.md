@@ -49,8 +49,8 @@ Maven top.aporia；本项目未独立核验 namespace 归属，不授权创建 t
 **已完成的本地候选子项（非原工单完整验收）：**
 
 - [x] 明确批准的 Mac ARM64 core-only 范围与本地坐标；实际 Kotlin Toolchain 生成 KMP root metadata、GMM/POM、JVM JAR、macosArm64 主 KLIB 与 cinterop KLIB，无模型权重、audio 或其他 target payload。
-- [x] 历史私有 [工件清单](spikes/alpha1-local-maven/verified-local-receipt.json)记录 13 个实际工件/元数据的 SHA256、大小及独立许可/NOTICE；ABI10 与锁定上游、Mac ARM64 静态归档认证、JNI 动态库及 Native 内嵌归档已核对。
-- [x] [#129](https://github.com/ic-timon/tinyasr-kmp/pull/129)：普通 Gradle KMP root 依赖、Kotlin Toolchain JVM/Native 独立消费，从私有仓库编译/链接并实际运行有限的固定 PCM，均通过 FILE17/LIVE17。 [#130](https://github.com/ic-timon/tinyasr-kmp/pull/130)：新私有仓库复制精确工件，禁止读取原生产目录及联网，普通 Native 消费仍通过；未修改工件。路径元数据的生产可重现性仍待解决。
+- [x] 当前 top.aporia.tinyasr 私有 [工件清单](spikes/alpha1-local-maven/aporia-local-receipt.json)记录 13 个实际工件/元数据的 SHA256、大小及独立许可/NOTICE；ABI10 与锁定上游、Mac ARM64 静态归档认证、JNI 动态库及 Native 内嵌归档已核对。
+- [x] [#129](https://github.com/ic-timon/tinyasr-kmp/pull/129)：普通 Gradle KMP root 依赖、Kotlin Toolchain JVM/Native 独立消费，从私有仓库编译/链接并实际运行有限的固定 PCM，均通过 FILE17/LIVE17。 [#130](https://github.com/ic-timon/tinyasr-kmp/pull/130)：新私有仓库复制精确工件，禁止读取原生产目录及联网，普通 Native 消费仍通过；未修改工件。路径元数据的生产可重现性仍待解决。上述原坐标工件保留历史；统一 top.aporia.tinyasr 后新私有仓库独立 JVM/Native FILE17/LIVE17 再次通过。
 
 **正式发行关口仍打开：**
 

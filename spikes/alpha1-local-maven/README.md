@@ -20,6 +20,54 @@ Build in a new isolated repository, never overwrite or mix prior artifacts.
 The attested native builder's intermediate definition is unchanged;
 the generated cinterop registration normalizes only the Kotlin package.
 
+## Current approved top.aporia.tinyasr local candidate
+
+From source commit `441e9a048832ff8a25a374c5adaba17437567e9a`,
+the same actual Toolchain private recipe generated an entirely new
+root Maven coordinate. [Exact current receipt](aporia-local-receipt.json)
+SHA256 `566988bf3275e5c64828d6af7cf11101622d1bdd1d4116aed49bfc7731099087`
+covers all 13 actual root/leaf artifact + metadata files and separate
+notices. JVM JAR 1,479,769 bytes SHA256
+`e87009cd54ff9c5b1e33259a1f204f6ea0ce21be18cd23456b077b65b9a92638`;
+cinterop 7,429,377 bytes SHA256
+`37bbde3512738c5736229ad6dec9cf1a40724fc2ab26cb1da99d3b2d066facb2`.
+The actual manifest declares `top.aporia.tinyasr.internal.capi`, with
+unique name `top.aporia.tinyasr:tinyasr-kmp-cinterop-tinyasr`; verified
+common/Native package metadata and JVM classes contain only the current
+namespace. The attested native archive is unchanged (Mac SHA256
+`bcff676bb9076582524c7a6eb0f85a7a6e47784d16552b9b89e4784fc8bb3e5f`);
+actual new Mac JNI dylib has all 12 expected renamed exports, SHA256
+`4ca697cf5efa81de5e90526c22d1a269c0f76886ba28737f3210179171a43fdd`.
+
+- All 80 model-free common JVM tests passed.
+- Ordinary root-coordinate independent JVM and Native Kotlin Toolchain
+  consumers compiled, linked and ran. The separate ordinary Gradle KMP
+  root common metadata/JVM/Native executable tasks also succeeded;
+  all four runs reported `PASS root-coordinate ABI10 FILE17 LIVE17`.
+- The same normal full graph compiled main+test core/audio sources for
+  all six existing targets. No iOS, Android or Web runtime was run.
+  The actual dual ABI Android packaging adapter verified 12 exact JNI
+  exports each, both ELF machines and all PT_LOAD alignments 16 KiB,
+  AAR 2,342,897 bytes SHA256
+  `24a77ff8299cae6b6a1bbbfc94e9804b4a2b823193c1867722115168c58042ff`.
+- Actual optional Mac JVM audio stage verified 8 exact JNI exports
+  using the existing pinned miniaudio source; JAR 342,066 bytes SHA256
+  `d98ac9f0ba56f77d9f4ec50fa42749d664c5a9e51a09a3746fb9352d46ef8e00`.
+  Five generated JVM model descriptor modules compiled against fresh
+  core in a new private legacy-format locator; no model payload packaged.
+  Existing packaging/pack-guard Python tests passed 10/10 and 2/2.
+  Older sample-only `org.tinyasr.*` Maven groups are private staging
+  locators, not the agreed public family. Future proposed artifact
+  family uses `top.aporia.tinyasr` for core/audio/model artifacts.
+
+The commands below use the same isolated pinned local caches and network
+denial (Gradle loopback only). Earlier #129/#130/#132 evidence and receipts
+are unchanged. The test-app bundle identifiers were also normalized for
+future source builds; previous device/permission results are tied to
+their original app identities. No new permission or device run, no new
+model/resource acquisition or public release/signing. Producer cinterop
+path metadata remains a separate reproducibility gate.
+
 ## Historical #132 candidate after first Kotlin package normalization
 
 At #132 the maintainer had approved the base package `io.github.ictimon.tinyasr`
