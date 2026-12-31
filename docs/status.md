@@ -89,8 +89,23 @@ support list. See the [platform matrix](platform-matrix.md).
 
 ## Release and remaining gates
 
-Current priority: **v0.1.0-alpha.1 local core candidate preparation**. Mac ARM64 JVM/Native initial scope; supplemental Android ARM64 emulator evaluation; iOS Simulator and Chromium development previews only. Audio and unverified platforms excluded from initial distribution scope. See [candidate scope and finite checklist](../ROADMAP.md#alpha1-候选范围与检查清单). No release/tag/publication approval, no original gate changes.
+Current checkpoint: **v0.1.0-alpha.1 local core candidate generated and consumed**. Mac ARM64 JVM/Native initial scope; supplemental Android ARM64 emulator evaluation; iOS Simulator and Chromium development previews only. Audio and unverified platforms excluded from initial distribution scope. See [candidate scope and finite checklist](../ROADMAP.md#alpha1-候选范围与检查清单). No release/tag/publication approval, no original gate changes.
 
+- Maintainer-approved local coordinate
+  `io.github.ic-timon:tinyasr-kmp:0.1.0-alpha.1` was actually generated
+  by Kotlin Toolchain: root KMP metadata/GMM/POM, JVM JAR, macosArm64
+  main and cinterop KLIBs, model-free/core-only. The
+  [private Maven recipe and receipt](../spikes/alpha1-local-maven/README.md)
+  record the exact 13 files and ABI10/archive provenance. Independent
+  Gradle KMP and Kotlin Toolchain consumers passed actual FILE17/LIVE17
+  ([#129](https://github.com/ic-timon/tinyasr-kmp/pull/129)). A copied
+  private repository passed ordinary Native consumption with original
+  producer access and network denied
+  ([#130](https://github.com/ic-timon/tinyasr-kmp/pull/130)).
+  Producer path metadata remains in the published-shape Native KLIB;
+  release reproducibility, namespace ownership, distribution notices,
+  source/docs artifacts, signing/staging and release authorization
+  remain unverified. This coordinate is **not publicly available**.
 - Owner-approved [v0.1 fixed local Mac ARM64 baseline](evidence/G6-01.md#owner-approved-v01-local-mac-baseline)
   has actual compile/artifact/inference evidence. Separate hosted Mac
   automatic compile-only CI remains blocked by native archive input-key

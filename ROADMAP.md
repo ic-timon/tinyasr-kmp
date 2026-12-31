@@ -1,6 +1,6 @@
 # Roadmap & milestones
 
-当前：优先收敛 **v0.1.0-alpha.1 本地候选**；Mac ARM64 core 已有真实独立消费证据，Android ARM64 模拟器 core 已有补充实测。实际发行尚未批准。查看 [GitHub Milestones](https://github.com/ic-timon/tinyasr-kmp/milestones) 和 [Issues](https://github.com/ic-timon/tinyasr-kmp/issues)。技术设计见 [实施计划](docs/plan.md)。
+当前：**v0.1.0-alpha.1 本地 core 候选**已实际生成并通过 Mac ARM64 独立消费，Android ARM64 模拟器 core 已有补充实测。实际发行尚未批准。查看 [GitHub Milestones](https://github.com/ic-timon/tinyasr-kmp/milestones) 和 [Issues](https://github.com/ic-timon/tinyasr-kmp/issues)。技术设计见 [实施计划](docs/plan.md)。
 
 ## 阶段关口（以证据而非日历推进）
 
@@ -29,7 +29,11 @@ G8 不后置：G1 PCM 合同冻结后先实现 G8-01/02，随后按相应目标�
 
 ### alpha.1 候选范围与检查清单
 
-维护者已同意优先准备 v0.1.0-alpha.1，不是批准创建 tag 或发布。当前证据按平台与能力分别记录：
+维护者已同意优先准备 v0.1.0-alpha.1，并批准准确坐标
+`io.github.ic-timon:tinyasr-kmp:0.1.0-alpha.1` 的本地构建，不是批准
+namespace 归属、创建 tag 或公开发布。Mac ARM64 core 私有 Maven
+候选已真实生成：[构建、清单与独立消费](spikes/alpha1-local-maven/README.md)。
+当前证据按平台与能力分别记录：
 
 | 范围 | 当前定位 |
 |---|---|
@@ -41,9 +45,17 @@ G8 不后置：G1 PCM 合同冻结后先实现 G8-01/02，随后按相应目标�
 
 只做有限的 SDK 发布检查，不扩大 ASR 语料或质量评估；复用现有锁定 fixture 与证据，在实际候选提交/工件验收时补必要的回归：
 
+**已完成的本地候选子项（非原工单完整验收）：**
+
+- [x] 明确批准的 Mac ARM64 core-only 范围与本地坐标；实际 Kotlin Toolchain 生成 KMP root metadata、GMM/POM、JVM JAR、macosArm64 主 KLIB 与 cinterop KLIB，无模型权重、audio 或其他 target payload。
+- [x] 私有 [工件清单](spikes/alpha1-local-maven/verified-local-receipt.json)记录 13 个实际工件/元数据的 SHA256、大小及独立许可/NOTICE；ABI10 与锁定上游、Mac ARM64 静态归档认证、JNI 动态库及 Native 内嵌归档已核对。
+- [x] [#129](https://github.com/ic-timon/tinyasr-kmp/pull/129)：普通 Gradle KMP root 依赖、Kotlin Toolchain JVM/Native 独立消费，从私有仓库编译/链接并实际运行有限的固定 PCM，均通过 FILE17/LIVE17。 [#130](https://github.com/ic-timon/tinyasr-kmp/pull/130)：新私有仓库复制精确工件，禁止读取原生产目录及联网，普通 Native 消费仍通过；未修改工件。路径元数据的生产可重现性仍待解决。
+
+**正式发行关口仍打开：**
+
 - [ ] 明确 core-only 候选目标、版本、工件清单、ABI、锁定来源、架构、SHA256 与许可/NOTICE（[#25](https://github.com/ic-timon/tinyasr-kmp/issues/25)）；不打包模型权重或未经审定的录音/平台产物。
 - [ ] 在固定本机 Mac ARM64 检查实际候选编译、归档认证、独立 JVM/Native 消费及少量已有 FILE/LIVE/Auto/取消/复用/关闭 fixture；已有通过证据不能代替当前工件验收。Hosted Mac CI 继续独立阻塞。
-- [ ] 验证候选工件的正常独立消费、版本/namespace、metadata 和 POM（[#41](https://github.com/ic-timon/tinyasr-kmp/issues/41)）；Android D8/minified 兼容性仍未验证，不因模拟器通过而声明发行。
+- [ ] 验证候选工件的正常独立消费、版本/namespace、metadata 和 POM（[#41](https://github.com/ic-timon/tinyasr-kmp/issues/41)）；仍需验证正式发行来源/可重现性（Native cinterop 保留生产路径元数据）、namespace 归属、适用发布许可/NOTICE 与源代码/文档工件、签名及暂存。Android D8/minified 兼容性仍未验证，不因模拟器通过而声明发行。
 - [ ] 汇总已测/未测、已知限制、CHANGELOG/迁移说明与发行门槛（[#46](https://github.com/ic-timon/tinyasr-kmp/issues/46)）；不提前关闭未完成工单。
 - [ ] 维护者另行审定实际拟发行内容、平台、版本及发布位置；未经明确批准，不创建 tag、GitHub Release、公共 Maven 发布或上传模型权重。
 
