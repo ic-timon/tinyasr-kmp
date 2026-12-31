@@ -1,0 +1,11 @@
+tasks:
+  captureCinterop:
+    action: !tinyasr.audio.build.nativeCapture
+      sourceDir: ${module.rootDir}/native-input
+      libraryDir: ${taskOutputDir}/library
+      definition: ${taskOutputDir}/capture.def
+generated:
+  cinteropDefinitions:
+    - defFile: ${tasks.captureCinterop.action.definition}
+      fragment:
+        modifier: "@macosArm64"

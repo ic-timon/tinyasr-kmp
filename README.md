@@ -15,8 +15,9 @@ Local SDK examples: [ModelStore](spikes/g3-01-model-store/README.md),
 [task context / optional TinyPar](spikes/g3-05-context/README.md),
 [Android compile-only sample](spikes/android-public-consumer/README.md).
 The optional [audio module](tinyasr-audio/README.md) now compiles against
-the real core SDK; macOS ARM64 JVM has an opt-in local foreground host
-factory and packaged native candidate, with new physical acceptance pending.
+the real core SDK; macOS ARM64 JVM and opt-in Native share the foreground
+host factory and locally staged native artifacts, with new physical
+acceptance pending.
 
 ## Build the foundation
 
