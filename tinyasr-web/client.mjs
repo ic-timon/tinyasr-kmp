@@ -58,10 +58,11 @@ export class WorkerClient {
         if (!(wasm?.bytes instanceof ArrayBuffer)) return Promise.reject(new WorkerFailure("protocol","invalid Wasm buffer"));
         return this.request("init",{wasm},[wasm.bytes]);
     }
-    openModel(asr,vad) {
-        if (!(asr?.bytes instanceof ArrayBuffer) || !(vad?.bytes instanceof ArrayBuffer))
+    openModel(asr,vad,paragraph=null) {
+        if (!(asr?.bytes instanceof ArrayBuffer) || !(vad?.bytes instanceof ArrayBuffer) ||
+            (paragraph!==null && !(paragraph?.bytes instanceof ArrayBuffer)))
             return Promise.reject(new WorkerFailure("protocol","invalid model buffers"));
-        return this.request("openModel",{asr,vad},[asr.bytes,vad.bytes]);
+        return this.request("openModel",{asr,vad,paragraph},[asr.bytes,vad.bytes,...(paragraph===null?[]:[paragraph.bytes])]);
     }
     openLid(lid,vad) {
         if (!(lid?.bytes instanceof ArrayBuffer) || !(vad?.bytes instanceof ArrayBuffer))
@@ -75,7 +76,7 @@ export class WorkerClient {
         return this.request("detect",{handle,pcm,candidates},[pcm.buffer]);
     }
     stats() { return this.request("stats"); }
-    create(model,mode,language,beam=0) { return this.request("create",{model,mode,language,beam}); }
+    create(model,mode,language,beam=0,context=null) { return this.request("create",{model,mode,language,beam,context}); }
     push(handle,pcm,{transfer=false}={}) {
         if (!(pcm instanceof Float32Array) || !(pcm.buffer instanceof ArrayBuffer) ||
             pcm.length < 1 || pcm.length > 65536)

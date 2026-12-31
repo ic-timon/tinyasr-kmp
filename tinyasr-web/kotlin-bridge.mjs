@@ -36,8 +36,8 @@ export function createHost(workerUrl,namespace,persistence,maxCacheBytes,timeout
                 case "asset": return store.load(data.asset,data.source==null?null:()=>data.source);
                 case "openLid": return client.openLid(data.lid,data.vad);
                 case "detect": return client.detect(data.handle,data.pcm,data.candidates);
-                case "open": return client.openModel(data.asr,data.vad);
-                case "create": return client.create(data.model,data.mode,data.language,data.beam);
+                case "open": return client.openModel(data.asr,data.vad,data.paragraph);
+                case "create": return client.create(data.model,data.mode,data.language,data.beam,data.context);
                 case "push": return client.push(data.handle,data.pcm,{transfer:true});
                 case "next": return client.next(data.handle);
                 case "finish": return client.finish(data.handle);

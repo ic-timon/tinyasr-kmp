@@ -31,10 +31,11 @@ await transport.close();
 ```
 
 The caller supplies canonical contiguous 16k mono f32 samples; the
-transport does not define the public audio/task semantics. Existing
-Kotlin event parser/reducer, canonical PCM ingestion, ModelSet/LID,
-paragraph/context, Auto, browser cache and Kotlin consumer API are
-later work (#35/#40). No microphone/permissions.
+transport does not define the public audio/task semantics. Follow-on
+development now wires the common Kotlin/Wasm task API, browser cache,
+ModelSet/LID/Auto, task-local context and explicit TinyPar.
+See [actual typed context and paragraph proof](../spikes/g5-04-web-context/README.md).
+No microphone/permissions or release claim.
 
 ## Protocol and bounds
 

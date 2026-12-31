@@ -22,7 +22,10 @@ def main():
     p.add_argument("--typed-app",type=Path,help="explicit isolated compiled Kotlin/Wasm app for G5-04")
     p.add_argument("--catalog",action="store_true",help="include pinned Mandarin/LID fixtures for Kotlin/Wasm catalog smoke")
     p.add_argument("--pack-resources",type=Path,help="explicit selected private browser model pack static tree")
+    p.add_argument("--paragraph",action="store_true",help="include pinned TinyPar gzip for public context/paragraph smoke")
     a=p.parse_args()
+    if a.paragraph and (not a.catalog or a.pack_resources is not None):
+        raise ValueError("paragraph smoke needs explicit catalog assets")
     if a.pack_resources is not None and not a.catalog:
         raise ValueError("pack resources require catalog")
     if a.catalog and (a.typed_app is None or a.cache_models is None):
@@ -64,6 +67,9 @@ def main():
             "/lid-gzip":(3877996,"40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876"),
             "/zh-pcm":(357120,"0a61d6c89eefb984c3bbccde0fb95497e5a1b3508f3f2c70da9996a5faf5d695"),
         })
+    if a.paragraph:
+        data["/paragraph-gzip"]=a.cache_models/"tinypar.tpar.gz"
+        pins["/paragraph-gzip"]=(714826,"cc84c450dd4e4fd84932e09f1e4154cced22ce2026a2e949d26ceeca072a4d50")
     if a.pack_resources is not None:
         resources=a.pack_resources.resolve(strict=True)
         if not resources.is_relative_to(tmp):

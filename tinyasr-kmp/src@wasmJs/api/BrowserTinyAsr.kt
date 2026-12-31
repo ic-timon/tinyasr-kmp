@@ -83,10 +83,10 @@ private external fun emptyObject(): JsAny
 private external fun sourceObject(source: JsAny): JsAny
 @JsFun("(json,source) => ({asset:JSON.parse(json),source})")
 private external fun assetObject(json: String, source: JsAny?): JsAny
-@JsFun("(asr,vad) => ({asr,vad})")
-private external fun modelObject(asr: JsAny, vad: JsAny): JsAny
-@JsFun("(model,mode,language,beam) => ({model,mode,language,beam})")
-private external fun createObject(model: Int, mode: String, language: String, beam: Int): JsAny
+@JsFun("(asr,vad,paragraph) => ({asr,vad,paragraph})")
+private external fun modelObject(asr: JsAny, vad: JsAny, paragraph:JsAny?): JsAny
+@JsFun("(model,mode,language,beam,title,description,caption,score) => ({model,mode,language,beam,context:{title,description,caption,score}})")
+private external fun createObject(model: Int, mode: String, language: String, beam: Int, title:String?,description:String?,caption:String?,score:Float): JsAny
 @JsFun("(handle) => ({handle})")
 private external fun handleObject(handle: Int): JsAny
 @JsFun("(handle,n,get) => {const pcm=new Float32Array(n);for(let i=0;i<n;i++)pcm[i]=get(i);return {handle,pcm};}")
@@ -137,13 +137,15 @@ private fun response(value: JsAny): JsonObject = try { Json.parseToJsonElement(j
     catch (_: Exception) { throw BrowserFailure("worker", "invalid browser model response") }
 
 /** Open one explicit ASR+VAD pack on the private development Web runtime.
- * Auto, LID, paragraph/context, multi-pack and common local filesystem
+ * Auto, LID, multi-pack and common local filesystem
  * ModelStore are not silently emulated in this first browser slice. */
 suspend fun openTinyAsr(config: BrowserTinyAsrConfig): TinyAsr {
     val pack = config.pack
+    val roles=pack.assets.map { it.role }.toSet()
     if (pack.dependencies.isNotEmpty() || pack.source != null ||
-        pack.assets.map { it.role }.toSet() != setOf(ModelRole.ASR, ModelRole.VAD))
-        throw AsrException.Unsupported("browser explicit ASR and VAD pack required")
+        !roles.containsAll(setOf(ModelRole.ASR,ModelRole.VAD)) ||
+        roles.any { it !in setOf(ModelRole.ASR,ModelRole.VAD,ModelRole.PARAGRAPH) })
+        throw AsrException.Unsupported("browser explicit ASR/VAD and optional paragraph pack required")
     // Validate before launching a Worker or asking a host source.
     ModelManifest(pack.revision, pack.languages, pack.assets.map { it.file() })
     pack.assets.forEach { it.browserJson() }
@@ -154,7 +156,8 @@ suspend fun openTinyAsr(config: BrowserTinyAsrConfig): TinyAsr {
     return browserOpening(config) { runtime ->
         val asr = runtime.asset(pack.assets.single { it.role == ModelRole.ASR })
         val vad = runtime.asset(pack.assets.single { it.role == ModelRole.VAD })
-        val opened = runtime.admit("open", modelObject(asr, vad))
+        val paragraph = pack.assets.singleOrNull { it.role==ModelRole.PARAGRAPH }?.let { runtime.asset(it) }
+        val opened = runtime.admit("open", modelObject(asr, vad, paragraph))
         val data = response(opened)
         val codes = data["languages"]?.jsonArray?.map { it.jsonPrimitive.content }
             ?: throw BrowserFailure("worker", "missing browser model languages")
@@ -164,7 +167,7 @@ suspend fun openTinyAsr(config: BrowserTinyAsrConfig): TinyAsr {
         if (chunkMs !in 1..4096) throw BrowserFailure("worker", "invalid browser model chunk")
         val info = TransportInfo(10, codes, codes.associateWith { chunkMs * 16 }, 65536, false)
         val transport = BrowserTransport(runtime.host, data.number("handle"), info)
-        LocalTinyAsr(PlatformModel(transport, transport::dispose), info, supportsContext = false)
+        LocalTinyAsr(PlatformModel(transport, transport::dispose), info)
     }
 }
 
@@ -276,11 +279,9 @@ suspend fun openTinyAsr(config:BrowserModelSetConfig):TinyAsr {
         throw AsrException.Unsupported("browser model set requires explicit BrowserByteSource")
     val resolved=config.models.resolved
     // The common graph has already validated ownership, compatibility and
-    // cycles. Paragraph assets are not accepted until Web formatting lands.
-    if(resolved.any { p->p.assets.any { it.role==ModelRole.PARAGRAPH } })
-        throw AsrException.Unsupported("browser paragraph model unavailable")
+    // cycles, including optional paragraph role. ASR pack pulls it only when selected.
     val plain=resolved.map { p->
-        ModelPack(p.revision,p.languages,p.assets.filter { it.role in setOf(ModelRole.ASR,ModelRole.VAD) }).also { pack ->
+        ModelPack(p.revision,p.languages,p.assets.filter { it.role in setOf(ModelRole.ASR,ModelRole.VAD,ModelRole.PARAGRAPH) }).also { pack ->
             // Validate every declared language/role manifest before even
             // creating the detector host; actual model metadata stays lazy.
             ModelManifest(pack.revision,pack.languages,pack.assets.map { it.file() })
@@ -330,7 +331,7 @@ suspend fun openTinyAsr(config:BrowserModelSetConfig):TinyAsr {
                 }
             } catch(e:PcmFailure){throw pcmError(e)}
             catch(e:TransportFailure){throw transportError(e)}
-        }, supportsContext=false)
+        })
 }
 suspend fun <T> withTinyAsr(config:BrowserModelSetConfig,block:suspend(TinyAsr)->T):T =
     withOpenedTinyAsr(openTinyAsr(config),block)
@@ -355,10 +356,11 @@ private class BrowserTransport(
     }
 
     override suspend fun create(request: TransportRequest): TransportSession {
-        if (request.context != null)
-            throw TransportFailure(TransportOperation.CREATE, TransportFailureKind.UNSUPPORTED, "browser context unavailable")
+        val context=request.context
+        validateContext(context)
         val raw = call(TransportOperation.CREATE, "create", createObject(model,
-            if (request.mode == TransportMode.LIVE) "live" else "file", request.language, request.beamWidth ?: 0))
+            if (request.mode == TransportMode.LIVE) "live" else "file", request.language, request.beamWidth ?: 0,
+            context?.title,context?.description,context?.caption,context?.score?:0f))
         val handle = try { response(raw).number("handle") }
         catch (_: BrowserFailure) { throw TransportFailure(TransportOperation.CREATE, TransportFailureKind.PROTOCOL, "invalid browser handle response") }
         return BrowserSession(this, handle, request.mode)
