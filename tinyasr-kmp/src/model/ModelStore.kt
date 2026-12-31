@@ -57,7 +57,7 @@ class InstalledModel internal constructor(
     val manifest: ModelManifest,
 )
 
-internal val ROLE_FILES = mapOf("asr" to "asr.tzf", "vad" to "vad.onnx", "paragraph" to "paragraph.tpar")
+internal val ROLE_FILES = mapOf("asr" to "asr.tzf", "vad" to "vad.onnx", "paragraph" to "paragraph.tpar", "lid" to "tinylid.bin")
 private const val MARKER = "installed.manifest"
 private const val READY = "ready"
 private const val READY_DOWNLOAD = "ready-download"

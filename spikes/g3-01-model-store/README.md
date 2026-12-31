@@ -28,8 +28,8 @@ val again = store.open(manifest, expectedRevision = packRevision)
 ```
 
 Use the actual complete language list, exact SHA-256 (lowercase hexadecimal)
-and byte sizes of the decoded pack; optional paragraph role is
-`paragraph`. Paths are absolute, regular, and must not traverse symlinks.
+and byte sizes of the decoded pack; optional roles are `paragraph` and
+`lid` (see [public TinyLID](../g3-03-lid/README.md)). Paths are absolute, regular, and must not traverse symlinks.
 There is no implicit catalog, decompression, download, cache, repair, eviction
 or public registry. Source bytes are copied at ModelInput.Bytes construction;
 file copying and re-verification use bounded 64 KiB blocks. ModelStore I/O

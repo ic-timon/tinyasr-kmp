@@ -5,8 +5,9 @@ approved task facade with a local, already-decoded model pack, then exercises
 FILE, LIVE, bounded chunks, cancellation, reuse and close. No microphone,
 download or implicit model search. Until G3, use explicit language and the
 provisional model roles `asr`, `vad`, optionally `paragraph`; paths must be
-absolute readable local files. Auto/LID, cache policy and arbitrary custom
-AudioInput implementations are not yet supported. Use the public PcmSource
+absolute readable local files. This sample omits the optional lid role; see
+[public TinyLID](../g3-03-lid/README.md). Auto, cache-budget policy and arbitrary
+custom AudioInput implementations are not yet supported. Use the public PcmSource
 factories for arrays or Flow. See the [Native sample](../g2-07-public-native/README.md) for the separate
 macOS ARM64 actual. Android/Wasm public runtime remains unimplemented.
 

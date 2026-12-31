@@ -46,5 +46,6 @@ export PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
 ```
 
 The same provisional local-path model roles, explicit language, factory PCM
-input, and unsupported Auto/LID/cache/custom AudioInput restrictions apply.
+input, and unsupported Auto/cache-budget/custom AudioInput restrictions apply.
+This sample omits the optional lid role; see [public TinyLID](../g3-03-lid/README.md).
 Android/Wasm public runtime and root artifact metadata remain outstanding.
