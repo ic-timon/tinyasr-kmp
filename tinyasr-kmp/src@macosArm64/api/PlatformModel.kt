@@ -1,4 +1,21 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package tinyasr
 
-internal actual fun openLocalModel(roles: LocalRoles): PlatformModel =
-    throw AsrException.Unsupported("public local-model facade not implemented on this target")
+import kotlinx.cinterop.*
+import platform.posix.*
+import tinyasr.internal.nativebridge.NativeTransport
+
+internal actual fun openLocalModel(roles: LocalRoles): PlatformModel {
+    val paths = listOfNotNull(roles.asr, roles.vad, roles.paragraph)
+    if (paths.any { path ->
+        !path.startsWith("/") || memScoped {
+            val details = alloc<stat>()
+            stat(path, details.ptr) != 0 ||
+                (details.st_mode.toInt() and S_IFMT) != S_IFREG ||
+                access(path, R_OK) != 0
+        }
+    }) throw AsrException.ModelUnavailable("absolute readable local model files required")
+    val model = NativeTransport.open(roles.asr, roles.vad, roles.paragraph)
+    return PlatformModel(model) { model.close() }
+}
