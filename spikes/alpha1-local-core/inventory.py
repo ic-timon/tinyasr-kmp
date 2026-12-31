@@ -57,7 +57,11 @@ def inventory(a):
 def check(locator,receipt):
     # Receipt is trusted review evidence, not an attestation learned from
     # the candidate itself. Reject extra, missing, changed/version paths.
-    want=json.loads(receipt.read_text())["files"]
+    trusted=json.loads(receipt.read_text())
+    actual_receipt=locator/"inventory.json"
+    require(actual_receipt.is_file() and not actual_receipt.is_symlink(),"ordinary local inventory required")
+    require(actual_receipt.read_bytes()==receipt.read_bytes(),"local inventory receipt differs")
+    want=trusted["files"]
     entries=list(locator.rglob("*"))
     require(not any(p.is_symlink() for p in entries),"unexpected symlink")
     actual={str(p.relative_to(locator)):digest(p) for p in sorted(entries) if p.is_file() and p!=locator/"inventory.json"}

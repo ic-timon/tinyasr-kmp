@@ -39,7 +39,8 @@ Reproduce from the trusted actual prior isolated builds:
     python3 spikes/alpha1-local-core/inventory.py --jvm-source "$JVM_SOURCE" --jvm-build "$JVM_BUILD" --native-source "$NATIVE_SOURCE" --native-build "$NATIVE_BUILD" --output "$NEW_PRIVATE_SCRATCH"
     python3 spikes/alpha1-local-core/inventory.py --check "$NEW_PRIVATE_SCRATCH" spikes/alpha1-local-core/verified-local-receipt.json
 
-Actual generated inventory checked against the exact recorded receipt;
+Actual generated inventory checked byte-for-byte against the exact recorded receipt,
+then all listed files verified; missing or changed inventory rejected;
 wrong POM version, missing file, wrong Native target and wrong JVM
 runtime ABI scratch mutations rejected. No additional dependency,
 runtime test, default cache, artifact upload or device action.
