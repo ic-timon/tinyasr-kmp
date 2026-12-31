@@ -11,11 +11,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "model-packs/jvm"))
-from packs import (PINS, PIN, asset_records, outside_checkout, verify_inputs,
+from packs import (OPTIONAL_PINS, optional_revision, asset_records, outside_checkout, verify_inputs,
                    pinned, hash_stream, entry)  # shared exact pins and staging guard
 
 GROUP = "org.tinyasr.localpacks"
-VERSION = "0.0.1-local"
+VERSION = "0.0.2-local"
 CORE = (GROUP, "tinyasr-kmp-android-local", VERSION)
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 
@@ -25,7 +25,7 @@ def module_name(name):
 
 
 def descriptor(name):
-    symbol, languages, _ = PINS[name]
+    symbol, languages, _ = OPTIONAL_PINS[name]
     codes = ", ".join(f'LanguageCode("{code}")' for code in languages)
     if name == "common":
         declaration = "internal fun commonPack(packs: AndroidModelPacks): ModelPack"
@@ -34,10 +34,10 @@ def descriptor(name):
     else:
         declaration = f"val AndroidModelPacks.{name}: ModelPack\n    get()"
         source = "source"
-        dependency = "    dependencies = listOf(common),\n"
+        dependency = "" if name == "paragraph" else "    dependencies = listOf(common),\n"
     return (f"package tinyasr.packs\n\nimport tinyasr.*\n\n{declaration} = ModelPack(\n"
-            f'    revision = "{PIN}-{name}",\n    languages = listOf({codes}),\n'
-            "    assets = listOf(\n" + "\n".join(asset_records(name)) + "\n    ),\n" + dependency +
+            f'    revision = "{optional_revision(name)}",\n    languages = listOf({codes}),\n'
+            "    assets = listOf(\n" + "\n".join(asset_records(name, OPTIONAL_PINS)) + "\n    ),\n" + dependency +
             f'    source = {source}("{name}"),\n)\n')
 
 
@@ -54,14 +54,14 @@ def module(name):
 def prepare(output):
     outside_checkout(output)
     output.mkdir(mode=0o700)
-    for name, (symbol, _, _) in PINS.items():
+    for name, (symbol, _, _) in OPTIONAL_PINS.items():
         target = output / name
         (target / "src@android").mkdir(parents=True)
         (target / "src@android" / f"{symbol}.kt").write_text(descriptor(name))
         if name == "common":
             shutil.copyfile(Path(__file__).with_name("AndroidModelPacks.kt"), target / "src@android/AndroidModelPacks.kt")
         (target / "module.yaml").write_text(module(name))
-    (output / "project.yaml").write_text("modules:\n" + "".join(f"  - {name}\n" for name in sorted(PINS)))
+    (output / "project.yaml").write_text("modules:\n" + "".join(f"  - {name}\n" for name in sorted(OPTIONAL_PINS)))
     shutil.copyfile(ROOT / "kotlin", output / "kotlin")
     (output / "kotlin").chmod(0o755)
 
@@ -133,7 +133,7 @@ def stage(build, models, output):
     licenses = verify_inputs(models)
     output.mkdir(mode=0o700)
     report = {}
-    for name, (symbol, _, files) in PINS.items():
+    for name, (symbol, _, files) in OPTIONAL_PINS.items():
         raw = build / "tasks" / f"_{name}_aarAndroidDebug" / f"{name}-jvm.aar"
         artifact = module_name(name)
         coord = output / GROUP.replace(".", "/") / artifact / VERSION

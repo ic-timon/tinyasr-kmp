@@ -9,13 +9,16 @@ gzip files outside any checkout/worktree.
 ## Ordinary consumer
 
 Add the desired AAR dependencies. Each includes one ASR weight and a tiny
-typed binding; all reference the same transitive common (VAD/LID/TinyPar) and
-current core SDK AAR. No model weights or JNI are copied into other packs.
+typed binding; all reference the same transitive common (VAD/LID) and
+current core SDK AAR. TinyPar is now explicit opt-in. The v2 private
+coordinates and descriptor revisions are distinct from v1, and decoded
+content hashes are unchanged; old artifacts/installations are not
+overwritten. No model weights or JNI are copied into other packs.
 
 ```kotlin
 dependencies {
-    implementation("org.tinyasr.localpacks:tinyasr-model-latin-android:0.0.1-local")
-    implementation("org.tinyasr.localpacks:tinyasr-model-mandarin-android:0.0.1-local")
+    implementation("org.tinyasr.localpacks:tinyasr-model-latin-android:0.0.2-local")
+    implementation("org.tinyasr.localpacks:tinyasr-model-mandarin-android:0.0.2-local")
 }
 ```
 
@@ -41,6 +44,20 @@ requests no microphone, storage or network permission, and requires no device
 or OS interaction. Host decides where to install the models. The actual
 compile-only example is [Usage.kt](consumer/src/main/kotlin/spike/models/Usage.kt).
 Existing exact language and configurable Auto choices are unchanged.
+
+For optional paragraph formatting add the separate private
+`org.tinyasr.localpacks:tinyasr-model-paragraph-android:0.0.2-local`
+AAR and compose the shared descriptor explicitly:
+
+```kotlin
+ModelSet.auto(packs.latin, packs.mandarin, shared = listOf(packs.paragraph))
+```
+
+The shared paragraph descriptor has no implicit language dependency; the
+AAR uses the same common context binding dependency. No TinyPar weight
+or binding is present in the default application. The selected model set
+shares one verified common role by content identity; adding paragraph
+uses exactly one additional existing pinned decoded blob.
 
 The application assets are merged by Android, unlike each JVM JAR code source.
 The source opens a single explicit pack-specific asset via
@@ -93,12 +110,62 @@ SDK view without NDK; no Rust/Cargo needed by the consumer. Run
 `gradle --no-daemon --offline -Duser.home=<scratch/home>
 -Pandroid.builder.sdkDownload=false -PfixtureRepo=<private-locator> assembleDebug`
 under external network denial (local loopback only for Gradle locks).
-The sample has no launchable component or permission; never install it
-on a device as part of this staging proof. Inspect actual built APK using
-`python3 model-packs/android/verify-apk.py "$CORE_AAR" "$APK"`,
+For the separate optional consumer copy to another fresh scratch, replace
+`src/main/kotlin/spike/models/Usage.kt` with
+[optional/Usage.kt](consumer/optional/Usage.kt) and pass
+`-PwithParagraph=true` to Gradle. The samples have no launchable component
+or permission; never install them on a device as part of this staging
+proof. Inspect actual built APK using
+`python3 model-packs/android/verify-apk.py "$CORE_AAR" "$APK"`
+(add `--paragraph` only for the opt-in APK),
 `zipalign -c -P 16 -v 4 "$APK"` and `aapt2 dump permissions "$APK"`.
 
-## Actual no-device proof
+## Actual v2 default/optional no-device proof
+
+Fresh actual current Android core on macOS ARM64, Kotlin Toolchain
+0.15/Kotlin2.5.0, SDK36/NDK28.2.13676358, verified dual native archive
+keys and JNI exports (12 each; 16KiB PT_LOAD). Core AAR 2,337,427 bytes
+SHA256 `c08f9be27ef789a579b879ea5c63c56ef9716b96c39b7e995081fa92d90f3abf`.
+Five new private v2 AARs (no overwrite of v1):
+
+| Pack | Encoded bytes | AAR bytes | SHA256 |
+|---|---:|---:|---|
+| common VAD/LID | 5,814,857 | 5,856,683 | `44c536b2c3da266b8607a18b6ca696280444f8f930c9ac96a40ce0ee249b9b76` |
+| latin | 32,201,841 | 32,236,063 | `6e104b24492e62a228a322771b6c51e894f3640d0ee58cd77194d9df034887d0` |
+| mandarin | 37,248,428 | 37,282,671 | `1027437273251f21a4ed55abc81e02217e655a5d53887434dc550844aa793010` |
+| cantonese | 39,728,127 | 39,762,347 | `ac4e70495a890bca2cee5f73c19d68641515f343d27612cefa386d4849a93912` |
+| paragraph | 714,826 | 748,973 | `6f27a23d8836d13d79fe28be5cfe590c6294b0ff5aa342c94a010fad05da42db` |
+
+Actual private POM graph: every pack references exact v2 core, each
+non-common AAR also references the same exact v2 common binding in
+compile scope. No extra dependency version or unnecessary weight.
+Independent source-free AGP9.2.1/KGP2.5.0 Gradle debug builds, only actual
+selected model coordinates (default two, optional three), 36/36 tasks
+each offline under local-loopback-only network rules. The first isolated
+Gradle cache lacked AGP plugin, then used the existing exact previously
+warmed project-owned cache; no dependency acquisition.
+
+| APK | Encoded assets | APK bytes | SHA256 |
+|---|---:|---:|---|
+| default | 75,265,126 (four) | 81,189,077 | `e40afb11c9fe0865995de1f27ed741bf70a4638b203931586dcc0105c9d384aa` |
+| paragraph opt-in | 75,979,952 (five) | 81,917,450 | `624b224d64826f2acd7f53eed11b2ee5d816d4aa4fcd1d0d25768a2974b00978` |
+
+Exact asset names, encoded SHA/size, license bytes and selected DEX
+binding classes verified. Neither APK contains Cantonese model/binding;
+default also contains no TinyPar model/binding, optional adds precisely
+one TinyPar gzip member with the existing pin
+`cc84c450dd4e4fd84932e09f1e4154cced22ce2026a2e949d26ceeca072a4d50`.
+Each contains the same core ARM64/x86-64 JNI byte identities as v1 below,
+uncompressed and 16KiB aligned at offsets 1,933,312 / 3,702,784. Native APK
+verifier, zipalign16KiB PASS; aapt2 dump permissions package-only both.
+Actual verifier rejects optional APK as default and vice versa. D8 Kotlin
+metadata rewrite warnings still observed (330 default, 5 optional with
+shared warmed transforms); minified/release compatibility not proven.
+No runtime AssetManager/model installation, recognition, real device,
+AVD, permissions, downloads, public distribution or API freeze. #25/#41
+remain open.
+
+## Historical v1 no-device proof
 
 Mac ARM64, Kotlin Toolchain0.15.0/Kotlin2.5.0, JDK21, pinned Android
 SDK36/NDK28.2.13676358; external network denied, no downloads. Current
