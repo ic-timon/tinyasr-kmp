@@ -56,7 +56,7 @@ Existing Native linker cache warnings nonfatal.
 
 Actual independent public JVM and Native Amper
 [sample](../../spikes/g3-03-lid/README.md) identical decisions (same
-G1-01 candidate list zh-Hans,en,yue):
+G1-01 candidate set, public order zh-Hans,en,yue vs C en,zh-Hans,yue):
 
 | Fixture | Frames | Default 0.5 decision | Confidence | PCM SHA256 |
 | --- | ---: | --- | ---: | --- |
