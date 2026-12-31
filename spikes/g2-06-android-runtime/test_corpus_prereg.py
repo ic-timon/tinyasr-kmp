@@ -6,6 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 import corpus_prereg as p
 
@@ -132,6 +133,70 @@ class CorpusPreregTest(unittest.TestCase):
             p.validate_manifest(manifest(a,row("three","holdout",src=s),sources=[source(),s]))
         b=row("two","holdout");b["sourceSplit"]="dev"
         with self.assertRaises(ValueError):p.validate_manifest(manifest(a,b))
+
+    def test_test_reserved_and_holdout_requires_calibration(self):
+        a=row("one");a["sourceSplit"]="test"
+        with self.assertRaises(ValueError):p.validate_manifest(manifest(a))
+        with self.assertRaises(ValueError):p.validate_manifest(manifest(a,row("two","holdout")))
+        with self.assertRaises(ValueError):p.validate_manifest(manifest(row("two","holdout")))
+        self.assertEqual(len(p.validate_manifest(manifest(row("one")))),1)
+
+    def test_empty_speech_reference_and_primary_denominator(self):
+        for field in ("rawReferenceSha256","sourceNormalizedSha256","scoringReferenceSha256"):
+            a=row("one")
+            a[field]=p.score_ref_sha("","en") if field=="scoringReferenceSha256" else h("")
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                p.validate_manifest(manifest(a))
+        for text in (""," !? "):
+            a=row("one")
+            a.update(rawReferenceSha256=h(text),sourceNormalizedSha256=h(text),
+                     scoringReferenceSha256=p.score_ref_sha(text,"en"))
+            with self.assertRaises(ValueError):p.draft_text_score(manifest(a),a["itemKey"],text,text,"x")
+        a=row("one")
+        with patch.object(p.quality,"metric_pair",return_value={"WER":{"referenceTokens":0}}):
+            with self.assertRaises(ValueError):
+                p.draft_text_score(manifest(a),a["itemKey"],"example one","example one","x")
+
+    def test_utf8_reference_domain_shared_across_distinct_rows(self):
+        a=row("one")
+        # Same row equality of raw and source-normalized UTF-8 is legitimate.
+        self.assertEqual(a["rawReferenceSha256"],a["sourceNormalizedSha256"])
+        self.assertEqual(len(p.validate_manifest(manifest(a))),1)
+        for partition in ("calibration","holdout"):
+            b=row("two",partition);b["sourceNormalizedSha256"]=a["rawReferenceSha256"]
+            with self.assertRaises(ValueError):p.validate_manifest(manifest(a,b))
+            b=row("two",partition);b["rawReferenceSha256"]=a["sourceNormalizedSha256"]
+            with self.assertRaises(ValueError):p.validate_manifest(manifest(a,b))
+
+    def test_selector_dedup_utf8_reference_fields(self):
+        candidates={}
+        for i,locale in enumerate(p.LANGS):
+            rows=[(100*i+j+1,10000*i+j+1,"raw "+str(100*i+j),"norm "+str(100*i+j),
+                   [64000,160000,320000][j//6]) for j in range(18)]
+            if locale=="en_us":
+                ident,file,raw,_,frames=rows[1]
+                rows[1]=(ident,file,raw,rows[0][2],frames)
+            candidates[locale]=p.parse_tsv(tsv(rows))
+        selection=p.candidate_selection(candidates,set(),per_bin=5)
+        all_hashes=set()
+        for r in selection:
+            keys={r["rawReferenceSha256"],r["sourceNormalizedSha256"]}
+            self.assertFalse(keys & all_hashes)
+            all_hashes.update(keys)
+        chosen={r["sentenceId"] for r in selection}
+        self.assertEqual(len({1,2}&chosen),1)
+
+    def test_canonical_metadata_source_alias_refused(self):
+        a=source();b=source("alias","other-domain")
+        b["metadataSha256"]=a["metadataSha256"]
+        for field,value in (("identityDomain","other-domain"),("licenseEvidenceSha256",h("conflict")),
+                            ("revision","b"*40)):
+            c=dict(b);c[field]=value
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                p.validate_manifest(manifest(row("one",src=a),row("two",src=c),sources=[a,c]))
+        distinct=source("distinct","other-domain")
+        self.assertEqual(len(p.validate_manifest(manifest(row("one",src=a),row("two",src=distinct),
+                                                        sources=[a,distinct]))),2)
 
     def test_no_speech_reference_not_faked(self):
         a=row("zero",language=None)

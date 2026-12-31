@@ -100,8 +100,9 @@ From existing exact dev metadata only, fixed deterministic selector
 locale order en, zh, yue; rank by SHA256 of canonical JSON
 (seed, locale, exact raw TSV row SHA); choose first four eligible
 distinct source sentence IDs per duration bin, one row per source
-sentence across the three languages and no duplicate raw/scoring
-text hashes. Exclude all three prior historical speech sentence IDs
+sentence across the three languages and no duplicate raw or
+source-normalized UTF-8 digest across distinct rows (same hash domain)
+or scoring text hashes. Exclude all three prior historical speech sentence IDs
 across languages. Total **36** unreviewed candidates, 12/language.
 No current holdout items or selection on ASR output. Source raw
 transcript remains in the existing metadata in scratch; metadata
@@ -222,13 +223,21 @@ Two **different** forms:
 
 Strict duplicate keys/unknown fields, immutable revision, content/
 item hashes, missing provenance or invented labels, restrictive
-license, and multiple conflicting source declarations rejected.
-Dedup exact audio/PCM/item hashes, speech raw/normalized/parallel
-text globally. Source group/speaker/session keys scoped to the same
-identity domain and no cross-partition overlap; no pseudo-disjoint
-claim when calibration or holdout lacks keys. Prospective holdout
-must be declared test split with complete source/group/rights/content/
-condition hashes, human-reviewed speech transcript and speaker/
+license, and duplicate canonical source metadata declarations
+(including a renamed source, conflicting identity domain, license
+or revision for the same metadata bytes) rejected.
+Dedup exact audio/PCM/item hashes and speech UTF-8 raw/source-normalized
+text globally in one hash domain across distinct rows (same-row raw
+and normalized may legitimately equal); scoring text and parallel
+group dedup remain separate. Reject known empty raw/source-normalized
+and empty scoring digest for speech. Source group/speaker/session keys
+scoped to the same identity domain and no cross-partition overlap;
+no pseudo-disjoint claim when calibration or holdout lacks keys.
+Prospective holdout requires a declared calibration partition and
+test split; calibration may only be dev/train/other, never test.
+This structural rule is not permission to acquire non-dev sources;
+the present FLEURS pilot is dev-only. Require complete
+source/group/rights/content/condition hashes, human-reviewed speech transcript and speaker/
 session/parallel keys in **both partitions**, one independently
 audited identity namespace (otherwise reject unknown cross-domain
 overlap). No-speech needs separate source group, condition and
@@ -247,7 +256,8 @@ key and missing metadata counts, explicitly NOT_VERIFIED and
 NOT_EVALUATED. No raw identity/transcript values. The draft local
 `draft_text_score` adapter requires calibration-only declared
 human-review/item rights/audio/PCM hashes, source raw and normalized
-reference hashes and recomputed scoring hash, reuses exact v1
+reference hashes and recomputed scoring hash, rejects empty punctuation-normalized
+speech or any zero primary reference-token denominator, reuses exact v1
 quality scoring; no holdout output, timing, run identity or
 formal acceptance from this text-only function. Synthetic tests
 do not qualify a new source or device.

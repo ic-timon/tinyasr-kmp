@@ -92,8 +92,9 @@ def candidate_selection(rows_by_locale,excluded_sentences,per_bin=4):
             candidates=[]
             for r in ordered:
                 score_sha=score_ref_sha(r["raw"],lang)
+                text_hashes={r["rawReferenceSha256"],r["sourceNormalizedSha256"]}
                 if (duration_bin(r["frames"])!=bucket or r["sentenceId"] in used
-                        or r["rawReferenceSha256"] in raw_seen or score_sha in score_seen
+                        or bool(text_hashes & raw_seen) or score_sha in score_seen
                         or not quality.tokens(r["raw"],"WER" if lang=="en" else "CER")):
                     continue
                 candidates.append({k:v for k,v in r.items() if k!="raw"}|{
@@ -103,7 +104,7 @@ def candidate_selection(rows_by_locale,excluded_sentences,per_bin=4):
                     "condition":"unmeasured","humanTiming":"NOT_MEASURED",
                     "partition":"calibration-candidate","rights":"PENDING_ITEM_REVIEW",
                     "referenceStatus":"SOURCE_SCRIPT_NOT_AUDIO_VERIFIED"})
-                used.add(r["sentenceId"]);raw_seen.add(r["rawReferenceSha256"]);score_seen.add(score_sha)
+                used.add(r["sentenceId"]);raw_seen.update(text_hashes);score_seen.add(score_sha)
                 if len(candidates)==per_bin:break
             require(len(candidates)==per_bin,"insufficient distinct candidates in "+locale+"/"+bucket)
             selected.extend(candidates)
@@ -178,13 +179,18 @@ def validate_manifest(manifest):
     require(type(manifest["schema"]) is int and manifest["schema"]==1 and
             manifest["kind"]=="DECLARED_PREREG_DRAFT_ONLY" and tagged(manifest["version"]),
             "invalid draft manifest")
-    sources={}
+    sources={};canonical_metadata=set()
     require(type(manifest["sources"]) is list and 0<len(manifest["sources"])<=32,"invalid sources")
     for source in manifest["sources"]:
         sc.exact_keys(source,SOURCE_KEYS)
         require(tagged(source["id"]) and source["id"] not in sources and immutable_revision(source["revision"]) and
                 tagged(source["identityDomain"]) and hexsha(source["metadataSha256"]) and
                 hexsha(source["licenseEvidenceSha256"]),"source revision/rights identity missing")
+        # One canonical metadata identity must have one source/rights/domain
+        # declaration, even when relabeled under another public source ID.
+        require(source["metadataSha256"] not in canonical_metadata,
+                "duplicate canonical metadata source declaration")
+        canonical_metadata.add(source["metadataSha256"])
         sources[source["id"]]=source
     seen={k:set() for k in ("itemKey","sourceItemSha256","audioSha256","pcmSha256")}
     # Group/identity/text isolation requires stable keys across entire
@@ -200,7 +206,8 @@ def validate_manifest(manifest):
                 and row["partition"] in ("calibration","holdout") and row["language"] in (*LANGS.values(),None)
                 and type(row["frames"]) is int and 0<row["frames"]<=9600000
                 and type(row["condition"]) is str and row["condition"] in CONDITIONS,"invalid item source/scope")
-        require(row["partition"]!="holdout" or row["sourceSplit"]=="test","holdout must be untouched declared test")
+        require((row["partition"]=="holdout")==(row["sourceSplit"]=="test"),
+                "test is reserved for untouched declared holdout, never calibration")
         require(all(row[k] is None or hexsha(row[k]) for k in HASH_KEYS)
                 and hexsha(row["sourceItemSha256"]),"invalid hash identity")
         require(row["audioLicense"] in (None,*LICENSES) and row["textLicense"] in (None,*LICENSES),
@@ -215,6 +222,10 @@ def validate_manifest(manifest):
         else:
             require(all(hexsha(row[k]) for k in ("rawReferenceSha256","sourceNormalizedSha256","scoringReferenceSha256",
                         "referenceEvidenceSha256")),"reference hash/evidence missing")
+        if row["language"] is not None and row["referenceKind"]!="missing":
+            require(row["rawReferenceSha256"]!=raw_sha("") and row["sourceNormalizedSha256"]!=raw_sha("")
+                    and row["scoringReferenceSha256"]!=score_ref_sha("",row["language"]),
+                    "speech reference cannot be empty or normalize to empty")
         require((row["timingKind"]=="missing")== (row["timingEvidenceSha256"] is None),
                 "missing timing evidence")
         require(row["language"] is not None or row["referenceKind"] in ("missing","synthetic-empty"),
@@ -230,23 +241,31 @@ def validate_manifest(manifest):
             if value is not None:
                 require(value not in seen[k],"duplicate item/content hash: "+k)
                 seen[k].add(value)
+        row_text_keys=set()
         for k in ("sourceGroupKey","parallelTextKey","speakerKey","sessionKey","rawReferenceSha256",
                   "sourceNormalizedSha256","scoringReferenceSha256"):
             value=row[k]
             if value is None or (row["language"] is None and k in
                 ("rawReferenceSha256","sourceNormalizedSha256","scoringReferenceSha256")):continue
+            # The raw/source-normalized fields are the SAME UTF-8 hash
+            # domain: an identical digest in different rows must not be
+            # disguised by swapping field names. Same row may contain both.
+            key_kind="referenceUtf8Sha256" if k in ("rawReferenceSha256","sourceNormalizedSha256") else k
             if row["language"] is not None and k in ("parallelTextKey","rawReferenceSha256",
                                                        "sourceNormalizedSha256","scoringReferenceSha256"):
-                require((k,value) not in speech_text_keys,"duplicate speech text/group: "+k)
-                speech_text_keys.add((k,value))
+                row_text_keys.add((key_kind,value))
             # Same defined identity namespace through calibration/holdout;
             # content and parallel group hashes checked globally.
             domain=src["identityDomain"] if k in ("speakerKey","sessionKey","sourceGroupKey") else "global"
-            key=(k,domain,value)
+            key=(key_kind,domain,value)
             require(split_keys.get(key,row["partition"])==row["partition"],"calibration/holdout overlap: "+k)
             split_keys[key]=row["partition"]
+        require(not (row_text_keys & speech_text_keys),"duplicate speech text/group across items")
+        speech_text_keys.update(row_text_keys)
         items[row["itemKey"]]=row
     if any(r["partition"]=="holdout" for r in items.values()):
+        require(any(r["partition"]=="calibration" for r in items.values()),
+                "holdout requires declared calibration partition for isolation")
         # Unknown identity in either partition cannot demonstrate isolation.
         # Distinct namespaces may hide the same participants: conservatively
         # require a single audited namespace for a proposed split here.
@@ -277,8 +296,11 @@ def draft_text_score(manifest,item_key,reference,source_normalized,hypothesis):
             raw_sha(source_normalized)==row["sourceNormalizedSha256"] and
             score_ref_sha(reference,row["language"])==row["scoringReferenceSha256"],
             "reference/scoring hash mismatch")
+    scores=quality.metric_pair(reference,hypothesis,row["language"])
+    primary=scores["WER" if row["language"]=="en" else "CER"]
+    require(primary["referenceTokens"]>0,"empty speech primary denominator")
     return dict(kind="DECLARED_CALIBRATION_TEXT_DIAGNOSTIC_ONLY",itemKey=item_key,
-                score=quality.metric_pair(reference,hypothesis,row["language"]),
+                score=scores,
                 timing="NOT_MEASURED",acceptance="NOT_EVALUATED")
 
 
