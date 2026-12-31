@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from packs import outside_checkout, stage
+from packs import outside_checkout, stage, PINS, OPTIONAL_PINS, descriptor, optional_revision, PIN, pom, VERSION
 
 
 class StagingGuardTest(unittest.TestCase):
@@ -24,6 +24,17 @@ class StagingGuardTest(unittest.TestCase):
                 self.assertFalse(dest.exists())
             outside_checkout(root / "safe-out")
             self.assertFalse((root / "safe-out").exists())
+
+    def test_v2_optional_paragraph_does_not_rebind_v1(self):
+        self.assertIn("tinypar.tpar.gz",PINS["common"][2])
+        self.assertNotIn("tinypar.tpar.gz",OPTIONAL_PINS["common"][2])
+        self.assertEqual(OPTIONAL_PINS["paragraph"][2],("tinypar.tpar.gz",))
+        for name in PINS:
+            self.assertNotEqual(optional_revision(name),f"{PIN}-{name}")
+            self.assertIn(optional_revision(name),descriptor(name))
+        self.assertNotIn("dependencies = listOf(CommonPack)",descriptor("paragraph"))
+        self.assertIn("tinyasr-model-common",pom("paragraph"))
+        self.assertEqual(VERSION,"0.0.2-local")
 
 
 if __name__ == "__main__":
