@@ -1,0 +1,35 @@
+product:
+  type: kmp/lib
+  platforms: [wasmJs]
+dependencies:
+  - org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0
+  - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2:
+      exported: true
+test-dependencies:
+  - org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2
+settings:
+  kotlin:
+    version: 2.5.0
+  jvm:
+    jdk:
+      version: 21
+      selectionMode: javaHome
+    release: 21
+  android:
+    namespace: io.github.ictimon.tinyasr
+    minSdk: 23
+    compileSdk: 36
+    targetSdk: 36
+    buildToolsVersion: "36.0.0"
+  publishing:
+    enabled: true
+    group: org.tinyasr.localweb
+    version: 0.0.1-development
+    pom:
+      licenses:
+        - name: Apache License, Version 2.0
+          url: https://www.apache.org/licenses/LICENSE-2.0
+
+repositories:
+  - url: mavenLocal
+    publish: true
