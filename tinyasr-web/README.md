@@ -87,3 +87,61 @@ later work (#35/#40). No microphone/permissions.
 This is a private trusted local sidecar; full Web SDK artifact metadata,
 verified model acquisition/permissions, platform lifecycle and
 release/reproducibility remain separate.
+
+## Optional browser model content cache (G5-03)
+
+Internal model-source adapter for later typed Kotlin model packs:
+`model-store.mjs` alongside the explicit sidecar above.
+
+```js
+const store = new BrowserModelStore({namespace: "my-app-models", persistence: "prefer"});
+const asr = await store.load(asrDescriptor, async () => hostSuppliedBlob);
+const vad = await store.load(vadDescriptor, async () => hostSuppliedVadBlob);
+const model = await transport.openModel(asr, vad); // transfers owned buffers
+// New Worker later: await store.load(asrDescriptor), no source if cached.
+await store.clear(); // explicit own-namespace contents only
+store.close();
+```
+
+Descriptor has safe flat name, decoded sizeBytes/SHA256 and optional
+gzip encoded sizeBytes/SHA256. Source is an explicit host callback
+returning immutable Blob/File or an owned ArrayBuffer (detached at
+admission). `BrowserModelSource.fromBlob` and `fromOwnedBytes` are
+convenience adapters. No URL interpretation/fetch. Source must
+itself bound any external acquisition before handing data to the SDK.
+The store checks supplied size before allocating, hashes encoded gzip
+and bounded decoded output, verifies decoded size/SHA; gzip uses
+browser DecompressionStream and secure-context SHA-256. Fixed encoded
+pin means no assumption about arbitrary untrusted unpinned gzip.
+Encoded and decoded each <=64MiB; actual browser engine/allocator
+overhead not a zero-copy promise.
+
+Persistent optional IndexedDB stores immutable verified decoded Blob
+under decoded SHA, independently of source/pack name. A hot hit checks
+size and SHA again and supplies one fresh owned buffer to Worker
+transfer, no perpetual secondary in-JS model copy. A decoded cache hit
+does not assert that the specified gzip source was fetched again.
+Cold decoded Blob avoids an extra Blob snapshot; cold gzip or owned
+buffer may make one snapshot for persistent cache. Worker independently
+verifies transfer and uses fresh linear-memory views after allocations.
+Per-store one operation, no unbounded request queue; cap default256MiB,
+up to512MiB and 128 cached records per namespace (only metadata/Blob
+references inspected for capacity, not whole model bytes). Cap reached
+returns verified uncached data, never silently evicts unrelated entries.
+Persistence `prefer` falls back explicitly to memoryless operation if
+browser storage unavailable, `required` requires storage capability
+(no automatic fallback), `none` disables storage. Even required
+capability does not override a configured content capacity; check the
+result's `cache: hit|stored|uncached` and `capability`. Each uncached
+load requires its own explicit source; no hidden in-memory cache.
+
+A corrupt cache hit evicts only its own SHA entry (does not delete
+newly replaced token from another store) and rejects this load **even
+if** source offered. Subsequent explicit source call can repair.
+`clear` deletes only the selected own namespace's blob store, not
+origin storage or other namespaces. Independent tabs may subsequently
+perform other explicit writes; no cross-tab deduplicated scheduling or
+hostile origin threat model. Close releases this DB handle, no cached
+model byte arrays retained by the store. Worker release does not
+promise Wasm linear memory shrink; internal stats report current
+pages/handle counts without native handles.
