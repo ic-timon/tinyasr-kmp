@@ -30,7 +30,10 @@ matrix. It verifies real model info, ordered by-call request/response,
 actual timed native packets, finish and file drain until null, PCM
 copy vs ownership transfer, main-thread interval continues during
 Worker inference, ordinary invalid hash/PCM/handle/state errors
-without poisoning valid Worker reuse, child-before-parent, cooperative
+without poisoning valid Worker reuse, ten total model/task handles
+enforced before further model hashing or task creation, FILE push and
+finish rejected until next-to-null drain (then unlimited valid repeated
+chunks), child-before-parent, cooperative
 cancel, repeat close, immediate hard termination of a pending init,
 separate actual Worker startup failure and silent Worker timeout.
 Hard termination is not a cooperative stop of an admitted native call.

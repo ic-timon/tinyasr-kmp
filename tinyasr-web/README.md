@@ -55,7 +55,9 @@ later work (#35/#40). No microphone/permissions.
   and dealloc are entirely Worker-owned; returned JSON strings copied
   immediately before any next native call, bounded 4MiB UTF-8.
 - LIVE push/finish return native JSON event packets. FILE push does
-  not return text; call next until null while running, finish exactly
+  not return text; every FILE push must be followed by next until null
+  before another push or finish is admitted (prevents unbounded upstream
+  pending audio without imposing a valid-duration cap). Finish exactly
   once, then next until null+drained; packets are copied verbatim,
   retaining native commit/partial/replace/EOU and join/time semantics
   for the later common parser, not new ASR semantics. Stale/wrong-kind

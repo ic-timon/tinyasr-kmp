@@ -44,6 +44,12 @@ async function main() {
     await rejected(client.create(99,"live","en"),"protocol");
     const model=await openedPromise;
     require(asr.bytes.byteLength===0 && vad.bytes.byteLength===0 && model.languages.includes("en") && model.chunkMs===320,"model open");
+    const slots=[];
+    for(let i=0;i<9;i++) slots.push((await client.create(model.handle,"file","en")).handle);
+    await rejected(client.openModel({bytes:new ArrayBuffer(1),sha256:"0".repeat(64)},
+                                     {bytes:new ArrayBuffer(1),sha256:"0".repeat(64)}),"protocol");
+    await rejected(client.create(model.handle,"file","en"),"protocol");
+    for(const slot of slots) await client.cancel(slot);
     const live=(await client.create(model.handle,"live","en")).handle;
     await rejected(client.release(model.handle),"protocol");
     await rejected(client.push(live,new Float32Array([NaN])),"protocol");
@@ -84,6 +90,10 @@ async function main() {
     for(let p=0;p<pcm.length;p+=1600) {
         const result=await client.push(file,pcm.slice(p,Math.min(p+1600,pcm.length)),{transfer:true});
         require(result.packet===null,"file push returned event");
+        if(p===0) {
+            await rejected(client.push(file,new Float32Array(1600)),"protocol");
+            await rejected(client.finish(file),"protocol");
+        }
         await drain();
     }
     await client.finish(file);
@@ -120,6 +130,6 @@ async function main() {
     return {abi:init.abi, languages:model.languages, chunkMs:model.chunkMs,
         live:{events,units:confirmed.length,text:rendered(confirmed),heartbeat:liveHeartbeat},
         file:{units:words.length,text:rendered(words)},copyTransfer:true,ordinaryErrorRecovery:true,
-        cooperativeCancel:true,gracefulClose:true,hardTermination:true,workerStartupFailure:true,silentTerminationTimeout:true};
+        cooperativeCancel:true,gracefulClose:true,hardTermination:true,workerStartupFailure:true,silentTerminationTimeout:true,handleCap:true,fileDrainAdmission:true};
 }
 main().then(value=>globalThis.workerSmoke={ok:true,value},e=>globalThis.workerSmoke={ok:false,error:String(e)});

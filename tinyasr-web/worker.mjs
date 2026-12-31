@@ -113,7 +113,7 @@ async function dispatch(op, data) {
     }
     requireProtocol(!!api, "worker not initialized");
     if (op === "openModel") {
-        requireProtocol([...handles.values()].filter(h => h.kind === "model").length < 2, "model limit");
+        requireProtocol(handles.size < 10 && [...handles.values()].filter(h => h.kind === "model").length < 2, "model or handle limit");
         const asr = await checkedBlob(data.asr), vad = await checkedBlob(data.vad);
         requireProtocol(asr.length + vad.length <= MAX_BLOB, "model byte budget exceeded");
         const p = allocated(asr, (a, an) => allocated(vad, (v, vn) =>
@@ -143,11 +143,12 @@ async function dispatch(op, data) {
             ? api.tinyasr_session_new(m.pointer,l,api.tinyasr_clock(),data.beam,0,err,n)
             : api.tinyasr_file_new(m.pointer,l,data.beam,err,n)));
         const h = id();
-        handles.set(h, {kind:data.mode, pointer:p, owner:data.model, finished:false, drained:false});
+        handles.set(h, {kind:data.mode, pointer:p, owner:data.model, finished:false, drained:false, needsDrain:false});
         return {handle:h};
     }
     if (op === "push") {
         const h = task(data.handle);
+        requireProtocol(h.kind !== "file" || !h.needsDrain, "file push requires prior next-until-null");
         requireProtocol(data.pcm instanceof Float32Array && data.pcm.buffer instanceof ArrayBuffer &&
             data.pcm.length > 0 && data.pcm.length <= MAX_PCM, "invalid PCM block");
         for (const value of data.pcm) requireProtocol(Number.isFinite(value) && value >= -1 && value <= 1, "invalid PCM sample");
@@ -155,6 +156,7 @@ async function dispatch(op, data) {
         const packet = allocated(bytes, p => {
             if (h.kind === "live") return text(api.tinyasr_session_push(h.pointer,p,data.pcm.length));
             api.tinyasr_file_push(h.pointer,p,data.pcm.length);
+            h.needsDrain = true;
             return null;
         });
         return {packet};
@@ -163,11 +165,15 @@ async function dispatch(op, data) {
         const h = task(data.handle, true);
         requireProtocol(h.kind === "file" && !h.drained, "invalid file drain state");
         const packet = text(api.tinyasr_file_next(h.pointer));
-        if (h.finished && packet === null) h.drained = true;
+        if (packet === null) {
+            if (h.finished) h.drained = true;
+            else h.needsDrain = false;
+        }
         return {packet, drained:h.drained};
     }
     if (op === "finish") {
         const h = task(data.handle);
+        requireProtocol(h.kind !== "file" || !h.needsDrain, "file finish requires prior next-until-null");
         const packet = h.kind === "live" ? text(api.tinyasr_session_finish(h.pointer)) : (api.tinyasr_file_finish(h.pointer), null);
         h.finished = true;
         return {packet};

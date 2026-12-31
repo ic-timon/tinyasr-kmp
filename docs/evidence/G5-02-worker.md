@@ -35,7 +35,7 @@ units through finish+drain until null. Both rendered:
 “Although free people were inside the house when the car impacted it,
 none of them were hurt.” This is recorded real limited fixture output,
 not a quality gate, no cross-host parity claim. Main-thread interval
-ran 508 callbacks during actual LIVE Worker work (observation only,
+ran 542 callbacks during actual LIVE Worker work (observation only,
 not latency guarantee). Both ordinary native/JS failures and Worker
 lifecycle verified: bad hash, invalid PCM and wrong handles recover;
 bounded one request, copy preserves caller buffer and explicit transfer
@@ -46,6 +46,14 @@ separate actual Worker startup failure; inert Worker closes silently,
 configurable client timeout rejects and prevents reuse. Production
 fatal RuntimeError path is designed to abandon realm without further
 native calls; no actual TinyASR trap deliberately induced or claimed.
+
+Independent review correction: actual model+9 empty FILE tasks filled the
+ten-handle cap; both additional model open (before model hashing) and
+additional task creation rejected without mutating the existing handles.
+After the first actual FILE push, a second push and premature finish
+were rejected until next returned null; correct draining then recognized
+the complete same fixture and finished/drained normally. Cancel/release
+remain available for cleanup without draining.
 
 No public Kotlin facade/Browser ModelStore, LID/Auto/context/TinyPar,
 Worker asset distribution or formal Web acceptance. #33 partial
