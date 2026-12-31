@@ -32,7 +32,7 @@ rules, including first listed same-sounding variant. Unsupported candidates
 NO_SUPPORTED_CANDIDATE without attempting input or silently dropping a code.
 An actual returned more-exact class is preserved. Probabilities are conditional
 on candidates, not calibrated certainty; initial configurable threshold 0.5
-is unchanged. No Auto-transcribe/fallback selection in this slice.
+is unchanged. For Auto-transcribe/fallback selection see the [Auto task flow](../g3-04-auto/README.md).
 
 Standalone detection claims one PCM source attempt and checks contiguous
 bounded frames. The provisional native prefix cap is 479,744 real frames

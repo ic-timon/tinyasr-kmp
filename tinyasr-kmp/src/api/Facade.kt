@@ -23,9 +23,10 @@ internal class Source private constructor(internal val input: PcmInput) : PcmSou
             catch (e: PcmFailure) { throw pcmError(e) }
         fun singleUse(chunks: Flow<PcmChunk>) = Source(PcmInput.singleUse(chunks = chunks.map { it.snapshot }))
         fun replayable(chunks: () -> Flow<PcmChunk>) = Source(PcmInput.replayable { chunks().map { it.snapshot } })
+        internal fun wrap(input: PcmInput) = Source(input)
     }
 }
-private fun pcmError(e: PcmFailure): AsrException =
+internal fun pcmError(e: PcmFailure): AsrException =
     if (e.kind == PcmFailureKind.CONSUMED) AsrException.InputConsumed()
     else AsrException.InvalidInput(e.message ?: "invalid PCM")
 
@@ -46,7 +47,7 @@ private fun roles(config: TinyAsrConfig): LocalRoles {
         paths["vad"] ?: throw AsrException.ModelUnavailable("vad role required"), paths["paragraph"], paths["lid"])
 }
 
-private fun transportError(e: TransportFailure): AsrException = when (e.kind) {
+internal fun transportError(e: TransportFailure): AsrException = when (e.kind) {
     TransportFailureKind.UNSUPPORTED -> AsrException.Unsupported(e.message ?: "unsupported backend")
     TransportFailureKind.INVALID_REQUEST -> AsrException.InvalidInput(e.message ?: "invalid request")
     TransportFailureKind.PROTOCOL, TransportFailureKind.RESOURCE_LIMIT -> AsrException.Protocol(e.message ?: "native protocol failure")
@@ -111,18 +112,21 @@ private class PublicUnits(private val history: UnitHistory) : AbstractList<Timed
     override fun iterator(): Iterator<TimedText> = history.asSequence().map { it.publicUnit() }.iterator()
 }
 
-private class PublicUpdate(private val snapshot: RecognitionSnapshot, override val language: LanguageCode) : RecognitionUpdate {
+internal class PublicUpdate(
+    private val snapshot: RecognitionSnapshot,
+    override val language: LanguageCode?,
+    override val languageDetection: LanguageDetection? = null,
+) : RecognitionUpdate {
     override val revision get() = snapshot.revision
     override val confirmed: List<TimedText> = PublicUnits(snapshot.confirmed)
     override val draft: List<TimedText> = PublicUnits(snapshot.draft)
     override val text get() = snapshot.text
-    override val languageDetection: LanguageDetection? = null
     override val endOfUtterances = snapshot.endOfUtterances.map { EndOfUtterance(it.at, it.probability) }
     override val completion = snapshot.completion?.let { if (it == RecognitionCompletion.SPEECH) Completion.SPEECH else Completion.NO_SPEECH }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-private class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo) : TinyAsr {
+internal class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo) : TinyAsr {
     private val transport = model.transport
     private val lidClasses = model.lidClasses.toList()
     private val owner = SessionOwner(transport, model.dispose)
@@ -135,15 +139,49 @@ private class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo
         if (code.value !in info.languages) throw AsrException.Unsupported("language not present in local model")
         return code
     }
-    private fun source(audio: AudioInput): PcmInput {
-        if (audio.format != PcmFormat()) throw AsrException.InvalidInput("core requires 16 kHz mono Float32")
-        return (audio as? Source)?.input ?: throw AsrException.Unsupported("use a PcmSource factory for this SDK increment")
-    }
-    private suspend fun ingest(audio: AudioInput, code: LanguageCode, mode: TransportMode, beamWidth: Int?, packet: suspend (TransportRead) -> Unit) {
-        try { ingestPcm(owner, TransportRequest(mode, code.value, beamWidth), info, source(audio), packet) }
+    private suspend fun ingest(input: PcmInput, code: LanguageCode, mode: TransportMode, beamWidth: Int?, packet: suspend (TransportRead) -> Unit) {
+        try { ingestPcm(owner, TransportRequest(mode, code.value, beamWidth), info, input, packet) }
         catch (e: PcmFailure) { throw pcmError(e) }
         catch (e: LifecycleViolation) { if (closed.value || e.message == "owner closing") throw AsrException.Closed() else throw AsrException.Protocol("invalid scoped lifecycle") }
         catch (e: TransportFailure) { throw transportError(e) }
+    }
+
+    /** Shared by single-pack and explicit catalog selection. Catalog outer
+     * lease owns source lifetime; this instance owns admitted LID calls. */
+    internal suspend fun <T> autoInput(
+        input: PcmInput, language: Language.Auto, available: Set<LanguageCode>,
+        prefixLimit: Int,
+        block: suspend (TaskLanguage, PcmInput?) -> T,
+    ): T {
+        active()
+        if (!info.supportsLid) throw AsrException.Unsupported("LID model unavailable")
+        checkFallback(language, available)
+        val options = language.detection
+        val plan = if (options.candidates.any { it !in available }) null
+            else lidPlan(available.map { it.value }, info.supportsLid, lidClasses, options)
+        if (plan == null)
+            return block(resolveAuto(noSupportedCandidate(), language.fallback, available), input)
+        return try {
+            withLidReplay(input, prefixLimit) { prefix, replay ->
+                val decision = owner.withCollection {
+                    classifyLid(transport, plan, prefix, options.minimumConfidence)
+                }
+                val selected = resolveAuto(decision, language.fallback, available)
+                block(selected, if (selected.code == null) null else replay)
+            }
+        } catch (e: PcmFailure) { throw pcmError(e) }
+        catch (e: LifecycleViolation) {
+            if (closed.value || e.message == "owner closing") throw AsrException.Closed()
+            throw AsrException.Protocol("invalid scoped lifecycle")
+        }
+        catch (e: TransportFailure) { throw transportError(e) }
+    }
+
+    private suspend fun <T> taskInput(
+        audio: AudioInput, language: Language, prefixLimit: Int, block: suspend (TaskLanguage, PcmInput?) -> T,
+    ): T = when (language) {
+        is Language.Exact -> block(TaskLanguage(exact(language)), sourceInput(audio))
+        is Language.Auto -> autoInput(sourceInput(audio), language, capabilities.availableLanguages, prefixLimit, block)
     }
 
     private fun <T> collection(producer: suspend ProducerScope<T>.() -> Unit): Flow<T> = flow {
@@ -159,48 +197,44 @@ private class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo
     }
 
     override fun transcribeChunks(audio: PcmSource, language: Language, options: TranscriptionOptions): Flow<TranscriptChunk> = collection {
-        val code = exact(language)
-        var speech = false
-        ingest(audio, code, TransportMode.FILE, options.beamWidth) { packet ->
-            val units = (packet as TransportRead.FileUnits).units
-            if (units.isNotEmpty()) {
-                speech = true
-                send(TranscriptChunk.Text(units.map { it.publicUnit() }))
+        validateBeamWidth(options.beamWidth)
+        taskInput(audio, language, LID_PREFIX_FRAMES) { selected, input ->
+            var speech = false
+            val code = selected.code
+            if (code != null) ingest(checkNotNull(input), code, TransportMode.FILE, options.beamWidth) { packet ->
+                val units = (packet as TransportRead.FileUnits).units
+                if (units.isNotEmpty()) {
+                    speech = true
+                    send(TranscriptChunk.Text(units.map { it.publicUnit() }))
+                }
             }
+            send(TranscriptChunk.Completed(code, if (speech) Completion.SPEECH else Completion.NO_SPEECH, selected.detection))
         }
-        send(TranscriptChunk.Completed(code, if (speech) Completion.SPEECH else Completion.NO_SPEECH))
     }
 
-    override suspend fun transcribe(audio: PcmSource, language: Language, options: TranscriptionOptions): Transcript {
-        val units = mutableListOf<TimedText>()
-        var completed: TranscriptChunk.Completed? = null
-        transcribeChunks(audio, language, options).collect {
-            when (it) {
-                is TranscriptChunk.Text -> units.addAll(it.units)
-                is TranscriptChunk.Completed -> completed = it
-            }
-        }
-        val result = checkNotNull(completed)
-        val snapshot = units.toList()
-        return Transcript(render(snapshot), snapshot, result.language, result.completion)
-    }
+    override suspend fun transcribe(audio: PcmSource, language: Language, options: TranscriptionOptions): Transcript =
+        collectTranscript(transcribeChunks(audio, language, options))
 
     override fun recognize(audio: AudioInput, language: Language, options: StreamingOptions): Flow<RecognitionUpdate> = collection {
-        val code = exact(language)
-        val reducer = RecognitionReducer()
-        var speech = false
-        ingest(audio, code, TransportMode.LIVE, options.beamWidth) { packet ->
-            for (update in reducer.acceptEvents((packet as TransportRead.LiveEvents).events)) {
-                speech = update.confirmed.isNotEmpty()
-                send(PublicUpdate(update, code))
+        validateBeamWidth(options.beamWidth)
+        taskInput(audio, language, AUTO_LIVE_PREFIX_FRAMES) { selected, input ->
+            val reducer = RecognitionReducer()
+            val code = selected.code
+            var speech = false
+            if (code != null) ingest(checkNotNull(input), code, TransportMode.LIVE, options.beamWidth) { packet ->
+                for (update in reducer.acceptEvents((packet as TransportRead.LiveEvents).events)) {
+                    speech = update.confirmed.isNotEmpty()
+                    send(PublicUpdate(update, code, selected.detection))
+                }
             }
+            send(PublicUpdate(reducer.finish(if (speech) RecognitionCompletion.SPEECH else RecognitionCompletion.NO_SPEECH),
+                code, selected.detection))
         }
-        send(PublicUpdate(reducer.finish(if (speech) RecognitionCompletion.SPEECH else RecognitionCompletion.NO_SPEECH), code))
     }
 
     override suspend fun detectLanguage(audio: PcmSource, options: LanguageDetectionOptions): LanguageDetection {
         active()
-        try { return detectLid(owner, transport, info, lidClasses, source(audio), options) }
+        try { return detectLid(owner, transport, info, lidClasses, sourceInput(audio), options) }
         catch (e: PcmFailure) { throw pcmError(e) }
         catch (e: LifecycleViolation) {
             if (closed.value || e.message == "owner closing") throw AsrException.Closed()
@@ -215,3 +249,51 @@ private class LocalTinyAsr(model: PlatformModel, private val info: TransportInfo
         catch (e: TransportFailure) { closed.value = true; throw transportError(e) }
     }
 }
+
+// Validate public task options before claiming PCM or selecting a language;
+// Auto no-speech must not bypass the same native request bounds.
+internal fun validateBeamWidth(beamWidth: Int?) {
+    if (beamWidth != null && beamWidth !in 0..64)
+        throw AsrException.InvalidInput("beam width must be in 0..64")
+}
+
+internal fun sourceInput(audio: AudioInput): PcmInput {
+    if (audio.format != PcmFormat()) throw AsrException.InvalidInput("core requires 16 kHz mono Float32")
+    return (audio as? Source)?.input ?: throw AsrException.Unsupported("use a PcmSource factory for this SDK increment")
+}
+
+internal suspend fun collectTranscript(chunks: Flow<TranscriptChunk>): Transcript {
+    val units = mutableListOf<TimedText>()
+    var completed: TranscriptChunk.Completed? = null
+    chunks.collect {
+        when (it) {
+            is TranscriptChunk.Text -> units.addAll(it.units)
+            is TranscriptChunk.Completed -> completed = it
+        }
+    }
+    val result = checkNotNull(completed)
+    val snapshot = units.toList()
+    return Transcript(render(snapshot), snapshot, result.language, result.completion, result.languageDetection)
+}
+
+internal data class TaskLanguage(val code: LanguageCode?, val detection: LanguageDetection? = null)
+
+internal fun checkFallback(language: Language.Auto, available: Set<LanguageCode>) {
+    if (language.fallback != null && language.fallback !in available)
+        throw AsrException.Unsupported("fallback language not installed")
+}
+
+internal fun resolveAuto(
+    detection: LanguageDetection, fallback: LanguageCode?, available: Set<LanguageCode>,
+): TaskLanguage {
+    val decision = if (detection is LanguageDetection.Detected && detection.language !in available)
+        LanguageDetection.Uncertain(UncertaintyReason.NO_SUPPORTED_CANDIDATE, detection.language,
+            detection.confidence, detection.examinedFrames) else detection
+    return when (decision) {
+        is LanguageDetection.Detected -> TaskLanguage(decision.language, decision)
+        is LanguageDetection.NoSpeech -> TaskLanguage(null, decision)
+        is LanguageDetection.Uncertain -> TaskLanguage(fallback ?: throw AsrException.LanguageUncertain(decision), decision)
+    }
+}
+
+internal const val AUTO_LIVE_PREFIX_FRAMES = 128_000

@@ -17,7 +17,7 @@ private class LeaseContext(val owners: List<SessionOwner>) :
  *  unrelated siblings. Dispose callback is an internal future resource seam.
  */
 internal class SessionOwner(
-    private val transport: RecognitionTransport,
+    private val transport: RecognitionTransport? = null,
     private val dispose: suspend () -> Unit = {},
 ) {
     private class Lease(val job: Job, val collection: Boolean = false) {
@@ -47,7 +47,7 @@ internal class SessionOwner(
                 // Assign inside the shield: cancellation at return must not
                 // lose a newly created native resource.
                 withContext(NonCancellable) {
-                    val raw = transport.create(request)
+                    val raw = checkNotNull(transport) { "session transport unavailable" }.create(request)
                     acquired = raw
                     val managed = ManagedSession(raw)
                     session = managed

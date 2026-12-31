@@ -84,7 +84,8 @@ fun main(args: Array<String>) = runBlocking {
         // Existing exact ASR route unchanged; Auto is still unavailable.
         val transcript = asr.transcribe(PcmSource.fromSamples(samples.getValue("en")), Language.English)
         check(transcript.completion == Completion.SPEECH && transcript.text.isNotBlank())
-        check(runCatching { asr.transcribe(PcmSource.fromSamples(samples.getValue("en")), Language.auto()) }.exceptionOrNull() is AsrException.Unsupported)
+        val auto = asr.transcribe(PcmSource.fromSamples(samples.getValue("en")), Language.auto())
+        check(auto.units == transcript.units && auto.languageDetection is LanguageDetection.Detected)
     }
     val owner = openTinyAsr(installed)
     val entered = CompletableDeferred<Unit>()
