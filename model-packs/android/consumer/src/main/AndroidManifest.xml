@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Compile-only sample: deliberately no permissions, activity,
+         receiver, service or launchable component. Real host owns them. -->
+    <application android:label="TinyASR Android model pack compile sample" android:allowBackup="false" />
+</manifest>
