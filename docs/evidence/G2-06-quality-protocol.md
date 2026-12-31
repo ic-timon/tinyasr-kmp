@@ -1,5 +1,7 @@
 # G2-06: draft quantified cross-platform quality protocol (#19)
 
+**Superseded active scope (2026-12-31 14:30 UTC+08):** owner directs SDK regression using a small existing fixture set, not expanded ASR corpus/threshold calibration as a development or release gate. Historical results and this optional diagnostic proposal remain available, not required acquisition or acceptance. #19 real physical arm64/x86_64 and full strict same-device C/JNI still required.
+
 **Owner direction, not thresholds or acceptance.** Timon selected
 “同设备严格一致，跨平台独立量化验收（推荐）” on 2026-12-31 13:46
 (UTC+08). The agreed distinction is full same-device independent C

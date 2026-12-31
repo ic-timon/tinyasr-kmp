@@ -165,6 +165,11 @@ def common_graph(project, source):
     # JVM declaration, not a fabricated transport or copied JNI implementation.
     new_dir(module / "src@jvm")
     shutil.copy2(source / "tinyasr-kmp/src@jvm/BootstrapTarget.kt", module / "src@jvm")
+    # Model-free common graph deliberately does not package/load native
+    # runtime. Explicit unsupported actual is generated only in scratch.
+    write_new(module / "src@jvm/NoRuntime.kt",
+              "package tinyasr\ninternal actual fun openLocalModel(roles: LocalRoles): PlatformModel = "
+              "throw AsrException.Unsupported(\"model-free common test projection\")\n")
     original = (source / "tinyasr-kmp/module.yaml").read_text()
     deps = re.search(r"^dependencies:\n(?:  .*\n)+test-dependencies:\n(?:  .*\n)+", original, re.M)
     need(deps, "common dependency schema changed: review projection")

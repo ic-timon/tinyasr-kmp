@@ -22,7 +22,7 @@ G8 不后置：G1 PCM 合同冻结后先实现 G8-01/02，随后按相应目标�
 
 - **M0 / engineering baseline**：G0 完成；不发布。
 - **v0.1.0-alpha.1 / vertical slice**：G1+G2；真实 PCM → 公开 API → 原生推理 → 独立应用，先做 Mac ARM64 JVM，再 Native/Android。
-- **v0.1.0**：G3 完成；Mac ARM64 JVM/Native 与 Android 独立消费、对应 G8 录音/权限验收（或明确不提供该录音产物）、G6 对应产物/CI/许可证/文档验证。 Mac 验收采用维护者批准的固定本机 ARM64 环境，实际编译、归档认证、工件和推理标准不变；GitHub Hosted Mac 是独立后续 CI 目标（仍阻塞，不阻碍本机已验证开发），不能借此替代 Native、公开独立消费、Android 物理 arm64/真实 x86_64 模拟器/严格 parity 或其他平台、录音与发行关口。见 [G6-01 决策与证据](docs/evidence/G6-01.md#owner-approved-v01-local-mac-baseline)。
+- **v0.1.0**：G3 完成；Mac ARM64 JVM/Native 与 Android 独立消费、对应 G8 录音/权限验收（或明确不提供该录音产物）、G6 对应产物/CI/许可证/文档验证。 Mac 验收采用维护者批准的固定本机 ARM64 环境，实际编译、归档认证、工件和推理标准不变；GitHub Hosted Mac 是独立后续 CI 目标（仍阻塞，不阻碍本机已验证开发），不能借此替代 Native、公开独立消费、Android 物理 arm64/真实 x86_64 模拟器/同设备 C-JNI 严格一致 或其他平台、录音与发行关口。见 [G6-01 决策与证据](docs/evidence/G6-01.md#owner-approved-v01-local-mac-baseline)。
 - **v0.2.0**：G4，iOS、Linux、Windows 逐端扩充；只有 P4/P5 真实通过的 core/audio capability 进入发布矩阵。实验/缺硬件目标独立报阻塞。
 - **v0.3.0**：G5，浏览器单线程 SIMD Worker 基线，录音作为独立可验证能力；高级 SIMD/多线程按实测取舍。
 - **v1.0.0-rc.1 → v1.0.0**：声明的全部稳定平台通过完整 P4/P5、权限/长期稳定、API 兼容与独立发布消费，未达标目标不列稳定。
@@ -41,3 +41,5 @@ G8 不后置：G1 PCM 合同冻结后先实现 G8-01/02，随后按相应目标�
 6. 版本候选通过 release checklist 后另行确认 tag、GitHub Release 和 Maven Central 发布，禁止自动公开发布。
 
 进度只认已验收的关闭工单（GitHub milestone 跨阶段不等于某版本已发布）。验收证据见 [CONTRIBUTING](CONTRIBUTING.md)。具体依赖在每个 issue；多平台合并工单可逐端标记证据，不满足全范围则保持打开，已验证子集可进入对应版本候选。
+
+2026-12-31 14:30 UTC+08 维护者决定以 SDK 回归为重点：有限现有语料即可，不把先前大规模 ASR 标定/跨平台量化阈值作为发布门槛。#22 Mac 独立公开样例先行，Android 真机与对应消费仍需验收，完整工单保持打开。
