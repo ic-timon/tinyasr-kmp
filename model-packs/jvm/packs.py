@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Prepare opt-in JVM binding modules and stage verified local-only pack JARs.
+
+Never downloads or publishes. Runs outside the default SDK graph, using an
+existing pinned model directory and an already-built isolated SDK leaf.
+"""
+import argparse
+import gzip
+import hashlib
+import json
+import shutil
+import stat
+import zipfile
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+ROOT = Path(__file__).resolve().parents[2]
+GROUP = "org.tinyasr.localpacks"
+VERSION = "0.0.1-local"
+CORE = ("org.tinyasr.g2check", "tinyasr-kmp-jvm", "0.0.1-g2-07")
+PINS = {
+    "common": ("CommonPack", (), ("silero_vad.onnx.gz", "tinylid.bin.gz", "tinypar.tpar.gz")),
+    "latin": ("LatinPack", ("en", "es", "it", "pt"), ("en-es-it-pt.tzf.gz",)),
+    "mandarin": ("MandarinPack", ("zh-Hans", "zh-Hant"), ("zh.tzf.gz",)),
+    "cantonese": ("CantonesePack", ("yue",), ("yue.tzf.gz",)),
+}
+ROLES = {"asr": "ASR", "vad": "VAD", "lid": "LID", "paragraph": "PARAGRAPH"}
+LOCK = json.loads((ROOT / "upstream.lock").read_text())
+MODELS = LOCK["models"]
+PIN = MODELS["revision"]
+
+
+def pinned(name):
+    item = MODELS["runtime"]["models/" + name]
+    return item["hf_lfs"], item["verified_bytes"]["decoded"], ROLES[item["kind"]]
+
+
+def hash_stream(stream, limit):
+    size = 0
+    digest = hashlib.sha256()
+    while block := stream.read(65536):
+        size += len(block)
+        if size > limit:
+            raise ValueError("input exceeds pinned size")
+        digest.update(block)
+    return {"size": size, "sha256": digest.hexdigest()}
+
+
+def verify(path, pin, decoded=None):
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise ValueError("regular input required")
+    with path.open("rb") as stream:
+        actual = hash_stream(stream, pin["size"])
+    if actual != {k: pin[k] for k in ("size", "sha256")}:
+        raise ValueError(f"input pin differs: {path.name}")
+    if decoded:
+        with gzip.open(path, "rb") as stream:
+            if hash_stream(stream, decoded["size"]) != decoded:
+                raise ValueError(f"decoded pin differs: {path.name}")
+
+
+def descriptor(name):
+    symbol, languages, files = PINS[name]
+    records = []
+    for file in files:
+        compressed, decoded, role = pinned(file)
+        records.append(
+            f'    PackAsset(ModelRole.{role}, "{file}", {decoded["size"]}L, '
+            f'"{decoded["sha256"]}", ModelEncoding({compressed["size"]}L, "{compressed["sha256"]}")),')
+    codes = ", ".join(f'LanguageCode("{code}")' for code in languages)
+    dependency = "" if name == "common" else "    dependencies = listOf(CommonPack),\n"
+    return (f"package tinyasr.packs\n\nimport tinyasr.*\n\nprivate class {symbol}Anchor\n"
+            f"val {symbol}: ModelPack = ModelPack(\n"
+            f'    revision = "{PIN}-{name}",\n    languages = listOf({codes}),\n'
+            "    assets = listOf(\n" + "\n".join(records) + "\n    ),\n" + dependency +
+            f'    source = BundledModelSource.jar({symbol}Anchor::class.java, "{name}"),\n)\n')
+
+
+def prepare(output):
+    output.mkdir(mode=0o700)
+    for name, (symbol, _, _) in PINS.items():
+        module = output / name
+        (module / "src").mkdir(parents=True)
+        (module / "src" / f"{symbol}.kt").write_text(descriptor(name))
+        if name == "common":
+            shutil.copyfile(Path(__file__).with_name("BundleSource.kt"), module / "src/BundleSource.kt")
+        dep = "" if name == "common" else "  - ../common\n"
+        (module / "module.yaml").write_text(
+            "product: jvm/lib\nrepositories:\n  - url: mavenLocal\ndependencies:\n"
+            f"  - {':'.join(CORE)}\n  - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2\n" + dep +
+            "settings:\n  kotlin:\n    version: 2.5.0\n  jvm:\n    jdk:\n"
+            "      version: 21\n      selectionMode: javaHome\n    release: 21\n")
+    (output / "project.yaml").write_text("modules:\n" + "".join(f"  - {name}\n" for name in PINS))
+    shutil.copyfile(ROOT / "kotlin", output / "kotlin")
+    (output / "kotlin").chmod(0o755)
+
+
+def pom(name):
+    deps = [CORE]
+    if name != "common":
+        deps.append((GROUP, "tinyasr-model-common", VERSION))
+    dependency = "".join(f"<dependency><groupId>{escape(g)}</groupId><artifactId>{escape(a)}</artifactId>"
+                         f"<version>{escape(v)}</version></dependency>" for g, a, v in deps)
+    return ("<project><modelVersion>4.0.0</modelVersion>"
+            f"<groupId>{GROUP}</groupId><artifactId>tinyasr-model-{name}</artifactId>"
+            f"<version>{VERSION}</version><packaging>jar</packaging>"
+            f"<dependencies>{dependency}</dependencies></project>\n")
+
+
+def entry(archive, name, data):
+    info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+    info.external_attr = 0o100644 << 16
+    info.compress_type = zipfile.ZIP_STORED
+    archive.writestr(info, data)
+
+
+def outside_checkout(output):
+    # Reject both the spelling and physical destination before any pin read
+    # or mkdir. A Git worktree uses a .git file rather than a directory.
+    lexical = output.absolute()
+    physical = output.resolve()
+    if physical.is_relative_to(ROOT.resolve()):
+        raise ValueError("model pack staging must be outside the source checkout")
+    for path in (lexical, physical):
+        for ancestor in (path, *path.parents):
+            marker = ancestor / ".git"
+            try:
+                marker.lstat()
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            raise ValueError("model pack staging must be outside Git checkouts/worktrees")
+
+
+def stage(build, models, output):
+    outside_checkout(output)
+    # Verify all pins and notices before creating output.
+    licenses = ROOT / "docs/third-party/licenses"
+    verify(licenses / "tinyasr-models-Apache-2.0.txt", MODELS["license_file"])
+    for key, filename in (("silero-vad", "silero-vad-MIT.txt"), ("whisper", "whisper-MIT.txt")):
+        verify(licenses / filename, LOCK["external_licenses"][key]["license_file"])
+    for _, _, files in PINS.values():
+        for file in files:
+            compressed, decoded, _ = pinned(file)
+            verify(models / file, compressed, decoded)
+    output.mkdir(mode=0o700)
+    report = {}
+    for name, (symbol, _, files) in PINS.items():
+        raw = build / "tasks" / f"_{name}_jarJvm" / f"{name}-jvm.jar"
+        coord = output / GROUP.replace(".", "/") / f"tinyasr-model-{name}" / VERSION
+        coord.mkdir(parents=True)
+        stem = f"tinyasr-model-{name}-{VERSION}"
+        jar = coord / (stem + ".jar")
+        expected = {"META-INF/MANIFEST.MF", f"META-INF/{name}.kotlin_module",
+                    f"tinyasr/packs/{symbol}Anchor.class", f"tinyasr/packs/{symbol}Kt.class"}
+        if name == "common":
+            expected.update({"tinyasr/packs/BundledModelSource.class",
+                             "tinyasr/packs/BundledModelSource$jar$1$1.class"})
+        with zipfile.ZipFile(raw) as src, zipfile.ZipFile(jar, "x") as out:
+            seen = set()
+            for item in src.infolist():
+                filename = item.filename
+                if item.is_dir():
+                    continue
+                if filename in seen or filename not in expected:
+                    raise ValueError(f"unexpected binding entry: {filename}")
+                seen.add(filename)
+                if item.file_size > 65536:
+                    raise ValueError("oversized binding entry")
+                entry(out, filename, src.read(item))
+            if seen != expected:
+                raise ValueError("expected binding missing")
+            for file in files:
+                # Preserve the upstream gzip bytes; don't duplicate or re-encode.
+                info = zipfile.ZipInfo(f"tinyasr-models/{name}/{file}", (1980, 1, 1, 0, 0, 0))
+                info.external_attr = 0o100644 << 16
+                with out.open(info, "w") as dest, (models / file).open("rb") as source:
+                    shutil.copyfileobj(source, dest, 65536)
+            entry(out, "META-INF/tinyasr-models/LICENSE-SDK.txt", (ROOT / "LICENSE").read_bytes())
+            entry(out, "META-INF/tinyasr-models/LICENSE-models.txt", (licenses / "tinyasr-models-Apache-2.0.txt").read_bytes())
+            entry(out, "META-INF/tinyasr-models/NOTICE.md", (ROOT / "docs/third-party/NOTICE.md").read_bytes())
+            if name == "common":
+                for license in ("silero-vad-MIT.txt", "whisper-MIT.txt"):
+                    entry(out, "META-INF/tinyasr-models/" + license, (licenses / license).read_bytes())
+        # Check actual staged resource bytes (not merely input copies).
+        with zipfile.ZipFile(jar) as archive:
+            for file in files:
+                compressed, _, _ = pinned(file)
+                with archive.open(f"tinyasr-models/{name}/{file}") as resource:
+                    if hash_stream(resource, compressed["size"]) != {k: compressed[k] for k in ("size", "sha256")}:
+                        raise ValueError("staged resource pin differs")
+        (coord / (stem + ".pom")).write_text(pom(name))
+        with jar.open("rb") as stream:
+            report[name] = hash_stream(stream, jar.stat().st_size)
+        report[name]["payloadBytes"] = sum(pinned(f)[0]["size"] for f in files)
+        report[name]["revision"] = PIN
+    (output / "pack-receipt.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    print(json.dumps(report, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    pre = commands.add_parser("prepare")
+    pre.add_argument("--output", type=Path, required=True)
+    st = commands.add_parser("stage")
+    st.add_argument("--build", type=Path, required=True)
+    st.add_argument("--models", type=Path, required=True)
+    st.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if args.command == "prepare":
+        prepare(args.output)
+    else:
+        stage(args.build, args.models, args.output)

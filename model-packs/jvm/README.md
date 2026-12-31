@@ -1,0 +1,126 @@
+# Optional local JVM model pack artifacts
+
+These opt-in packs are **not** part of the default SDK build, ordinary core
+artifact, remote publication, or a release. This directory contains binding
+source and a staging tool, **no model weights**. It uses the exact selected
+Hugging Face model revision already locked and locally verified in
+`upstream.lock`. Do not stage inside any Git checkout/worktree or upload artifacts. The stage
+refuses both lexical and resolved physical destinations inside a checkout,
+including symlink aliases, before reading inputs or writing weights.
+
+## Developer usage
+
+For a private local locator, add only the desired language coordinates, e.g.:
+
+```yaml
+dependencies:
+  - org.tinyasr.localpacks:tinyasr-model-latin:0.0.1-local
+  - org.tinyasr.localpacks:tinyasr-model-mandarin:0.0.1-local
+```
+
+Each language pack includes one compressed ASR weight and its small generated
+typed binding. All have the **same single** transitive common pack (VAD, LID,
+TinyPar) and core SDK dependency. No common weights or core code are copied into
+the language JARs. To use Cantonese, add the corresponding coordinate and
+import `CantonesePack`. The names identify the exact pinned packs, not arbitrary
+language combinations or a promise of new model support.
+
+```kotlin
+import tinyasr.*
+import tinyasr.packs.LatinPack
+import tinyasr.packs.MandarinPack
+
+val installed = ModelStore(privateExistingDirectory)
+    .install(ModelSet.auto(LatinPack, MandarinPack))
+withTinyAsr(installed) { asr ->
+    asr.recognize(mic).collect { update -> /* render */ }
+}
+```
+
+Here `mic` is a previously host-authorized owned audio input. No automatic
+microphone request, network access, or manual model filenames/directories:
+only the host's private store directory. `ModelSet.auto` uses the explicit
+catalog; callers may still pass an exact language or configured Auto options.
+This first bundled implementation is JVM JAR only. Android packaged assets,
+Apple bundle resources, and Web assets are separate platform work. No public
+coordinates or frozen API are asserted. Profiles are not needed to select a
+subset; use these explicit language dependencies.
+
+## Reproducible private staging
+
+Take an already verified isolated SDK JVM locator from the
+[local staging procedure](../../spikes/g2-07-public-jvm/README.md) on the
+current SDK source, and the six existing **HF revision** gzip files (not
+alternate GitHub encodings) for en/es/it/pt, zh, yue, Silero, TinyLID, and TinyPar.
+Use a new private scratch root outside the repository and existing pinned
+isolated Toolchain 0.15.0, Kotlin 2.5.0, JDK21 and caches. No acquisition is done
+by this tool. Example from the repository:
+
+```sh
+python3 model-packs/jvm/packs.py prepare --output "$SCRATCH/modules"
+(cd "$SCRATCH/modules" && \
+  KOTLIN_CLI_JAVA_OPTIONS="-Duser.home=$SCRATCH/home -Dmaven.repo.local=$SDK_LOCATOR" \
+  ./kotlin --shared-cache-dir="$ISOLATED_KOTLIN_CACHE" build -p jvm \
+  --build-dir="$SCRATCH/build")
+python3 model-packs/jvm/packs.py stage --build "$SCRATCH/build" \
+  --models "$VERIFIED_HF_MODEL_DIRECTORY" --output "$SCRATCH/pack-repo"
+```
+
+Set the existing pinned isolated bootstrap/cache environment as in the SDK
+staging procedure; run with external network denied. The script builds no
+models: `prepare` generates four Kotlin/Amper binding modules from the
+checked-in lock. The separate `stage` validates compressed and decoded
+size/SHA256, exact binding JAR entry set, includes preserved license/notice
+sidecars and writes the six raw gzip members as ZIP_STORED entries in their
+individual JARs. It rechecks actual staged bytes and writes
+`pack-receipt.json` only after all four artifacts have passed. Never consume
+a failed stage or a partial output lacking that receipt; use a fresh scratch
+output. The tool trusts the exclusive local build tree and already reviewed
+compiler output, not arbitrary untrusted class files. The exact pinned
+TinyASR model Apache text is included; common also includes original Silero
+and Whisper MIT texts and applicable attribution inventory. No model
+redistribution approval is inferred.
+
+For the ordinary source-free consumer, merge the completed private pack
+locator and private SDK locator into a fresh scratch local Maven repo (copy
+only their actual coordinates; never user MavenLocal). Set that as
+`-Dmaven.repo.local`, copy [Usage.kt](Usage.kt) as `app/src/Main.kt` and the
+existing [PCM helper](../../spikes/g3-04-auto/platforms/JvmPcm.kt), add the two
+language dependencies above to a JVM app and use the existing pinned public
+fixture directory as its second argument (the first is a new empty physical
+store directory). No model paths/resources are supplied to the consumer.
+
+The generated descriptors refer to the exact model file sizes/hashes and
+common descriptor dependency. Their source reads only the anchor class's
+own local code-source JAR with `JarFile`, using an exact pack-specific member
+name; no classpath search, network or directory guessing. The SDK verifies
+the encoded and decoded streams through existing bounded install logic.
+The trusted stable local artifact assumption remains; this is not an
+arbitrary hostile-classloader/container or JAR signing scheme.
+
+## Actual local verification
+
+Mac ARM64, network denied, using the actual staged SDK from the model-set
+implementation (JAR SHA256
+`88c4dbcbe4ad99a5fcd5bbd239102e36116ba483040153e42e21c1a853ee2fbb`).
+Four actual compiled/staged private JARs:
+
+| Pack | Compressed weight bytes | Actual JAR bytes | SHA256 |
+|---|---:|---:|---|
+| common | 6,529,683 | 6,578,398 | `926b24e5a9e41c60ac35a54c1c7bec572baf3f1a5554b6c97a5f0f9f58ae34fc` |
+| latin | 32,201,841 | 32,236,460 | `b1bbe1be7663b6c889d2feb5849a9c1e3126d9056b8206734909c7a0b96fd58e` |
+| mandarin | 37,248,428 | 37,283,052 | `e6afd3d5fa3992d4b8928248b93a6fec0deae690f3f837c061c9443e7027280d` |
+| cantonese | 39,728,127 | 39,762,687 | `55db7ae5dd6d1714954d0c4bd7c1e860154bed81df10a2ee4eb40cc39819f079` |
+
+The actual source-free Amper consumer declared only Latin/Mandarin coordinates
+and ran both existing finite English/Mandarin recordings. Output:
+`Bundled Auto en: 17 timed units; explicit same-mode equal` and
+`Bundled Auto zh-Hans: 11 timed units; explicit same-mode equal`.
+No external model lookup/fetch or model file argument. The resulting private
+store contained five verified content-SHA blobs totaling 94,232,209 decoded
+bytes (both ASR weights, one each VAD/LID/TinyPar) plus three independently
+bound descriptor revision markers; explicit repeated install with throwing
+source did not invoke that source. Cantonese artifact bytes/typed binding
+were compiled and validated, but no Cantonese runtime was required for this
+small sample. No new model evaluation, recordings, device access, release,
+publication, or other platform proof.
