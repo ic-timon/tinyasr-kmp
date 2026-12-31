@@ -29,11 +29,17 @@ class BrowserMicrophoneAccess {
     internal fun fault()=host.captureFault()
 }
 
-@JsFun("""(url)=>{const u=new URL(url,location.href);
-    if(u.origin!==location.origin||!["http:","https:"].includes(u.protocol))
-      return Promise.reject(new Error("same-origin module required"));
-    return import(u.href);}""")
+@JsFun("""(url)=>{try {
+    if(!url || /[\s\\\x00-\x1f\x7f]/.test(url) || /%(?![0-9a-fA-F]{2})/.test(url)) return null;
+    const u=new URL(url,location.href);
+    return u.origin===location.origin && ["http:","https:"].includes(u.protocol) &&
+      !u.username && !u.password ? u.href : null;
+}catch{return null;}}""")
+private external fun sameOriginUrl(url:String):String?
+@JsFun("(url)=>import(url)")
 private external fun importModule(url:String):Promise<JsAny>
+@JsFun("(m)=>typeof m.probe==='function' && typeof m.begin==='function'")
+private external fun validModule(m:JsAny):Boolean
 @JsFun("()=>globalThis.isSecureContext===true && typeof globalThis.AudioContext==='function' && typeof globalThis.AudioWorkletNode==='function'")
 private external fun supported():Boolean
 @JsFun("()=>document.hidden===true")
@@ -64,11 +70,14 @@ private external fun success(v:JsAny):Boolean
 class BrowserMicrophoneRuntime internal constructor(internal val module:JsAny,internal val workletUrl:String)
 suspend fun loadBrowserMicrophoneRuntime(moduleUrl:String,workletUrl:String):BrowserMicrophoneRuntime {
     currentCoroutineContext().ensureActive()
-    val module=try{importModule(moduleUrl).await<JsAny>()}
+    val normalizedModule=sameOriginUrl(moduleUrl)?:throw CaptureException(CaptureFault.Unsupported)
+    val normalizedWorklet=sameOriginUrl(workletUrl)?:throw CaptureException(CaptureFault.Unsupported)
+    val module=try{importModule(normalizedModule).await<JsAny>()}
     catch(e:CancellationException){throw e}
     catch(e:Throwable){throw CaptureException(CaptureFault.Unsupported)}
     currentCoroutineContext().ensureActive()
-    return BrowserMicrophoneRuntime(module,workletUrl)
+    if(!validModule(module))throw CaptureException(CaptureFault.Unsupported)
+    return BrowserMicrophoneRuntime(module,normalizedWorklet)
 }
 
 /**

@@ -19,11 +19,13 @@ private external fun fetchPcm(url: String, pin: String): Promise<JsAny>
 private external fun pcmSize(pcm: JsAny): Int
 @JsFun("(pcm,i)=>pcm[i]")
 private external fun pcmSample(pcm: JsAny,i: Int): Float
-@JsFun("(live,calls)=>{globalThis.workerSmoke={ok:true,value:{sameModeLiveUnits:live,modelSourceCalls:calls,probeStopped:true,unarmedNoAcquire:true,lateTrackStopped:true,deliveredReleased:true,overrunAborted:true,fakeMediaOnly:true}};}")
+@JsFun("(live,calls)=>{globalThis.workerSmoke={ok:true,value:{sameModeLiveUnits:live,modelSourceCalls:calls,invalidConfigNoAcquire:true,probeStopped:true,unarmedNoAcquire:true,lateTrackStopped:true,deliveredReleased:true,overrunAborted:true,fakeMediaOnly:true}};}")
 private external fun succeeded(live:Int,calls:Int)
 @JsFun("(message)=>{globalThis.workerSmoke={ok:false,error:message};}")
 private external fun failed(message: String)
 
+@JsFun("()=>location.host")
+private external fun localAuthority():String
 @JsFun("()=>globalThis.audioFake.acquire()")
 private external fun acquire():Promise<JsAny>
 @JsFun("()=>globalThis.audioFake.delay()")
@@ -71,6 +73,22 @@ private suspend fun runSmoke() = coroutineScope {
         cacheNamespace="typed-web-smoke",cachePolicy=BrowserCachePolicy.Required,
     )
 
+    // Invalid URLs must reject inertly, before any host acquire or context.
+    for((module,worklet) in listOf(
+        "/capture.mjs" to "https://example.invalid/worklet.mjs",
+        "https://example.invalid/module.mjs" to "/capture-worklet.mjs",
+        "/capture.mjs" to "http://[",
+        "/capture.mjs" to "/bad%url",
+        "/capture.mjs" to "/capture worklet.mjs",
+        "http://user:pass@"+localAuthority()+"/capture.mjs" to "/capture-worklet.mjs",
+        "/capture.mjs" to "http://user:pass@"+localAuthority()+"/capture-worklet.mjs"
+    )){
+        val failure=runCatching {loadBrowserMicrophoneRuntime(module,worklet)}.exceptionOrNull()
+        check(failure is CaptureException&&failure.fault==CaptureFault.Unsupported)
+    }
+    val missing=runCatching {loadBrowserMicrophoneRuntime("/cancel-host.mjs","/capture-worklet.mjs")}.exceptionOrNull()
+    check(missing is CaptureException&&missing.fault==CaptureFault.Unsupported)
+    check(count("acquired")==0&&count("created")==0)
     val runtime=loadBrowserMicrophoneRuntime("/capture.mjs","/capture-worklet.mjs")
     val gate=BrowserMicrophoneAccess();gate.foreground(true)
     check(runtime.probePermission(gate,::acquire)==PermissionObservation.Granted)

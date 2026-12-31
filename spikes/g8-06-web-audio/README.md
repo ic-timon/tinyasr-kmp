@@ -9,7 +9,10 @@ only**, not actual browser microphone acceptance.
 
 Serve the two explicit same-origin [audio sidecars](../../tinyasr-audio/web)
 alongside the already configured Web SDK Worker. Load the inert runtime
-before a user action. The application provides the actual browser
+before a user action. Both URLs are normalized and checked for same-origin
+HTTP(S), malformed URL syntax and embedded credentials before import or
+acquisition; callable probe/begin exports required after import. Use trusted
+static sidecars on your own origin. The application provides the actual browser
 `getUserMedia` callback (no SDK permission query/request, enumeration,
 retry, or automatic restart). Its returned stream and every track are
 exclusively transferred; never supply a stream shared with host playback
@@ -114,16 +117,18 @@ audio realtime thread. The ordinary Kotlin task and API10 ASR Worker
 execute for real in isolated pinned Chromium.
 
 On macOS ARM64 actual offline compile/private publication and source-free
-consumer link succeeded. Audio KLIB 181295 bytes SHA256
-`e48572b071e9e19ba9ed703d9f5e2131b4c30ff8fbcbae4d5f2f8f5441713988`;
+consumer link succeeded. Audio KLIB 181979 bytes SHA256
+`19765a34b65aef611734d1253e4436cb690ffa7cf27d1cdd8f0d26f6193791c5`;
 core KLIB 374598 bytes SHA256
 `0d0245a82545c781c14bd6d7af5a7e238ff63411525332f069b0eca9ce6f2375`;
-app Wasm 3302549 bytes SHA256
-`0ad8409d7a489841f48564ac0937d4976030d01149094f09b3a413fdaf7ec642`.
+app Wasm 3305133 bytes SHA256
+`39f39cc111e5551214e015ada89d383b7602bdda4b682e7777be8a0fe152cec3`.
 Worklet SHA256 `082dc6189b919f7bebe470eeeea42e101e145246ff4ec845a976fac55ee2a600`;
-capture sidecar SHA256 `d27efc44de2c00f28e757cc967d58aedb49f59413ad38d7de22bc7669fafa408`.
+capture sidecar SHA256 `a0738f7e1cad1d3163b20959202bf109ed91e4accb5309da8056b168642aed68`.
 
-Actual private pinned Chromium headless shell 1248: synthetic probe
+Actual private pinned Chromium headless shell 1248: invalid module/worklet
+URLs (cross-origin, malformed, credentials) and same-origin module with
+missing exports reject before any fake acquisition/context. Synthetic probe
 stopped (no context), unarmed no second host acquire, cancelled pending
 Start stopped a late track, fresh explicit Start flowed the existing
 120640-frame English PCM fixture

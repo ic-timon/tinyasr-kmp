@@ -1,8 +1,9 @@
 // Explicit, same-origin optional audio sidecar. No permission/mediaDevices API.
 const BLOCK=2048;
 function sameOrigin(url) {
+    if(!url||/[\s\\\x00-\x1f\x7f]/.test(url)||/%(?![0-9a-fA-F]{2})/.test(url))throw Error("unsupported");
     const u=new URL(url,location.href);
-    if(u.origin!==location.origin||!["https:","http:"].includes(u.protocol)) throw Error("unsupported");
+    if(u.origin!==location.origin||!["https:","http:"].includes(u.protocol)||u.username||u.password) throw Error("unsupported");
     return u.href;
 }
 function stopStream(stream) {
