@@ -1,37 +1,49 @@
 # Platform evidence matrix
 
-G0 engineering foundation. Evidence tiers in the [plan](plan.md) apply to
-the actual ASR capability (P0 no evidence, P1 build, P2 packaging/link,
-P3 contract test, P4 real-model inference, P5 independent SDK consumer).
-G0 stub/bootstrapping evidence is listed **separately**; it is not an ASR
-evidence tier. This table retains the G0 baseline except the explicit iOS
-compile/link update below; no stable platform promise.
+Checkpoint: 2026-12-31. The [plan](plan.md) defines P0 no evidence,
+P1 compile, P2 package/link, P3 contract tests, P4 actual model inference
+and P5 independent SDK consumer. These describe evidence for a specific
+slice, not support commitments or released packages. Audio and ASR are
+separate. Full acceptance may require additional real targets, current
+artifact/runtime checks and privacy gates even where local P4/P5 evidence
+already exists.
 
-| Target / runtime | Main scaffold | Separate G0-03 toolchain evidence | ASR / microphone |
-|---|---|---|---|
-| JVM macOS ARM64 | jvm configured; host tests pass | JNI stub native JAR independent Toolchain and Gradle consumers returned 42 | P0 / P0 |
-| macosArm64 Native | configured; host tests pass | Rust static + cinterop stub independent app returned 42 | P0 / P0 |
-| Android arm64-v8a | android configured; host unit tests pass | AAR/APK JNI ELF 16KiB and actual 16KiB arm64 emulator stub 42 | P0 / P0 |
-| Android x86_64 | android configured | AAR/APK JNI ELF alignment, no x86_64 device runtime | P0 / P0 |
-| wasmJs | configured; test sources compile, runtime not verified | KLIB compile; separate version-coupled Web assets browser Worker 42, not implicit KLIB resource injection | P0 / P0 |
-| Kotlin/JS browser | not configured | Planned JS + Worker architecture, no SDK wrapper yet | P0 / P0 |
-| iOS device / simulator ARM64 | configured; actual Apple SDK builds/link | [Public KLIB link-only evidence](evidence/G4-01-ios-public.md); real device/simulator separately gated | P2 / P0 |
-| macOS x64 JVM/Native | not configured as dedicated host/Native target | candidate | P0 / P0 |
-| Linux x64/arm64 JVM/Native | no dedicated host/Native target | candidate; actual Linux host and runtime still required | P0 / P0 |
-| Windows x64 JVM/Native (mingwX64 candidate) | no dedicated host/Native target | candidate; actual Windows host and runtime still required | P0 / P0 |
-| Windows ARM64 | not configured | candidate JVM only, no Native promise | P0 / P0 |
+| Target | ASR actual scope | Optional audio actual scope / remaining gate |
+|---|---|---|
+| JVM macOS ARM64 | Local P4/P5: [real public SDK](evidence/G2-07-public-jvm.md) and [v2 bundled model JARs](../model-packs/jvm/README.md), actual task/cancel/reuse | [Public factory](evidence/G8-mac-jvm-factory.md) no-device consumer; separate [physical foreground positive validation](evidence/G8-03-macos-privacy-acceptance.md), current public identity and privacy negatives open (#21/#26) |
+| macosArm64 Native | Local P4/P5: [real public SDK](evidence/G2-07-public-native.md) and [Apple v2 bundles](../model-packs/apple/README.md), actual Auto and optional paragraph | [Public factory](evidence/G8-mac-native-factory.md) no-device consumer; separate positive physical validation and earlier HostInactive attempt, current physical/privacy gate open |
+| Android arm64-v8a | P2 ordinary [public SDK/AAR/APK](evidence/Android-public-adapter.md) and [v2 model packs](../model-packs/android/README.md); historical P4 internal actual 16KiB ARM64 emulator [JNI/reference](evidence/G2-06.md), not current ordinary public runtime. Physical ARM64 + complete strict trace required (#19/#22) | [AudioRecord public adapter](evidence/G8-android-audio.md) compile/package-only, no actual device permission/capture (#23/#26) |
+| Android x86_64 | P2 same verified AAR/APK dual JNI 16KiB; actual x86_64 emulator not measured (#19/#22) | Compile/package-only, no hardware or permission behavior |
+| iOS ARM64 device | P2 [core KLIB](evidence/G4-01-ios-public.md) and [v2 model pack](../model-packs/apple/README.md) link-only. No physical iPhone/iPad inference | [AVAudioEngine host adapter](../spikes/g8-05-ios-audio/README.md) compile/link-only, no mic/session/permission execution (#47/#26) |
+| iOS Simulator ARM64 | Local P4/P5: actual [standalone](../spikes/g4-01-ios-simulator/README.md) and [normal UIKit host](../spikes/g4-02-ios-host/README.md), previous normal-host FAIL then measured PASS; newer v2 packs link/package-only. #36/#42 closed for this scope, not device proof | Same compile/link-only audio; simulator SDK recognition is not microphone/physical permission proof |
+| Browser `wasmJs` (Kotlin/Wasm) | Development-only P4/P5 on actual isolated Chromium: [public typed consumer, Auto](../spikes/g5-04-web-auto/README.md), [v2-style optional shared packs](../model-packs/web/README.md) and [context/TinyPar](../spikes/g5-04-web-context/README.md). Uses pinned upstream non-release Wasm; fresh Rust Wasm API10 works but byte reproducibility blocked (#30); #33/#35/#40/#45 open, Safari/mobile untested | [Public optional audio](../spikes/g8-06-web-audio/README.md): actual typed SDK inference with fake media and bounded transferred PCM only; no actual getUserMedia, AudioContext scheduling, hardware or permissions (#48/#26) |
+| Kotlin/JS IR browser | Not configured; do not conflate with `wasmJs` | Not implemented/verified |
+| macOS Intel JVM/Native | No actual host/runtime, candidate (#44) | No actual proof |
+| Linux x64/arm64 JVM | [Resource selector/ELF candidate](evidence/G4-desktop-jvm-selector.md) on Mac only; no Linux runtime artifact or host validation (#37) | No actual proof (#21) |
+| Linux x64/arm64 Native | No actual host/runtime; separate candidate gates (#38/#43) | No actual proof |
+| Windows x64 JVM/Native | Resource name recognized, Windows loader typed unsupported; no actual DLL/host runtime (#39/#44) | No actual proof (#21) |
+| Windows ARM64 | Not configured as supported runtime; candidate only | No actual proof |
 
-Tablet form factors share the corresponding OS/CPU target, not a new SDK
-ABI; capture permissions, lifetime and real device behavior still require
-their own evidence. The JVM fragment alone does not establish native runtime
-availability on another OS/architecture.
+Tablet form factors use corresponding OS/CPU ABI; actual iPad/Android
+tablet lifecycle, device availability and permission behavior are not
+inferred from phone/simulator/runtime results.
 
-Actual G0 evidence: [original experiment](evidence/G0-03.md),
-[approved adapters and consumption](evidence/G0-03-adapters.md),
-[fixture and model metadata](evidence/G0-04.md). For cross-host release
-requirements see [#37](https://github.com/ic-timon/tinyasr-kmp/issues/37),
-[#39](https://github.com/ic-timon/tinyasr-kmp/issues/39),
-[#40](https://github.com/ic-timon/tinyasr-kmp/issues/40),
-[#41](https://github.com/ic-timon/tinyasr-kmp/issues/41).
-A same-host slice merge is not cross-host proof. No publishing until real
-platform gates plus release engineering pass.
+## Cross-cutting release conditions
+
+The owner-approved [fixed local Mac ARM64 v0.1 baseline](evidence/G6-01.md#owner-approved-v01-local-mac-baseline)
+does not depend on hosted Mac CI success; actual hosted compile remains
+blocked (#20). No cross-host attestation downgrade. For Android,
+previous actual same-device JNI/reference recorded packet/result
+agreement is not complete full V2 schedule proof; physical arm64 +
+x86_64 runtime remain required (#19). Existing cross-host timing/text
+differences are not passed parity. Per latest owner SDK-first decision,
+small locked existing fixtures and SDK regression, not expanded model
+quality corpus/thresholds, are the required focus.
+
+Historical G0 stub/reference evidence remains in [original experiment](evidence/G0-03.md)
+and [approved adapters](evidence/G0-03-adapters.md); it is not an ASR
+evidence tier. Private local JAR/AAR/KLIB/static model artifact staging
+is not public Maven/framework distribution. Release inventory and ordinary
+consumption (#25/#41/#46), physical/privacy acceptance (#21/#23/#26/#31/#47/#48)
+and remaining platform gates must be assessed independently. No public
+version or stable supported-target declaration.
