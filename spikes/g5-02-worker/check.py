@@ -24,7 +24,7 @@ def main():
     p.add_argument("--pack-resources",type=Path,help="explicit selected private browser model pack static tree")
     p.add_argument("--paragraph",action="store_true",help="include pinned TinyPar gzip for public context/paragraph smoke")
     a=p.parse_args()
-    if a.paragraph and (not a.catalog or a.pack_resources is not None):
+    if a.paragraph and not a.catalog:
         raise ValueError("paragraph smoke needs explicit catalog assets")
     if a.pack_resources is not None and not a.catalog:
         raise ValueError("pack resources require catalog")
@@ -80,6 +80,8 @@ def main():
             "/lid-gzip":"tinyasr-models/common/tinylid.bin.gz.pack",
             "/zh-gzip":"tinyasr-models/mandarin/zh.tzf.gz.pack",
         }
+        if a.paragraph:
+            selected["/paragraph-gzip"]="tinyasr-models/paragraph/tinypar.tpar.gz.pack"
         actual={str(path.relative_to(resources)) for path in resources.rglob("*.pack")}
         if actual!=set(selected.values()):
             raise ValueError("unexpected selected model resource set")

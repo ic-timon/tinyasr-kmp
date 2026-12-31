@@ -57,6 +57,46 @@ class ModelStoreTest {
         }
     }
 
+    @Test fun additionalSharedPackIsOptionalAndVerifiedAcrossLanguageOwners() = runTest {
+        val fs = MemoryFs()
+        val store = ModelStore("/store", fs)
+        var reads = 0
+        fun asset(role: ModelRole, name: String, byte: Byte) =
+            PackAsset(role, name, 1, checksum(byteArrayOf(byte)))
+        val source = ModelSource { f -> flow {
+            reads++
+            emit(byteArrayOf(f.name.toInt().toByte()))
+        } }
+        val common = ModelPack("shared-common", assets = listOf(asset(ModelRole.VAD,"1",1),
+            asset(ModelRole.LID,"2",2)), source = source)
+        val en = ModelPack("en-root",listOf(LanguageCode("en")),listOf(asset(ModelRole.ASR,"3",3)),listOf(common),source=source)
+        val zh = ModelPack("zh-root",listOf(LanguageCode("zh-Hans")),listOf(asset(ModelRole.ASR,"4",4)),listOf(common),source=source)
+        val para = ModelPack("opt-para", assets=listOf(asset(ModelRole.PARAGRAPH,"5",5)),source=source)
+        val plain=ModelSet.auto(en,zh)
+        val selected=ModelSet.auto(en,zh,shared=listOf(para))
+        assertEquals(plain.resolved.map{it.revision},selected.resolved.map{it.revision})
+        for ((before,after) in plain.resolved.zip(selected.resolved)) {
+            assertTrue(before.assets.none { it.role==ModelRole.PARAGRAPH })
+            assertEquals(para.assets.single(),after.assets.single{it.role==ModelRole.PARAGRAPH})
+            assertTrue("opt-para" in after.graph)
+            for (binding in before.bindings) assertContentEquals(binding.marker,after.bindings.single{it.revision==binding.revision}.marker)
+        }
+        val defaults=store.install(plain)
+        assertEquals(4,reads)
+        val opted=store.install(selected)
+        assertEquals(5,reads)
+        val configs=opted.packs.map{store.config(it.manifest,it.shared)}
+        assertEquals(configs[0].models.single{it.id=="paragraph"},configs[1].models.single{it.id=="paragraph"})
+        assertTrue(defaults.packs.all{store.config(it.manifest,it.shared).models.none{it.id=="paragraph"}})
+        store.install(plain);store.install(selected);assertEquals(5,reads)
+        assertFailsWith<AsrException.InvalidInput>{ModelSet.auto(en,zh,shared=listOf(en))}
+        assertFailsWith<AsrException.InvalidInput>{ModelSet.auto(en,zh,shared=listOf(para,para))}
+        val conflicting=ModelPack("other-para",assets=listOf(asset(ModelRole.PARAGRAPH,"6",6)),source=source)
+        assertFailsWith<AsrException.ModelRevisionMismatch>{ModelSet.auto(en,zh,shared=listOf(para,conflicting))}
+        val rebound=ModelPack("opt-para",assets=conflicting.assets,source=source)
+        assertFailsWith<AsrException.ModelRevisionMismatch>{store.install(ModelSet.auto(en,zh,shared=listOf(rebound)))}
+    }
+
     @Test fun composedPacksShareVerifiedContentAndFailClosed() = runTest {
         val fs = MemoryFs()
         val store = ModelStore("/store", fs)

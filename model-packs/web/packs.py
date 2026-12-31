@@ -14,9 +14,11 @@ from packs import PINS, PIN, outside_checkout, verify_inputs, pinned, verify, ha
 GROUP = "org.tinyasr.localweb"
 VERSION = "0.0.1-development"
 CORE = f"{GROUP}:tinyasr-kmp:{VERSION}"
-# The existing Web facade supports VAD/LID, not TinyPar.
+# Default common remains VAD/LID-only; formatting is explicit shared pack.
 WEB = {name: (symbol, languages, tuple(f for f in files if f != "tinypar.tpar.gz"))
        for name, (symbol, languages, files) in PINS.items()}
+WEB["paragraph"] = ("ParagraphPack", (), ("tinypar.tpar.gz",))
+LANGUAGES = ("latin","mandarin","cantonese")
 
 
 def private_output(output):
@@ -37,7 +39,7 @@ def descriptor(name):
     symbol, languages, files = WEB[name]
     codes = ", ".join(f'LanguageCode("{code}")' for code in languages)
     assets = ",\n        ".join(record(f) for f in files)
-    dependency = "" if name == "common" else "    dependencies = listOf(CommonPack),\n"
+    dependency = "" if name in ("common","paragraph") else "    dependencies = listOf(CommonPack),\n"
     return (f"package tinyasr.packs\n\nimport tinyasr.*\n\nval {symbol}: ModelPack = ModelPack(\n"
             f'    revision = "{PIN}-web-{name}",\n    languages = listOf({codes}),\n'
             f"    assets = listOf(\n        {assets},\n    ),\n{dependency})\n")
@@ -45,7 +47,7 @@ def descriptor(name):
 
 def module(name):
     dependencies = f"  - {CORE}:\n      exported: true\n"
-    if name != "common":
+    if name in LANGUAGES:
         dependencies += "  - ../tinyasr-model-common:\n      exported: true\n"
     return ("product:\n  type: kmp/lib\n  platforms: [wasmJs]\n"
             "repositories:\n  - url: mavenLocal\n    publish: true\n"
@@ -77,14 +79,14 @@ def prepare(output):
     (output / "kotlin").chmod(0o755)
 
 
-def stage(models, output, packs):
+def stage(models, output, packs, paragraph=False):
     private_output(output)
-    if not packs or any(name not in WEB or name == "common" for name in packs) or len(set(packs)) != len(packs):
+    if not packs or any(name not in LANGUAGES for name in packs) or len(set(packs)) != len(packs):
         raise ValueError("choose distinct language packs")
     licenses = verify_inputs(models)
     output.mkdir(mode=0o700)
     receipt = {}
-    for name in ("common", *packs):
+    for name in ("common", *packs, *(("paragraph",) if paragraph else ())):
         _, _, files = WEB[name]
         directory = output / "tinyasr-models" / name
         directory.mkdir(parents=True)
@@ -110,10 +112,11 @@ def main():
     sub=p.add_subparsers(dest="action",required=True)
     gen=sub.add_parser("prepare");gen.add_argument("--output",type=Path,required=True)
     st=sub.add_parser("stage");st.add_argument("--models",type=Path,required=True);st.add_argument("--output",type=Path,required=True)
-    st.add_argument("--packs",choices=tuple(n for n in WEB if n!="common"),nargs="+",required=True)
+    st.add_argument("--packs",choices=LANGUAGES,nargs="+",required=True)
+    st.add_argument("--paragraph",action="store_true",help="explicit optional paragraph static resource")
     a=p.parse_args()
     if a.action=="prepare": prepare(a.output)
-    else: stage(a.models,a.output,a.packs)
+    else: stage(a.models,a.output,a.packs,a.paragraph)
 
 
 if __name__=="__main__": main()
