@@ -1,5 +1,6 @@
 package tinyasr
 
+import android.os.Build
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants.*
@@ -18,6 +19,9 @@ catch (e: ErrnoException) {
 }
 catch (_: IOException) { throw AsrException.ModelUnavailable("local model filesystem operation failed") }
 catch (_: SecurityException) { throw AsrException.ModelUnavailable("local model filesystem access denied") }
+
+// O_CLOEXEC is a public Android constant only since API27.
+private fun closeOnExecFlag(): Int = if (Build.VERSION.SDK_INT >= 27) O_CLOEXEC else 0
 
 private fun parent(path: String) = path.substringBeforeLast('/').ifEmpty { "/" }
 
@@ -54,7 +58,7 @@ private object AndroidModelFs : ModelFs {
     override fun read(path: String): StoreReader = fileIo {
         val local = modelPath(path)
         regular(local) // reject stable special files before opening
-        val fd = Os.open(local, O_RDONLY or O_NOFOLLOW or O_NONBLOCK or O_CLOEXEC, 0)
+        val fd = Os.open(local, O_RDONLY or O_NOFOLLOW or O_NONBLOCK or closeOnExecFlag(), 0)
         try {
             if (!S_ISREG(Os.fstat(fd).st_mode))
                 throw AsrException.ModelUnavailable("model file must be regular and not a symlink")
@@ -78,7 +82,7 @@ private object AndroidModelFs : ModelFs {
     override fun writeNew(path: String): StoreWriter = fileIo {
         val local = modelPath(path)
         directory(parent(local))
-        val fd = Os.open(local, O_WRONLY or O_CREAT or O_EXCL or O_NOFOLLOW or O_CLOEXEC, 384) // 0600
+        val fd = Os.open(local, O_WRONLY or O_CREAT or O_EXCL or O_NOFOLLOW or closeOnExecFlag(), 384) // 0600
         object : StoreWriter {
             override fun write(buffer: ByteArray, count: Int) = fileIo {
                 var offset = 0
