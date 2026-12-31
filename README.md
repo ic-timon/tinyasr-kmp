@@ -10,11 +10,26 @@ development Wasm), and the supplemental Android ARM64 16KiB emulator
 ordinary public SDK probe. Android x86_64 and physical ARM64 runtime
 plus full native reference/lifecycle requirements remain open. No stable
 platform or release-date promise.
-Next priority: prepare the **v0.1.0-alpha.1 local core candidate** (Mac ARM64 JVM/Native), with Android ARM64 emulator evaluation and iOS/Chromium development previews only. No release, tag or public distribution has been approved. See the [candidate scope and checklist](ROADMAP.md#alpha1-候选范围与检查清单).
+The **v0.1.0-alpha.1 local core candidate** has now been generated and
+consumed on Mac ARM64 (JVM and Native) at the maintainer-approved private
+Maven coordinate `io.github.ic-timon:tinyasr-kmp:0.1.0-alpha.1`.
+Android ARM64 emulator evaluation and iOS/Chromium development previews
+remain outside this initial distribution scope. No release, tag or
+public distribution has been approved. See the
+[candidate scope and checklist](ROADMAP.md#alpha1-候选范围与检查清单).
 
 See the [evidence matrix](docs/platform-matrix.md) and [current status](docs/status.md).
 
 ## Quickstart
+
+For the initial Mac ARM64 core-only candidate, follow the
+[private Maven staging and ordinary consumer recipe](spikes/alpha1-local-maven/README.md)
+to generate a repository in isolated scratch. Both independent Kotlin
+Toolchain and Gradle KMP consumers resolved the root coordinate from
+that private repository. It is **not available from a public registry**.
+The core artifact contains no model weights or audio module; supply
+explicit models/optional private packs using the guides below.
+
 
 The task-oriented API accepts 16 kHz mono Float32 PCM. Core recognition
 requires neither microphone permissions nor an implicit model download. Choose the matching locally staged SDK
