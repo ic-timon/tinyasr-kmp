@@ -1,62 +1,105 @@
 # Engineering status
 
-Last confirmed checkpoint: 2026-12-30.
+Last confirmed checkpoint: 2026-12-31, merged Apple v2 packs
+[c1e8a46](https://github.com/ic-timon/tinyasr-kmp/commit/c1e8a4636959d6056f2468fb712c030bae4b4e3f).
+This records actual incremental evidence, not a published SDK or a stable
+support list. See the [platform matrix](platform-matrix.md).
 
-- G0-01: repository baseline, [evidence](evidence/G0-01.md).
-- G0-02: verified upstream C API v10 / source / model pins and separate
-  third-party license inventory, [evidence](evidence/G0-02.md).
-- G0-03: host-local feasibility accepted, [original controls](evidence/G0-03.md)
-  and [approved adapters](evidence/G0-03-adapters.md). Direct JNI nesting
-  and implicit Web asset injection still fail; the approved alternatives
-  worked with actual independent stub consumption.
-- G0-04: actual model language metadata and licensed offline reproducible
-  PCM fixtures, [evidence](evidence/G0-04.md).
-- G0-05: minimal main library/build plugin and build/test evidence in this
-  increment, [evidence](evidence/G0-05.md), accepted; G0 completed.
-- G1-01: real upstream C reference smoke [evidence](evidence/G1-01.md), accepted; direct C evidence only.
-- G1-02: [core contract](api-contract.md) accepted by Timon on
-  2026-12-30 18:25 (UTC+08), [compile evidence](evidence/G1-02.md).
-  Accepted initial configurable LID minimum confidence default 0.5; exact
-  detection horizon and evidence-based future threshold tuning remain open.
-  Production implementation and provisional model/capture details remain open.
-- G1-03 through G1-06: parser/reducer, transport, scoped lifecycle and
-  canonical PCM boundary accepted; [G1-03](evidence/G1-03.md),
-  [G1-04](evidence/G1-04.md), [G1-05](evidence/G1-05.md),
-  [G1-06](evidence/G1-06.md). G1 completed, no real Kotlin ASR yet.
-- G2-01 native static build and model-free Mac cinterop ABI proof in this
-  increment ([evidence](evidence/G2-01.md)); Android static archive/link
-  checks only, JNI bridge/runtime packaging remain separate gates.
-- G2-02: internal thin JNI transport, actual Mac JNI model/file/live/LID
-  reference and both Android ABI link checks in this increment
-  ([evidence](evidence/G2-02.md)); no automatic runtime loader, public
-  facade, Android runtime or package/consumer proof yet.
-- G2-04: macOS arm64 Native transport with actual same-mode C reference
-  parity and independent scratch KLIB internal friend consumer in this
-  increment ([evidence](evidence/G2-04.md)); normal public consumer #22
-  remains outstanding.
-- G2-03: JVM macOS arm64 attested JNI runtime in the actual local JVM
-  artifact, secure extraction/loading and independent scratch CLI internal
-  friend consumer ([evidence](evidence/G2-03.md)); actual same-mode FILE,
-  LIVE and LID reference parity, normal public SDK consumer #22 remains
-  outstanding. Only current Mac ARM64/JDK21 host verified.
-- G2-05: actual local unsigned Android AAR contains two attested JNI ABI
-  shared libraries and narrow consumer keep rules; independent AGP debug
-  APK exact bytes and 16 KiB ZIP alignment ([evidence](evidence/G2-05.md)).
-  Actual device #19, normal Kotlin/public consumer #22 and minified
-  compatibility/release #41 remain outstanding; AGP9.2.1 D8 reports Kotlin
-  2.5 metadata rewrite warnings despite debug APK build success.
-- G2-06: [partial Android actual runtime evidence](evidence/G2-06.md).
-  Real isolated ARM64 16 KiB emulator, all same-device direct C vs
-  packaged JNI packets/final units exact, cancellation/close and
-  three Activity stop/start cycles verified. Strict same-mode Mac C
-  parity fails in four cases (three 40ms timing differences by
-  fixture/mode and one Cantonese LIVE text difference); direct Android
-  C reproduces them. Required physical arm64 and x86_64 emulator
-  missing, #19 stays open pending real target access and contract review.
-- All ASR and audio capabilities remain P0; see [matrix](platform-matrix.md).
-  Windows/Linux real cross-host producer/aggregate validation is deferred
-  to the specific G4/G6 issues #37/#39/#40/#41, not silently passed.
-- No shipped public SDK implementation, SDK version, published native runtime package or release date.
+## Accepted core work
 
-Live issues and milestones are the work tracker; update this file only at
-verified gate checkpoints. See [roadmap](../ROADMAP.md).
+- **G0/G1 closed.** Verified upstream C ABI10 and source/model pins,
+  host-local toolchain and approved packaging adapters, licensed fixture
+  inventory, [core task contract](api-contract.md), parser/reducer,
+  transport, lifecycle and PCM boundary. Historical proof is in
+  [G0-02](evidence/G0-02.md), [G0-03](evidence/G0-03-adapters.md),
+  [G1-01](evidence/G1-01.md) and [G1-06](evidence/G1-06.md).
+- **Mac public SDK.** Actual attested JVM native JAR and Native KLIB,
+  real source-free [JVM](evidence/G2-07-public-jvm.md) and
+  [Native](evidence/G2-07-public-native.md) consumers with FILE/LIVE,
+  cancellation/reuse/close; Mac portion of #22 accepted, issue remains
+  open for Android/full consumption.
+- **G3 closed.** Actual [offline store](evidence/G3-01-model-store.md),
+  [optional host-transport gzip/cache](evidence/G3-02-optional-download.md),
+  [TinyLID](evidence/G3-03-public-lid.md), [Auto prefix replay](evidence/G3-04-auto-task.md),
+  [context and optional TinyPar/EOU](evidence/G3-05-context.md),
+  [limited SDK regression smoke](evidence/G3-06-sdk-smoke.md). Model
+  provider/pack details remain provisional, not a new API freeze.
+
+## Platform increments
+
+- **Android:** actual attested dual-ABI [AAR](evidence/G2-05.md),
+  independent ordinary [Kotlin APK/public adapter](evidence/Android-public-adapter.md),
+  compile/package only. D8 Kotlin metadata rewrite warnings remain;
+  minified/release behavior unverified. Earlier actual isolated ARM64
+  16KiB emulator internal JNI/reference [proof](evidence/G2-06.md) compared
+  recorded same-device non-null packets and final units and exercised
+  lifecycle. It is not a current ordinary public SDK runtime proof.
+  [Full strict V2 schedule](evidence/G2-06-strict-schedule.md) still needs
+  real physical ARM64 and x86_64 emulator evidence (#19).
+- **Apple:** actual iOS ARM64 device/simulator
+  [core KLIB linking](evidence/G4-01-ios-public.md), then actual
+  [standalone simulator execution](../spikes/g4-01-ios-simulator/README.md)
+  and [standard UIKit host](../spikes/g4-02-ios-host/README.md) with
+  ABI10 FILE17/LIVE17, Auto/reuse/close. The initial normal host failed;
+  a later stage-labelled attempt passed, precise first cause unknown.
+  #36/#42 closed for the measured SDK/private app scope. Physical device,
+  public framework distribution and microphone remain unmeasured.
+- **Web:** actual fresh pinned Rust Wasm source builds/browser ABI10
+  but byte-identical cross-root output still fails
+  ([#30 evidence](evidence/G5-01-wasm-fresh-source.md)). Owner-approved
+  *non-release* pinned upstream prebuilt powers actual isolated Chromium
+  [Worker](evidence/G5-02-worker.md), [cache](evidence/G5-03-model-store.md),
+  [public Kotlin/Wasm Auto/multi-pack](../spikes/g5-04-web-auto/README.md)
+  and [context/TinyPar](../spikes/g5-04-web-context/README.md). #30/#33/#35/#40/#45
+  remain open formally; Safari/mobile, JS-IR and fresh artifact release not
+  verified.
+- **Other desktop hosts:** [JVM resource selection](evidence/G4-desktop-jvm-selector.md)
+  validates candidate OS/architecture identities, no Linux artifact or
+  actual Windows/Linux runtime. Separate host issues #37/#38/#39/#43/#44
+  remain open.
+
+## Optional models and audio
+
+- Actual model packs are composable via `ModelSet.auto` and explicit
+  shared capabilities, without weights in core. Private local
+  [JVM](../model-packs/jvm/README.md),
+  [Android](../model-packs/android/README.md),
+  [Apple](../model-packs/apple/README.md) (explicit v2 layout; v1 retained),
+  [Web](../model-packs/web/README.md) artifacts separate common VAD/LID and
+  optional TinyPar. Real JVM/Mac Native/Chromium consumption; Android
+  and new iOS pack variants compile/link/package only. #25/#41 remain open.
+- G8 common contract/data plane (#13/#16) and actual
+  [direct SDK audio integration](evidence/G8-public-audio.md) accepted.
+  Mac ARM64 separate [authorized physical foreground validation apps](evidence/G8-03-macos-privacy-acceptance.md)
+  recorded positive C/JVM/Native attempts; earlier first-permission and
+  Native HostInactive observations remain, exact causes unproven. Public
+  [JVM](evidence/G8-mac-jvm-factory.md) and
+  [Native](evidence/G8-mac-native-factory.md) factories have no-device
+  artifact/consumer proof, not full current physical privacy acceptance.
+  [Android](evidence/G8-android-audio.md) and
+  [iOS](../spikes/g8-05-ios-audio/README.md) audio compile/link only;
+  [Web](../spikes/g8-06-web-audio/README.md) actual typed Chromium
+  recognition with fake media APIs, not real AudioContext/Worklet
+  realtime hardware. #21/#23/#26/#31/#47/#48 remain open.
+
+## Release and remaining gates
+
+- Owner-approved [v0.1 fixed local Mac ARM64 baseline](evidence/G6-01.md#owner-approved-v01-local-mac-baseline)
+  has actual compile/artifact/inference evidence. Separate hosted Mac
+  automatic compile-only CI remains blocked by native archive input-key
+  admission/reproducibility; do not claim hosted CI pass or unlock other
+  gates (#20).
+- Android same-device C/JNI full strict V2 chain, lifecycle, physical
+  ARM64 and x86_64 emulator still required (#19). Previously observed
+  cross-host timing and Cantonese LIVE differences are not passed
+  parity. Owner's latest [SDK-first acceptance direction](plan.md)
+  (2026-12-31 14:30) uses a small existing locked fixture set, not
+  expanded ASR corpus/quality thresholds as release prerequisites.
+- #22 ordinary developer sample Android runtime, #25 release artifact
+  inventory, #41 normal multi-platform public API/Maven consumption and
+  #46 evidence/gate summary still open, plus platform/privacy gates.
+  No published SDK version, public native artifact, release or date.
+
+Live GitHub [issues](https://github.com/ic-timon/tinyasr-kmp/issues) and
+[roadmap](../ROADMAP.md) remain the work tracker; update this file at
+verified gate checkpoints.

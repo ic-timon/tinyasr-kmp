@@ -3,72 +3,143 @@
 A Kotlin Multiplatform SDK in development for the on-device
 [TinyASR](https://github.com/dkaraush/tinyasr) speech recognition engine.
 
-**Status: G3 public ASR development.** G0 foundation and G1 common
-contract gates are complete. Actual independent public JVM and Native
-consumers on macOS ARM64 have exercised offline transcription, streaming,
-ModelStore, language detection and Auto. The Android public adapter and ordinary Kotlin APK build are prepared;
-actual Android runtime and other targets, production packaging/release gates
-remain in progress. No package is published.
+**Private development, not a published SDK.** Real independent SDK
+consumers run on macOS ARM64 (JVM and Native), iOS ARM64 Simulator and
+Chromium (Kotlin/Wasm, using an explicitly approved pinned upstream
+development Wasm). Android ARM64/x86_64 public packaging compiles and
+links; the ordinary public application runtime and required real Android
+targets remain open. No stable platform or release-date promise.
+See the [evidence matrix](docs/platform-matrix.md) and [current status](docs/status.md).
 
-Local SDK examples: [ModelStore](spikes/g3-01-model-store/README.md),
-[Auto language](spikes/g3-04-auto/README.md), and
-[task context / optional TinyPar](spikes/g3-05-context/README.md),
-[Android compile-only sample](spikes/android-public-consumer/README.md).
-The optional [audio module](tinyasr-audio/README.md) now compiles against
-the real core SDK; macOS ARM64 JVM and opt-in Native share the foreground
-host factory and locally staged native artifacts, with new physical
-acceptance pending. Android optional audio is implemented and has a
-source-free compile-only APK; real device capture is not yet accepted.
+## Quickstart
 
-## Build the foundation
+The task-oriented API accepts 16 kHz mono Float32 PCM. Core recognition
+requires neither microphone permissions nor an implicit model download. Choose the matching locally staged SDK
+and optional model artifacts from the platform guides below.
 
-Use the checked-in Kotlin Toolchain 0.15.0 wrapper (Amper standalone), JDK 21,
-and host tooling from [toolchain.lock.json](toolchain.lock.json). On macOS
-with the validated Android SDK/Xcode prerequisites already installed:
+For example, an ordinary consumer with the local JVM Latin and Mandarin
+pack dependencies can compose automatic language selection without
+manually naming weights or model roles:
 
-    export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
-    ./kotlin --version
-    python3 native-build/build.py prepare --source /path/to/pinned-checkout
-    ./kotlin build
-    python3 scripts/test-project.py -p jvm -p macosArm64
-    ./kotlin do checkBootstrap -m tinyasr-kmp
-    ./kotlin do nativeAndroidArm64 -m tinyasr-kmp
-    ./kotlin do nativeAndroidX64 -m tinyasr-kmp
+```kotlin
+import tinyasr.*
+import tinyasr.packs.LatinPack
+import tinyasr.packs.MandarinPack
 
-See [native build setup](native-build/README.md) for the explicit source
-pin, Rust/NDK prerequisites and cache verification; [testing and setup](docs/testing.md)
-for isolated runs and fixture checks. [JNI bridge checks](native-build/jni/README.md)
-require explicit local verified model inputs and a scratch-linked library;
-the independent Mac samples use actual locally staged SDK artifacts with automatic loading.
-[Native internal artifact check](spikes/g2-04-consumer/README.md) uses a
-scratch local repository and explicit test-only compiler friend access,
-not a public SDK consumer.
-The configured core targets are JVM, Android, macOS ARM64, iOS ARM64
-(device and simulator) and WasmJS. iOS compile/link needs the exact pinned
-[Apple mobile toolchain and dependency leaves](docs/evidence/G4-01-ios-public.md).
-This is a compilation scaffold, not a supported-platform claim:
-[platform matrix](docs/platform-matrix.md). Windows wrapper is pinned, but
-Windows/Linux hosts and iOS actual simulator/physical inference remain
-unverified.
+// In a coroutine; samples is a FloatArray of canonical PCM.
+val installed = ModelStore(privateExistingDirectory)
+    .install(ModelSet.auto(LatinPack, MandarinPack))
 
-## Planned scope
+withTinyAsr(installed) { asr ->
+    val result = asr.transcribe(PcmSource.fromSamples(samples), Language.English)
+    asr.recognize(PcmSource.fromSamples(samples)).collect { update ->
+        // Render the revisable recognition update.
+    }
+}
+```
 
-- Offline transcription and streaming recognition with a task-oriented,
-  coroutine-friendly Kotlin API.
-- Android and iOS, JVM desktop (macOS, Linux, Windows), selected
-  Kotlin/Native targets and browser via Rust Wasm + Worker. Every stable
-  target requires real inference and an independent SDK consumer.
-- Optional tinyasr-audio microphone capture and explicit WAV output;
-  core recognition never requires microphone permission.
-- Single Kotlin Toolchain build system; approved narrow Android and Web
-  packaging adapters ([ADR-0001](docs/adr/0001-amper-packaging-adapters.md)).
-  No Gradle library build or production publishing path.
+`recognize` uses Auto for the configured model set; exact language and
+explicit detection/fallback options are also available. The same task
+facade includes `transcribeChunks`, `detectLanguage` and scoped/long-lived
+reuse and cancellation. See [public JVM example](spikes/g2-07-public-jvm/README.md),
+[public Native example](spikes/g2-07-public-native/README.md),
+[Auto](spikes/g3-04-auto/README.md), and
+[task context / optional TinyPar](spikes/g3-05-context/README.md).
+
+Default common models are VAD/LID only. Add the separate paragraph pack
+dependency and compose it explicitly when wanted:
+
+```kotlin
+import tinyasr.packs.ParagraphPack
+ModelSet.auto(LatinPack, MandarinPack, shared = listOf(ParagraphPack))
+```
+
+Available private pack descriptors are Latin (en/es/it/pt), Mandarin
+(zh-Hans/zh-Hant) and Cantonese (yue). Installed packs share verified
+content-SHA blobs. No model weights are in the core SDK or Git; no
+implicit download, remote discovery or global asset registry. Explicit
+local/host-provided sources are also supported: see
+[ModelStore](spikes/g3-01-model-store/README.md) and
+[optional bounded download/cache via host transport](spikes/g3-02-download/README.md).
+
+### Platform guides and actual ordinary consumers
+
+| Platform | Select model packs / host source | Current evidence |
+|---|---|---|
+| JVM macOS ARM64 | [Local JARs](model-packs/jvm/README.md): top-level typed packs with their own bundled source | Actual source-free JVM recognition and bundled packs |
+| Android ARM64/x86_64 | [Local AARs](model-packs/android/README.md): `AndroidModelPacks(applicationContext)`, `packs.latin`, `packs.mandarin`, optional `packs.paragraph` | [Ordinary APK](spikes/android-public-consumer/README.md) and default/optional pack build; runtime pending |
+| macOS ARM64 Native and iOS ARM64 | [Apple KLIB + bundles](model-packs/apple/README.md): explicit `--layout v2`, `AppleModelPacks(hostBundle)` scoped accessors | Actual Mac bundled packs; actual [iOS standalone simulator](spikes/g4-01-ios-simulator/README.md) and [UIKit host](spikes/g4-02-ios-host/README.md); physical iPhone/iPad untested |
+| Browser Kotlin/Wasm (`wasmJs`, not JS-IR) | [Local KLIB + static packs](model-packs/web/README.md): `BrowserModelSetConfig` with explicit same-origin module/Worker, verified Wasm, pack set and host source | Actual pinned private Chromium Worker and ordinary typed consumer; strict fresh-source Wasm reproducibility/Safari still open |
+
+Browser configuration uses `withTinyAsr(config)` with the same public
+task APIs, an explicit `BrowserByteSource` (host-owned Blob/bytes) or
+explicit same-origin resource helper, and its own bounded cache. It does
+not silently use a local filesystem ModelStore or fetch arbitrary models.
+See the [Web example](model-packs/web/README.md).
+
+### Optional microphone capture
+
+`tinyasr-audio` is a separate one-way dependency on the core, with
+host-owned permission, foreground authorization and scoped capture.
+For a host-approved and explicitly armed microphone:
+
+```kotlin
+micHost.withMicrophone { mic ->
+    asr.recognize(mic).collect { update -> /* render */ }
+}
+```
+
+The app supplies platform permission/lifecycle observations and any
+required session configuration; a first grant does not automatically
+start capture. No hidden permission requests, retries, background capture,
+recording persistence or upload. Stop drains; cancel aborts. See the
+[optional audio module](tinyasr-audio/README.md) for actual platform
+factories, permission boundaries and precise evidence. macOS foreground
+capture was observed in separate authorized validation apps; current
+public factories still have physical/privacy acceptance open. Android
+and iOS audio are compile/link-only, Web synthetic-media only.
+
+## Build locally
+
+Use the pinned Kotlin Toolchain 0.15.0 standalone wrapper (Amper),
+Kotlin 2.5.0 and toolchain details in
+[toolchain.lock.json](toolchain.lock.json). Native setup uses the locked
+source, Rust, JDK and platform SDKs; no alternate primary Gradle library
+build. See [native build setup](native-build/README.md),
+[testing and isolated environment setup](docs/testing.md), and
+[approved Android/Web packaging adapters](docs/adr/0001-amper-packaging-adapters.md).
+
+Before any vendor wrapper invocation, even help/version, explicitly
+choose trusted isolated bootstrap/shared caches, home and Maven locator.
+Use an existing verified toolchain; do not install global SDK components
+or use personal browser caches. Example, after setting the prerequisites
+and dedicated absolute scratch/cache paths documented above:
+
+```sh
+export KOTLIN_CLI_BOOTSTRAP_CACHE_DIR="$ISOLATED_BOOTSTRAP"
+export KOTLIN_CLI_JAVA_OPTIONS="-Duser.home=$PRIVATE_HOME -Dmaven.repo.local=$PRIVATE_REPO"
+export KOTLIN_SHARED_CACHE_DIR="$ISOLATED_KOTLIN_CACHE"
+export PLAYWRIGHT_BROWSERS_PATH="$PRIVATE_BROWSER_CACHE"
+export PLAYWRIGHT_SKIP_BROWSER_GC=1
+python3 native-build/build.py prepare --source "$PINNED_SOURCE"
+./kotlin --shared-cache-dir="$ISOLATED_KOTLIN_CACHE" build -m tinyasr-kmp \
+  -p jvm -p macosArm64 --build-dir="$PRIVATE_BUILD"
+python3 scripts/test-project.py -m tinyasr-kmp -p jvm -p macosArm64 \
+  --build-dir="$PRIVATE_TEST_BUILD"
+```
+
+Use the platform guides' private staging commands for ordinary consumers;
+do not substitute raw Android AAR or manual native library paths for
+verified packaging. The local Mac v0.1 acceptance environment is fixed
+and approved; hosted Mac CI remains a separate unresolved follow-up.
+The release gates, real Android/desktop/browser/physical-device checks,
+normal Maven consumption and all remaining privacy work stay open.
 
 ## Progress and contributions
 
 - [Technical plan and acceptance criteria](docs/plan.md)
 - [Roadmap and release gates](ROADMAP.md)
-- [Engineering status](docs/status.md)
+- [Engineering status](docs/status.md) and [platform matrix](docs/platform-matrix.md)
 - [Milestones](https://github.com/ic-timon/tinyasr-kmp/milestones) and
   [issue backlog](https://github.com/ic-timon/tinyasr-kmp/issues)
 - [Execution and evidence protocol](CONTRIBUTING.md)
