@@ -1,0 +1,72 @@
+{
+  "abi": 10,
+  "coordinate": "io.github.ic-timon:tinyasr-kmp:0.1.0-alpha.1",
+  "files": {
+    "io/github/ic-timon/tinyasr-kmp-jvm/0.1.0-alpha.1/tinyasr-kmp-jvm-0.1.0-alpha.1-javadoc.jar": {
+      "sha256": "fcf7367649627f5a91fe3c4db0682835927b842b41be9808a99b265caed32122",
+      "size": 420
+    },
+    "io/github/ic-timon/tinyasr-kmp-jvm/0.1.0-alpha.1/tinyasr-kmp-jvm-0.1.0-alpha.1.jar": {
+      "sha256": "cbee0245853bdb65e7c75600ada48efeceb1b1359f933f68ff4066f72b3a2c23",
+      "size": 1468218
+    },
+    "io/github/ic-timon/tinyasr-kmp-jvm/0.1.0-alpha.1/tinyasr-kmp-jvm-0.1.0-alpha.1.module": {
+      "sha256": "4349d7ace1572e058eceb7507a8aa5023cd3178418f825dccc4b5d1d29917013",
+      "size": 2406
+    },
+    "io/github/ic-timon/tinyasr-kmp-jvm/0.1.0-alpha.1/tinyasr-kmp-jvm-0.1.0-alpha.1.pom": {
+      "sha256": "a66bbd426244bff32f76e9a5200b8e6d5167ec4b74d0d1dddf8e41bbaa9ff250",
+      "size": 1588
+    },
+    "io/github/ic-timon/tinyasr-kmp-macosarm64/0.1.0-alpha.1/tinyasr-kmp-macosarm64-0.1.0-alpha.1-cinterop-tinyasr.klib": {
+      "sha256": "1e97e7d57913334a55d6337783e94bbc35d38c84ee1648e66de94f390641e788",
+      "size": 7429214
+    },
+    "io/github/ic-timon/tinyasr-kmp-macosarm64/0.1.0-alpha.1/tinyasr-kmp-macosarm64-0.1.0-alpha.1-javadoc.jar": {
+      "sha256": "fcf7367649627f5a91fe3c4db0682835927b842b41be9808a99b265caed32122",
+      "size": 420
+    },
+    "io/github/ic-timon/tinyasr-kmp-macosarm64/0.1.0-alpha.1/tinyasr-kmp-macosarm64-0.1.0-alpha.1.klib": {
+      "sha256": "aa8d942a9642c89a725e47e2c2850ebf9b51d5629082e270841d0feb68e680f2",
+      "size": 395548
+    },
+    "io/github/ic-timon/tinyasr-kmp-macosarm64/0.1.0-alpha.1/tinyasr-kmp-macosarm64-0.1.0-alpha.1.module": {
+      "sha256": "b06e83e9ebea11181ee702bc2df664b24617d71f7e462c2d409775d53d42cf49",
+      "size": 1983
+    },
+    "io/github/ic-timon/tinyasr-kmp-macosarm64/0.1.0-alpha.1/tinyasr-kmp-macosarm64-0.1.0-alpha.1.pom": {
+      "sha256": "ab8a9e9b04532e49a05b431ddf8c4d60c1ba9e5b5abc2eb0adcfeea00ee64614",
+      "size": 1639
+    },
+    "io/github/ic-timon/tinyasr-kmp/0.1.0-alpha.1/tinyasr-kmp-0.1.0-alpha.1-kotlin-tooling-metadata.json": {
+      "sha256": "07c82a7f6d57ff3724075b0e69389c1ce71be4c377c683a0551b67384e9e719e",
+      "size": 978
+    },
+    "io/github/ic-timon/tinyasr-kmp/0.1.0-alpha.1/tinyasr-kmp-0.1.0-alpha.1.jar": {
+      "sha256": "29ff0b0ccc44f08e58cbc894fda7c7c148565e07812defb2aa30d2a17bed679e",
+      "size": 30060
+    },
+    "io/github/ic-timon/tinyasr-kmp/0.1.0-alpha.1/tinyasr-kmp-0.1.0-alpha.1.module": {
+      "sha256": "626d1ee0e4490d4f33ccb36da6fc0ec25966d023c98206345c49e62929cb8701",
+      "size": 2852
+    },
+    "io/github/ic-timon/tinyasr-kmp/0.1.0-alpha.1/tinyasr-kmp-0.1.0-alpha.1.pom": {
+      "sha256": "fd07686ef336489c0c182d6ec20635afa337330cd7e9f6263af16921b2e79fe5",
+      "size": 1214
+    }
+  },
+  "jvm": {
+    "archive_key": "4983302686c9ab909dc575eb02e161470801a9e4c30cb56c2f4c942f1c925999",
+    "dylib_sha256": "eef60c4e5084a8d1443069e2985bfc157b0a8415fc0abcf4697f5e031fafd216",
+    "jar_sha256": "cbee0245853bdb65e7c75600ada48efeceb1b1359f933f68ff4066f72b3a2c23",
+    "jar_size": 1468218
+  },
+  "notices": {
+    "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "NOTICE": "fd60e4448ad54e22fc808caaa5529fc463b2675ab500e961f46337aab00656a6",
+    "docs/third-party/NOTICE.md": "b357e1fd28e172f5be7b958b8114490731c4f062682e1f3182ccc9bc14436c6b",
+    "docs/third-party/licenses/tinyasr-source-Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "scope": "local Mac ARM64 core only, not release",
+  "upstream": "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+}

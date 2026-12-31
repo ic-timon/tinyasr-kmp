@@ -1,0 +1,13 @@
+product: jvm/app
+repositories:
+  - url: mavenLocal
+dependencies:
+  - io.github.ic-timon:tinyasr-kmp:0.1.0-alpha.1
+settings:
+  kotlin:
+    version: 2.5.0
+  jvm:
+    jdk:
+      version: 21
+      selectionMode: javaHome
+    release: 21
