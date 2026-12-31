@@ -1,0 +1,72 @@
+{
+  "cApi": 10,
+  "coordinates": [
+    "org.tinyasr.g2check:tinyasr-kmp-jvm:0.0.1-g2-07",
+    "org.tinyasr.g2check:tinyasr-kmp-macosarm64:0.0.1-g2-07-native"
+  ],
+  "files": {
+    "jvm/org/tinyasr/g2check/tinyasr-kmp-jvm/0.0.1-g2-07/tinyasr-kmp-jvm-0.0.1-g2-07.jar": {
+      "sha256": "ad9102bd890a293683b58799eec867552c634172d8fb6ed5bc4d91f55eb56225",
+      "size": 1464600
+    },
+    "jvm/org/tinyasr/g2check/tinyasr-kmp-jvm/0.0.1-g2-07/tinyasr-kmp-jvm-0.0.1-g2-07.pom": {
+      "sha256": "648c1e8b3e72fe1c9cd0c1752b16f72462701904bc8f96a048767bd6bfbfa610",
+      "size": 509
+    },
+    "native/org/tinyasr/g2check/tinyasr-kmp-macosarm64/0.0.1-g2-07-native/tinyasr-kmp-macosarm64-0.0.1-g2-07-native-cinterop-tinyasr.klib": {
+      "sha256": "6cafb2d669e6f2370bbf9922a8913835fa4145a2c6155b6af8452506e58113ff",
+      "size": 7429183
+    },
+    "native/org/tinyasr/g2check/tinyasr-kmp-macosarm64/0.0.1-g2-07-native/tinyasr-kmp-macosarm64-0.0.1-g2-07-native.klib": {
+      "sha256": "cb15d31c0b3efe963be13390f32f82870d2b4ac72337b1299d39be63e3d18bfd",
+      "size": 395506
+    },
+    "native/org/tinyasr/g2check/tinyasr-kmp-macosarm64/0.0.1-g2-07-native/tinyasr-kmp-macosarm64-0.0.1-g2-07-native.module": {
+      "sha256": "5735c3ecd08ef2020c49e2793437c1e3c0f08440c80c7e8085defd27e586570b",
+      "size": 2032
+    },
+    "native/org/tinyasr/g2check/tinyasr-kmp-macosarm64/0.0.1-g2-07-native/tinyasr-kmp-macosarm64-0.0.1-g2-07-native.pom": {
+      "sha256": "010a59687a84e4a7000f97aa02f9d132643dac74ff54663cd2e1704f7a3b2c9a",
+      "size": 821
+    },
+    "notices/LICENSE": {
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358
+    },
+    "notices/NOTICE": {
+      "sha256": "fd60e4448ad54e22fc808caaa5529fc463b2675ab500e961f46337aab00656a6",
+      "size": 2083
+    },
+    "notices/docs/third-party/NOTICE.md": {
+      "sha256": "b357e1fd28e172f5be7b958b8114490731c4f062682e1f3182ccc9bc14436c6b",
+      "size": 8115
+    },
+    "notices/docs/third-party/licenses/tinyasr-source-Apache-2.0.txt": {
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358
+    }
+  },
+  "jvm": {
+    "archive_key": "4983302686c9ab909dc575eb02e161470801a9e4c30cb56c2f4c942f1c925999",
+    "dylib_sha256": "eef60c4e5084a8d1443069e2985bfc157b0a8415fc0abcf4697f5e031fafd216",
+    "jar_sha256": "ad9102bd890a293683b58799eec867552c634172d8fb6ed5bc4d91f55eb56225",
+    "jar_size": 1464600
+  },
+  "native": {
+    "interop": {
+      "sha256": "6cafb2d669e6f2370bbf9922a8913835fa4145a2c6155b6af8452506e58113ff",
+      "size": 7429183
+    },
+    "main": {
+      "sha256": "cb15d31c0b3efe963be13390f32f82870d2b4ac72337b1299d39be63e3d18bfd",
+      "size": 395506
+    }
+  },
+  "platform": "macos-arm64",
+  "scope": "private local Mac ARM64 core candidate, NOT release",
+  "sourceInputs": {
+    "count": 101,
+    "sha256": "a488b656344a51354412f881b76a4fbfce28f2f77a91dd910b97da2e09fd6cca"
+  },
+  "upstream": "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+}
