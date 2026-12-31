@@ -79,3 +79,10 @@ platform/minimum checked: device2/15.0 SHA
 simulator7/15.0 SHA
 `5011d9ff052c8c8036d637816363954adc83fb7fe7140e4102004d29946fd474`.
 Not executed; direct C interop link is not normal public SDK consumer proof.
+
+Default targets/source layout restored unchanged after blocked SDK
+compile. Actual network-denied `./kotlin do nativeIosSimulatorArm64
+-m tinyasr-kmp` on this default graph passed, produced the exact same
+simulator candidate key/digest; no missing leaf resolution or simulator
+execution in explicit candidate task. Both iOS native commands remain
+opt-in only; no default cinterop activation until full compile is proven.
