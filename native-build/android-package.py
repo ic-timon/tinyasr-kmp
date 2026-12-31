@@ -152,7 +152,7 @@ def verify_links(build_dir, workspace):
 
 def manifest(data):
     m = ET.fromstring(data)
-    require(m.tag == "manifest" and m.get("package") == "io.github.ictimon.tinyasr", "wrong AAR manifest package")
+    require(m.tag == "manifest" and m.get("package") == "top.aporia.tinyasr", "wrong AAR manifest package")
     sdk = m.findall("uses-sdk")
     require(len(sdk)==1 and sdk[0].get("{http://schemas.android.com/apk/res/android}minSdkVersion")=="23", "wrong minSdk")
     require(not m.findall("uses-permission"), "unexpected library permission")
@@ -169,7 +169,7 @@ def relocate(source, native):
         require(jar[p] == native[p], "native source digest mismatch")
         elf(jar[p], NATIVE[p])
         entries[p] = jar.pop(p)
-    require("io/github/ictimon/tinyasr/internal/jni/JniBindings.class" in jar and "io/github/ictimon/tinyasr/internal/jni/AndroidRuntime.class" in jar, "wrong Android classes")
+    require("top/aporia/tinyasr/internal/jni/JniBindings.class" in jar and "top/aporia/tinyasr/internal/jni/AndroidRuntime.class" in jar, "wrong Android classes")
     nonclasses = {p for p in jar if not p.endswith(".class")}
     require(len(nonclasses)==2 and "META-INF/MANIFEST.MF" in nonclasses and
             any(re.fullmatch(r"META-INF/(?:[A-Za-z0-9_.]+_)?tinyasr-kmp\.kotlin_module",p) for p in nonclasses),

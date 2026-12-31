@@ -53,7 +53,7 @@ def inspect(path, interop, archive):
              manifest["compiler_version"] == "2.5.0", "KLIB platform/compiler mismatch")
         included = {n for n in names if "/included/" in n and not n.endswith("/")}
         if interop:
-            need(manifest["interop"] == "true" and manifest["package"] == "io.github.ictimon.tinyasr.audio.capi" and
+            need(manifest["interop"] == "true" and manifest["package"] == "top.aporia.tinyasr.audio.capi" and
                  manifest["excludedFunctions"] == EXCLUDED and
                  manifest["linkerOpts"] == "-framework CoreFoundation -framework CoreAudio -framework AudioToolbox" and
                  included == {ARCHIVE}, "wrong cinterop payload/ABI")

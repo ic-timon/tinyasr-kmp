@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.build
+package top.aporia.tinyasr.build
 
 import org.jetbrains.amper.plugins.Input
 import org.jetbrains.amper.plugins.Output

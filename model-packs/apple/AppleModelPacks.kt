@@ -1,12 +1,12 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
-package io.github.ictimon.tinyasr.packs
+package top.aporia.tinyasr.packs
 
 import platform.Foundation.NSBundle
 import kotlinx.cinterop.*
 import platform.posix.PATH_MAX
 import platform.posix.realpath
-import io.github.ictimon.tinyasr.*
+import top.aporia.tinyasr.*
 
 /** Explicit host resource bundle holder. No global discovery or I/O until
  * the selected model source is consumed. */

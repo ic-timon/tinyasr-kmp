@@ -27,7 +27,7 @@ app=out/"TinyASRJvmForegroundValidation.app"
 res=app/"Contents/Resources";res.mkdir(parents=True)
 exe=app/"Contents/MacOS/ForegroundCapture";exe.parent.mkdir()
 plist=plistlib.loads((ROOT/"host/Info.plist").read_bytes())
-plist["CFBundleIdentifier"]="io.github.ictimon.tinyasr.jvm-foreground-validation"
+plist["CFBundleIdentifier"]="top.aporia.tinyasr.jvm-foreground-validation"
 plist["CFBundleName"]="TinyASR JVM Foreground Validation"
 plist["NSMicrophoneUsageDescription"]="Explicit TinyASR JVM five-second 16 kHz microphone validation. Only aggregate frame count and RMS; no saved or transmitted audio."
 (app/"Contents/Info.plist").write_bytes(plistlib.dumps(plist))

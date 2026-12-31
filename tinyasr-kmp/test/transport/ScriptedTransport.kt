@@ -1,7 +1,7 @@
-package io.github.ictimon.tinyasr.internal.transport
+package top.aporia.tinyasr.internal.transport
 
-import io.github.ictimon.tinyasr.internal.events.EventLimits
-import io.github.ictimon.tinyasr.internal.events.NativeEventParser
+import top.aporia.tinyasr.internal.events.EventLimits
+import top.aporia.tinyasr.internal.events.NativeEventParser
 
 /**
  * Test-only strict script. This validates expected calls, not production

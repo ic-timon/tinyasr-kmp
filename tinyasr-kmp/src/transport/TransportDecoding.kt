@@ -1,7 +1,7 @@
-package io.github.ictimon.tinyasr.internal.transport
+package top.aporia.tinyasr.internal.transport
 
-import io.github.ictimon.tinyasr.internal.events.EventProtocolException
-import io.github.ictimon.tinyasr.internal.events.NativeEventParser
+import top.aporia.tinyasr.internal.events.EventProtocolException
+import top.aporia.tinyasr.internal.events.NativeEventParser
 
 /**
  * Mapping from owned wire return to typed packet. Native NULL is represented

@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode=True
-BUNDLE="io.github.ictimon.tinyasr.sdk-sim-probe"
+BUNDLE="top.aporia.tinyasr.sdk-sim-probe"
 TARGET="iosSimulatorArm64"
 NATIVE="ios_simulator_arm64"
 PCM_SHA="06cc04ae48489b7b21000a2c3bfb6f21d687757791824dd16a5288998aaeed3f"

@@ -1,7 +1,7 @@
-package io.github.ictimon.tinyasr.audio.proposal
+package top.aporia.tinyasr.audio.proposal
 
 import kotlinx.cinterop.*
-import io.github.ictimon.tinyasr.desktop.capi.*
+import top.aporia.tinyasr.desktop.capi.*
 
 @OptIn(ExperimentalForeignApi::class)
 private object MacNative:MacCalls {

@@ -40,7 +40,7 @@ def descriptor(name):
     codes = ", ".join(f'LanguageCode("{code}")' for code in languages)
     assets = ",\n        ".join(record(f) for f in files)
     dependency = "" if name in ("common","paragraph") else "    dependencies = listOf(CommonPack),\n"
-    return (f"package io.github.ictimon.tinyasr.packs\n\nimport io.github.ictimon.tinyasr.*\n\nval {symbol}: ModelPack = ModelPack(\n"
+    return (f"package top.aporia.tinyasr.packs\n\nimport top.aporia.tinyasr.*\n\nval {symbol}: ModelPack = ModelPack(\n"
             f'    revision = "{PIN}-web-{name}",\n    languages = listOf({codes}),\n'
             f"    assets = listOf(\n        {assets},\n    ),\n{dependency})\n")
 

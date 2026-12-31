@@ -1,11 +1,11 @@
-package io.github.ictimon.tinyasr
+package top.aporia.tinyasr
 
 import kotlinx.coroutines.flow.*
-import io.github.ictimon.tinyasr.internal.events.RecognitionCompletion
-import io.github.ictimon.tinyasr.internal.events.RecognitionReducer
-import io.github.ictimon.tinyasr.internal.lifecycle.LifecycleViolation
-import io.github.ictimon.tinyasr.internal.lifecycle.SessionOwner
-import io.github.ictimon.tinyasr.internal.pcm.PcmInput
+import top.aporia.tinyasr.internal.events.RecognitionCompletion
+import top.aporia.tinyasr.internal.events.RecognitionReducer
+import top.aporia.tinyasr.internal.lifecycle.LifecycleViolation
+import top.aporia.tinyasr.internal.lifecycle.SessionOwner
+import top.aporia.tinyasr.internal.pcm.PcmInput
 
 /**
  * Provisional explicit installed-pack catalog. No guessed pack priorities:

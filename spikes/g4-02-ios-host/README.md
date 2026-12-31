@@ -83,7 +83,7 @@ and installed Latin/common compressed/decoded pins as in
 [the #118 receipt](../g4-01-ios-simulator/README.md), same exact resource
 copies, no new acquisition. [Fixture attribution](../../tests/fixtures/NOTICE.md).
 Actual normal host one scoped launch new bundle
-`io.github.ictimon.tinyasr.normal-host-probe` on sole approved project
+`top.aporia.tinyasr.normal-host-probe` on sole approved project
 iPhone17 simulator UUID, launch PID observed. Aggregate stage
 `SDK_ENTERED` proves actual standard UIKit delegate and background
 bridge admission (earlier #118 UIKit entry never produced a receipt).

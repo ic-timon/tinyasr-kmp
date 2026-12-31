@@ -15,8 +15,8 @@ Core and common are exported transitively. No handwritten filenames
 or hashes in application code:
 
 ```kotlin
-import io.github.ictimon.tinyasr.*
-import io.github.ictimon.tinyasr.packs.*
+import top.aporia.tinyasr.*
+import top.aporia.tinyasr.packs.*
 
 val config = BrowserModelSetConfig(
     moduleUrl = "/sdk/kotlin-bridge.mjs",

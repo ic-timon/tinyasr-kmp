@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.internal.events
+package top.aporia.tinyasr.internal.events
 
 /** Immutable append-only history chain. Snapshots keep a pointer, not a full copy.
  *  Iteration visits each chunk once, including when lazily rendering text.

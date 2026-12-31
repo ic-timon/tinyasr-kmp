@@ -1,6 +1,6 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
-package io.github.ictimon.tinyasr.internal.nativebridge
+package top.aporia.tinyasr.internal.nativebridge
 
 import cnames.structs.TinylidModel
 import cnames.structs.tinyasr_file
@@ -15,9 +15,9 @@ import platform.posix.CLOCK_MONOTONIC
 import platform.posix.clock_gettime
 import platform.posix.timespec
 import platform.posix.strnlen
-import io.github.ictimon.tinyasr.MAX_CONTEXT_BYTES
-import io.github.ictimon.tinyasr.internal.capi.*
-import io.github.ictimon.tinyasr.internal.transport.*
+import top.aporia.tinyasr.MAX_CONTEXT_BYTES
+import top.aporia.tinyasr.internal.capi.*
+import top.aporia.tinyasr.internal.transport.*
 
 /** Same provisional internal boundary ceilings as the JNI transport. */
 private const val MAX_PATH = 4096

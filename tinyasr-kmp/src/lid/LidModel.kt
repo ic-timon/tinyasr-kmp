@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr
+package top.aporia.tinyasr
 
 private const val MAX_LID_MODEL_BYTES = 32 * 1024 * 1024
 

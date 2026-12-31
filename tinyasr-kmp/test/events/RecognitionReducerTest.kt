@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.internal.events
+package top.aporia.tinyasr.internal.events
 
 import kotlin.test.*
 import kotlin.time.Duration.Companion.seconds

@@ -1,7 +1,7 @@
-package io.github.ictimon.tinyasr.audio
+package top.aporia.tinyasr.audio
 
 import kotlinx.cinterop.*
-import io.github.ictimon.tinyasr.audio.capi.*
+import top.aporia.tinyasr.audio.capi.*
 
 internal actual fun platformMacCaptureBackend(access: MacMicrophoneAccess): CaptureBackend =
     MacCaptureBackend(access.host, PackagedMacNativeCalls, beforeDriverCall = access::admit)

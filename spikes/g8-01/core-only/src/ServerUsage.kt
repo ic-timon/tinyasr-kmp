@@ -1,5 +1,5 @@
-package io.github.ictimon.tinyasr.core.consumer.proposal
-import io.github.ictimon.tinyasr.proposal.*
+package top.aporia.tinyasr.core.consumer.proposal
+import top.aporia.tinyasr.proposal.*
 
 /** No audio contract dependency, no host/device/permission parameter. */
 suspend fun transcribeSuppliedPcm(config: TinyAsrConfig, pcm: FloatArray): Transcript =

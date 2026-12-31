@@ -1,5 +1,5 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
-package io.github.ictimon.tinyasr.audio
+package top.aporia.tinyasr.audio
 
 import kotlinx.cinterop.*
 import platform.AVFAudio.*

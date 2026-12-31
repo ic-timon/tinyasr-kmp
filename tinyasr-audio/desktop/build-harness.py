@@ -57,7 +57,7 @@ def main():
         raise ValueError("unexpected synthetic JNI dependency (candidate must not be linked)")
     names=set(line.split()[-1] for line in captured("xcrun","nm","-gU",jni).splitlines() if line.strip())
     c_names={"_tc_"+x for x in ("version","create_fake","start","fake_push","read","status","seal","abort","close")}
-    jni_names={"_Java_io_github_ictimon_tinyasr_audio_proposal_DesktopJni_"+x for x in
+    jni_names={"_Java_top_aporia_tinyasr_audio_proposal_DesktopJni_"+x for x in
                ("version","create","start","pushFake","read","status","seal","abort","close")}
     if names!=c_names|jni_names:raise ValueError("unexpected synthetic JNI exports")
     # Checked host object only: callback machine code contains no branch

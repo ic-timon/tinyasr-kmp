@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.audio.proposal
+package top.aporia.tinyasr.audio.proposal
 
 import kotlin.test.*
 import kotlin.concurrent.atomics.*

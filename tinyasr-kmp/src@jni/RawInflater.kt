@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr
+package top.aporia.tinyasr
 
 import java.util.zip.DataFormatException
 import java.util.zip.Inflater

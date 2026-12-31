@@ -19,7 +19,7 @@ for tree in ("src@jvm","src@macosArm64","test"):
 target=a.output/"audio"/"src"/"desktop"
 target.mkdir()
 ingress=ROOT/"tinyasr-audio"/"src"/"desktop"/"DesktopRingInput.kt"
-text=ingress.read_text().replace("package io.github.ictimon.tinyasr.audio","package io.github.ictimon.tinyasr.audio.proposal")
+text=ingress.read_text().replace("package top.aporia.tinyasr.audio","package top.aporia.tinyasr.audio.proposal")
 text=text.replace("calls:DesktopCalls):DesktopRingInput", "calls:DesktopCalls=desktopHarnessCalls()):DesktopRingInput")
 text=text.replace("}\n\n/**\n * Direct C mono ingress","}\ninternal expect fun desktopHarnessCalls():DesktopCalls\n\n/**\n * Direct C mono ingress",1)
 (target/"DesktopFakeInput.kt").write_text(text)

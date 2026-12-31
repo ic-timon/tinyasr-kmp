@@ -12,7 +12,7 @@ plus full native reference/lifecycle requirements remain open. No stable
 platform or release-date promise.
 The **v0.1.0-alpha.1 local core candidate** has now been generated and
 consumed on Mac ARM64 (JVM and Native) at the maintainer-approved private
-Maven coordinate `io.github.ic-timon:tinyasr-kmp:0.1.0-alpha.1`.
+Maven coordinate `top.aporia.tinyasr:tinyasr-kmp:0.1.0-alpha.1`.
 Android ARM64 emulator evaluation and iOS/Chromium development previews
 remain outside this initial distribution scope. No release, tag or
 public distribution has been approved. See the
@@ -22,11 +22,11 @@ See the [evidence matrix](docs/platform-matrix.md) and [current status](docs/sta
 
 ## Quickstart
 
-The pre-release Kotlin base package is `io.github.ictimon.tinyasr`,
+The pre-release Kotlin base package is `top.aporia.tinyasr`,
 with optional `.audio`, `.packs` and non-public `.internal` packages.
-The Maven group is separately `io.github.ic-timon`, with artifact families
+The Maven group is also `top.aporia.tinyasr`, with artifact families
 `tinyasr-kmp`, `tinyasr-audio` and `tinyasr-model-<pack>`. Earlier
-private artifacts use the original short Kotlin package; rebuild SDK and
+private artifacts use superseded Kotlin/Maven namespaces; rebuild SDK and
 optional packs together, in new private staging locations (no compatibility
 shim before release). No published namespace ownership is implied.
 
@@ -48,9 +48,9 @@ pack dependencies can compose automatic language selection without
 manually naming weights or model roles:
 
 ```kotlin
-import io.github.ictimon.tinyasr.*
-import io.github.ictimon.tinyasr.packs.LatinPack
-import io.github.ictimon.tinyasr.packs.MandarinPack
+import top.aporia.tinyasr.*
+import top.aporia.tinyasr.packs.LatinPack
+import top.aporia.tinyasr.packs.MandarinPack
 
 // In a coroutine; samples is a FloatArray of canonical PCM.
 val installed = ModelStore(privateExistingDirectory)
@@ -76,7 +76,7 @@ Default common models are VAD/LID only. Add the separate paragraph pack
 dependency and compose it explicitly when wanted:
 
 ```kotlin
-import io.github.ictimon.tinyasr.packs.ParagraphPack
+import top.aporia.tinyasr.packs.ParagraphPack
 ModelSet.auto(LatinPack, MandarinPack, shared = listOf(ParagraphPack))
 ```
 

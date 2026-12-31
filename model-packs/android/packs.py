@@ -35,7 +35,7 @@ def descriptor(name):
         declaration = f"val AndroidModelPacks.{name}: ModelPack\n    get()"
         source = "source"
         dependency = "" if name == "paragraph" else "    dependencies = listOf(common),\n"
-    return (f"package io.github.ictimon.tinyasr.packs\n\nimport io.github.ictimon.tinyasr.*\n\n{declaration} = ModelPack(\n"
+    return (f"package top.aporia.tinyasr.packs\n\nimport top.aporia.tinyasr.*\n\n{declaration} = ModelPack(\n"
             f'    revision = "{optional_revision(name)}",\n    languages = listOf({codes}),\n'
             "    assets = listOf(\n" + "\n".join(asset_records(name, OPTIONAL_PINS)) + "\n    ),\n" + dependency +
             f'    source = {source}("{name}"),\n)\n')
@@ -47,7 +47,7 @@ def module(name):
             f"  - {':'.join(CORE)}\n  - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2\n" + dep +
             "settings:\n  kotlin:\n    version: 2.5.0\n  jvm:\n    jdk:\n"
             "      version: 21\n      selectionMode: javaHome\n    release: 21\n"
-            f"  android:\n    namespace: io.github.ictimon.tinyasr.packs.{name}\n"
+            f"  android:\n    namespace: top.aporia.tinyasr.packs.{name}\n"
             "    minSdk: 23\n    compileSdk: 36\n    targetSdk: 36\n    buildToolsVersion: \"36.0.0\"\n")
 
 
@@ -92,7 +92,7 @@ def prepare_core(core, output):
     with zipfile.ZipFile(core) as archive:
         import io
         with zipfile.ZipFile(io.BytesIO(archive.read("libs/tinyasr-kmp-jvm.jar"))) as classes:
-            if not {"io/github/ictimon/tinyasr/ModelPack.class", "io/github/ictimon/tinyasr/ModelSet.class", "io/github/ictimon/tinyasr/ModelSource.class"}.issubset(classes.namelist()):
+            if not {"top/aporia/tinyasr/ModelPack.class", "top/aporia/tinyasr/ModelSet.class", "top/aporia/tinyasr/ModelSource.class"}.issubset(classes.namelist()):
                 raise ValueError("Android core predates composed models")
         if {name for name in archive.namelist() if name.endswith(".so")} != {
             "jni/arm64-v8a/libtinyasr-jni.so", "jni/x86_64/libtinyasr-jni.so"
@@ -111,17 +111,17 @@ def validate_raw(archive, name, symbol):
     if len(files) != len(set(files)) or set(files) != {"AndroidManifest.xml", f"libs/{name}-jvm.jar"}:
         raise ValueError("unexpected binding AAR payload")
     manifest = ET.fromstring(archive.read("AndroidManifest.xml"))
-    if (manifest.tag != "manifest" or manifest.attrib != {"package": f"io.github.ictimon.tinyasr.packs.{name}"}
+    if (manifest.tag != "manifest" or manifest.attrib != {"package": f"top.aporia.tinyasr.packs.{name}"}
             or len(manifest) != 1 or manifest[0].tag != "uses-sdk" or len(manifest[0]) != 0
             or manifest[0].attrib != {ANDROID_NS+"minSdkVersion": "23", ANDROID_NS+"targetSdkVersion": "36"}):
         raise ValueError("unexpected binding Android manifest")
     import io
     with zipfile.ZipFile(io.BytesIO(archive.read(f"libs/{name}-jvm.jar"))) as classes:
         expected = {"META-INF/MANIFEST.MF", f"META-INF/{name}.kotlin_module",
-                    f"io/github/ictimon/tinyasr/packs/{symbol}Kt.class"}
+                    f"top/aporia/tinyasr/packs/{symbol}Kt.class"}
         if name == "common":
-            expected.update({"io/github/ictimon/tinyasr/packs/AndroidModelPacks.class",
-                             "io/github/ictimon/tinyasr/packs/AndroidModelPacks$source$1$1.class"})
+            expected.update({"top/aporia/tinyasr/packs/AndroidModelPacks.class",
+                             "top/aporia/tinyasr/packs/AndroidModelPacks$source$1$1.class"})
         names = [item.filename for item in classes.infolist() if not item.is_dir()]
         if len(names) != len(set(names)) or set(names) != expected:
             raise ValueError(f"unexpected code entries in {name} binding: {sorted(names)}")

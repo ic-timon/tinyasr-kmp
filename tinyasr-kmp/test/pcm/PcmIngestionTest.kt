@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.internal.pcm
+package top.aporia.tinyasr.internal.pcm
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -9,9 +9,9 @@ import kotlin.random.Random
 import kotlin.test.*
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.milliseconds
-import io.github.ictimon.tinyasr.internal.events.*
-import io.github.ictimon.tinyasr.internal.lifecycle.SessionOwner
-import io.github.ictimon.tinyasr.internal.transport.*
+import top.aporia.tinyasr.internal.events.*
+import top.aporia.tinyasr.internal.lifecycle.SessionOwner
+import top.aporia.tinyasr.internal.transport.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PcmIngestionTest {

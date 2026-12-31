@@ -1,7 +1,7 @@
-package io.github.ictimon.tinyasr.internal.lifecycle
+package top.aporia.tinyasr.internal.lifecycle
 
 import kotlinx.coroutines.CompletableDeferred
-import io.github.ictimon.tinyasr.internal.transport.*
+import top.aporia.tinyasr.internal.transport.*
 
 /** Deterministic barriers, no clock/sleeps or actual backend. */
 internal class Barrier {

@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr
+package top.aporia.tinyasr
 
 /** Platform DEFLATE engines; the common framing enforces one complete gzip
  * member, RFC1952 header/trailer, CRC32, ISIZE, and no trailing bytes. */

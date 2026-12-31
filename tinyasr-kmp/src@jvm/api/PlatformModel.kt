@@ -1,8 +1,8 @@
-package io.github.ictimon.tinyasr
+package top.aporia.tinyasr
 
 import java.nio.file.Files
 import java.nio.file.Path
-import io.github.ictimon.tinyasr.internal.jni.JvmTransport
+import top.aporia.tinyasr.internal.jni.JvmTransport
 
 internal actual fun openLocalModel(roles: LocalRoles): PlatformModel {
     val paths = listOfNotNull(roles.asr, roles.vad, roles.paragraph, roles.lid)

@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.internal.lifecycle
+package top.aporia.tinyasr.internal.lifecycle
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import io.github.ictimon.tinyasr.internal.transport.*
+import top.aporia.tinyasr.internal.transport.*
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 

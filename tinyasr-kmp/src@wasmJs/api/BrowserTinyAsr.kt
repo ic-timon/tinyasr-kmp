@@ -1,6 +1,6 @@
 @file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 
-package io.github.ictimon.tinyasr
+package top.aporia.tinyasr
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -8,8 +8,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 import kotlin.js.JsAny
 import kotlin.js.Promise
-import io.github.ictimon.tinyasr.internal.transport.*
-import io.github.ictimon.tinyasr.internal.pcm.PcmFailure
+import top.aporia.tinyasr.internal.transport.*
+import top.aporia.tinyasr.internal.pcm.PcmFailure
 
 /** An explicitly supplied browser Blob/File or owned ArrayBuffer. The
  * browser cache/Worker transfers owned bytes; no implicit URL fetching. */

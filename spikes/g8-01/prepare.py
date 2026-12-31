@@ -40,12 +40,12 @@ if not args.core_only:
             if not contract and tree != "test@jvm":
                 target = target / "data"
             target.mkdir(parents=True, exist_ok=True)
-            text = file.read_text().replace("io.github.ictimon.tinyasr.audio", "io.github.ictimon.tinyasr.audio.proposal")
-            text = text.replace("import io.github.ictimon.tinyasr.", "import io.github.ictimon.tinyasr.proposal.")
-            text = text.replace("import io.github.ictimon.tinyasr.proposal.audio.", "import io.github.ictimon.tinyasr.audio.")
+            text = file.read_text().replace("top.aporia.tinyasr.audio", "top.aporia.tinyasr.audio.proposal")
+            text = text.replace("import top.aporia.tinyasr.", "import top.aporia.tinyasr.proposal.")
+            text = text.replace("import top.aporia.tinyasr.proposal.audio.", "import top.aporia.tinyasr.audio.")
             if file.name in {"CaptureScope.kt", "WavSink.kt"}:
                 for name in ("PcmSource", "OwnedAudioInput", "AsrException"):
-                    text = text.replace(f"import io.github.ictimon.tinyasr.proposal.{name}\n", "")
+                    text = text.replace(f"import top.aporia.tinyasr.proposal.{name}\n", "")
             if file.name == "CaptureScope.kt":
                 text = text.replace(") : Microphone, OwnedAudioInput {", ") : Microphone {")
                 text = text.replace("private val captureChunks: Flow<PcmChunk>", "override val chunks: Flow<PcmChunk>")
@@ -68,7 +68,7 @@ if args.all_targets:
         module=args.output/name/"module.yaml"
         text=module.read_text()
         text=text.replace("platforms: [jvm, macosArm64]", "platforms: [jvm, android, macosArm64, wasmJs]")
-        text += "  android:\n    namespace: io.github.ictimon.tinyasr.g8." + name.replace("-", "") + "\n    minSdk: 23\n    compileSdk: 36\n    targetSdk: 36\n    buildToolsVersion: \"36.0.0\"\n"
+        text += "  android:\n    namespace: top.aporia.tinyasr.g8." + name.replace("-", "") + "\n    minSdk: 23\n    compileSdk: 36\n    targetSdk: 36\n    buildToolsVersion: \"36.0.0\"\n"
         module.write_text(text)
 for name in ("kotlin","kotlin.bat"):
     shutil.copy2(root/name,args.output/name)

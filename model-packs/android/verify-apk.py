@@ -53,14 +53,14 @@ def verify(core, apk, paragraph=False, consumer_symbol=b"Lspike/models/UsageKt;"
                 raise ValueError("APK asset pin differs")
             print(name, actual)
         dex = [archive.read(name) for name in names if name.endswith(".dex")]
-        for symbol in (b"Lio/github/ictimon/tinyasr/packs/AndroidModelPacks;", b"Lio/github/ictimon/tinyasr/packs/LatinPackKt;",
-                       b"Lio/github/ictimon/tinyasr/packs/MandarinPackKt;", b"Lio/github/ictimon/tinyasr/packs/CommonPackKt;",
-                       b"Lio/github/ictimon/tinyasr/ModelSet;", consumer_symbol):
+        for symbol in (b"Ltop/aporia/tinyasr/packs/AndroidModelPacks;", b"Ltop/aporia/tinyasr/packs/LatinPackKt;",
+                       b"Ltop/aporia/tinyasr/packs/MandarinPackKt;", b"Ltop/aporia/tinyasr/packs/CommonPackKt;",
+                       b"Ltop/aporia/tinyasr/ModelSet;", consumer_symbol):
             if not any(symbol in body for body in dex):
                 raise ValueError(f"missing Android binding symbol {symbol}")
-        if any(b"Lio/github/ictimon/tinyasr/packs/ParagraphPackKt;" in body for body in dex) != paragraph:
+        if any(b"Ltop/aporia/tinyasr/packs/ParagraphPackKt;" in body for body in dex) != paragraph:
             raise ValueError("unexpected optional paragraph binding")
-        if any(b"Lio/github/ictimon/tinyasr/packs/CantonesePackKt;" in body for body in dex):
+        if any(b"Ltop/aporia/tinyasr/packs/CantonesePackKt;" in body for body in dex):
             raise ValueError("unselected Cantonese binding")
     print("PASS exact selected assets + licenses, common once, ordinary core/pack bindings")
 

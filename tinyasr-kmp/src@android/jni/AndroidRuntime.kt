@@ -1,10 +1,10 @@
-package io.github.ictimon.tinyasr.internal.jni
+package top.aporia.tinyasr.internal.jni
 
 import android.os.Build
 import android.os.Process
-import io.github.ictimon.tinyasr.internal.transport.TransportFailure
-import io.github.ictimon.tinyasr.internal.transport.TransportFailureKind
-import io.github.ictimon.tinyasr.internal.transport.TransportOperation
+import top.aporia.tinyasr.internal.transport.TransportFailure
+import top.aporia.tinyasr.internal.transport.TransportFailureKind
+import top.aporia.tinyasr.internal.transport.TransportOperation
 
 private fun unsupported(message: String) = TransportFailure(
     TransportOperation.CREATE, TransportFailureKind.UNSUPPORTED, message,

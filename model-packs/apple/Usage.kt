@@ -1,7 +1,7 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 import platform.Foundation.NSBundle
-import io.github.ictimon.tinyasr.*
-import io.github.ictimon.tinyasr.packs.*
+import top.aporia.tinyasr.*
+import top.aporia.tinyasr.packs.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 

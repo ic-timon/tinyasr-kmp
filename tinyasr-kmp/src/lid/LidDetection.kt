@@ -1,10 +1,10 @@
-package io.github.ictimon.tinyasr
+package top.aporia.tinyasr
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import io.github.ictimon.tinyasr.internal.lifecycle.SessionOwner
-import io.github.ictimon.tinyasr.internal.pcm.*
-import io.github.ictimon.tinyasr.internal.transport.*
+import top.aporia.tinyasr.internal.lifecycle.SessionOwner
+import top.aporia.tinyasr.internal.pcm.*
+import top.aporia.tinyasr.internal.transport.*
 
 // Pinned raw bridge cap is 480000 frames; native VAD processes complete
 // 512-frame blocks. Largest aligned prefix never exceeds that cap.

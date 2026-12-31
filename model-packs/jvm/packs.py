@@ -83,7 +83,7 @@ def descriptor(name):
     records = asset_records(name, OPTIONAL_PINS)
     codes = ", ".join(f'LanguageCode("{code}")' for code in languages)
     dependency = "" if name in ("common","paragraph") else "    dependencies = listOf(CommonPack),\n"
-    return (f"package io.github.ictimon.tinyasr.packs\n\nimport io.github.ictimon.tinyasr.*\n\nprivate class {symbol}Anchor\n"
+    return (f"package top.aporia.tinyasr.packs\n\nimport top.aporia.tinyasr.*\n\nprivate class {symbol}Anchor\n"
             f"val {symbol}: ModelPack = ModelPack(\n"
             f'    revision = "{optional_revision(name)}",\n    languages = listOf({codes}),\n'
             "    assets = listOf(\n" + "\n".join(records) + "\n    ),\n" + dependency +
@@ -171,10 +171,10 @@ def stage(build, models, output):
         stem = f"tinyasr-model-{name}-{VERSION}"
         jar = coord / (stem + ".jar")
         expected = {"META-INF/MANIFEST.MF", f"META-INF/{name}.kotlin_module",
-                    f"io/github/ictimon/tinyasr/packs/{symbol}Anchor.class", f"io/github/ictimon/tinyasr/packs/{symbol}Kt.class"}
+                    f"top/aporia/tinyasr/packs/{symbol}Anchor.class", f"top/aporia/tinyasr/packs/{symbol}Kt.class"}
         if name == "common":
-            expected.update({"io/github/ictimon/tinyasr/packs/BundledModelSource.class",
-                             "io/github/ictimon/tinyasr/packs/BundledModelSource$jar$1$1.class"})
+            expected.update({"top/aporia/tinyasr/packs/BundledModelSource.class",
+                             "top/aporia/tinyasr/packs/BundledModelSource$jar$1$1.class"})
         with zipfile.ZipFile(raw) as src, zipfile.ZipFile(jar, "x") as out:
             seen = set()
             for item in src.infolist():

@@ -1,4 +1,4 @@
-import io.github.ictimon.tinyasr.*
+import top.aporia.tinyasr.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
 

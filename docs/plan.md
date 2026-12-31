@@ -101,7 +101,7 @@ Kotlin Toolchain 在 0.11 已支持自定义 cinterop，0.12 已支持多平台�
 
 # 4. 公共 API 草图（需通过 G1 样例审查）
 
-以下只定义可观察语义，名称、类型和参数在G1 接口设计阶段冻结。使用 Kotlin Toolchain 0.15.0 的候选默认 Kotlin 2.5.0，并在 G0 解析、锁定兼容的编译器、JDK、Coroutines、Serialization、Android SDK/NDK 与 Rust 版本；不盲目使用 latest 或复用 sherpa 的 Gradle 版本目录。group 候选为 io.github.ic-timon，需核实 Maven namespace 验证归属。
+以下只定义可观察语义，名称、类型和参数在G1 接口设计阶段冻结。使用 Kotlin Toolchain 0.15.0 的候选默认 Kotlin 2.5.0，并在 G0 解析、锁定兼容的编译器、JDK、Coroutines、Serialization、Android SDK/NDK 与 Rust 版本；不盲目使用 latest 或复用 sherpa 的 Gradle 版本目录。group 候选为 top.aporia.tinyasr，需核实 Maven namespace 验证归属。
 
 ### 首选：一句任务表达，不暴露底层资源层级
 

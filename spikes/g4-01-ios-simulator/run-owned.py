@@ -9,7 +9,7 @@ import subprocess
 import time
 from pathlib import Path
 
-BUNDLE="io.github.ictimon.tinyasr.sdk-sim-probe"
+BUNDLE="top.aporia.tinyasr.sdk-sim-probe"
 RUNTIME="com.apple.CoreSimulator.SimRuntime.iOS-27-0"
 DEVICE="com.apple.CoreSimulator.SimDeviceType.iPhone-17"
 NAME="TinyASR SDK Isolated"

@@ -16,7 +16,7 @@ settings:
       selectionMode: javaHome
     release: 21
   android:
-    namespace: io.github.ictimon.tinyasr
+    namespace: top.aporia.tinyasr
     minSdk: 23
     compileSdk: 36
     targetSdk: 36

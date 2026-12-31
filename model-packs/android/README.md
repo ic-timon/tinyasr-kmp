@@ -23,8 +23,8 @@ dependencies {
 ```
 
 ```kotlin
-import io.github.ictimon.tinyasr.*
-import io.github.ictimon.tinyasr.packs.*
+import top.aporia.tinyasr.*
+import top.aporia.tinyasr.packs.*
 
 val packs = AndroidModelPacks(applicationContext)
 val installed = ModelStore(privateExistingStore)

@@ -1,6 +1,6 @@
-import io.github.ictimon.tinyasr.*
-import io.github.ictimon.tinyasr.packs.LatinPack
-import io.github.ictimon.tinyasr.packs.MandarinPack
+import top.aporia.tinyasr.*
+import top.aporia.tinyasr.packs.LatinPack
+import top.aporia.tinyasr.packs.MandarinPack
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 

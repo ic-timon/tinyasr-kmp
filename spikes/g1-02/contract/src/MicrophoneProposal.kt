@@ -1,7 +1,7 @@
 // Optional G8 namespace shape only. No permission request or capture implementation.
-package io.github.ictimon.tinyasr.proposal.audio
+package top.aporia.tinyasr.proposal.audio
 
-import io.github.ictimon.tinyasr.proposal.AudioInput
+import top.aporia.tinyasr.proposal.AudioInput
 
 // Placeholder for a host-authorized capture config; actual platform grants
 // and construction remain G8 decisions, not part of the core freeze.

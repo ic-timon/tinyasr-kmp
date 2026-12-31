@@ -26,7 +26,7 @@ language combinations or a promise of new model support.
 
 To enable optional paragraph formatting, additionally declare
 `org.tinyasr.localpacks:tinyasr-model-paragraph:0.0.2-local` and import
-`io.github.ictimon.tinyasr.packs.ParagraphPack`:
+`top.aporia.tinyasr.packs.ParagraphPack`:
 
 ```kotlin
 val formatted = store.install(
@@ -46,9 +46,9 @@ family together, not a mixture of v1 and v2 private coordinates.
 
 
 ```kotlin
-import io.github.ictimon.tinyasr.*
-import io.github.ictimon.tinyasr.packs.LatinPack
-import io.github.ictimon.tinyasr.packs.MandarinPack
+import top.aporia.tinyasr.*
+import top.aporia.tinyasr.packs.LatinPack
+import top.aporia.tinyasr.packs.MandarinPack
 
 val installed = ModelStore(privateExistingDirectory)
     .install(ModelSet.auto(LatinPack, MandarinPack))

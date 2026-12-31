@@ -171,7 +171,7 @@ def common_graph(project, source):
     # Model-free common graph deliberately does not package/load native
     # runtime. Explicit unsupported actual is generated only in scratch.
     write_new(module / "src@jvm/NoRuntime.kt",
-              "package io.github.ictimon.tinyasr\ninternal actual fun openLocalModel(roles: LocalRoles): PlatformModel = "
+              "package top.aporia.tinyasr\ninternal actual fun openLocalModel(roles: LocalRoles): PlatformModel = "
               "throw AsrException.Unsupported(\"model-free common test projection\")\n")
     original = (source / "tinyasr-kmp/module.yaml").read_text()
     deps = re.search(r"^dependencies:\n(?:  .*\n)+test-dependencies:\n(?:  .*\n)+", original, re.M)

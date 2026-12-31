@@ -1,4 +1,4 @@
-package io.github.ictimon.tinyasr.build
+package top.aporia.tinyasr.build
 
 import org.jetbrains.amper.plugins.ExecutionAvoidance
 import org.jetbrains.amper.plugins.Input
@@ -104,7 +104,7 @@ fun registerMacCinterop(
     // Normalize only the generated Kotlin binding namespace, not native ABI,
     // archive bytes, headers, paths or any other definition property.
     val legacy = "package = tinyasr.internal.capi\n"
-    val registered = "package = io.github.ictimon.tinyasr.internal.capi\n"
+    val registered = "package = top.aporia.tinyasr.internal.capi\n"
     val text = java.nio.file.Files.readString(source)
     check(text.lineSequence().count { it.startsWith("package = ") } == 1 &&
         text.indexOf(legacy) >= 0 && text.indexOf(legacy) == text.lastIndexOf(legacy)) {

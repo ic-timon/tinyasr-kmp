@@ -1,15 +1,15 @@
 // Scoped capture lifecycle, independent of permission or OS backend.
-package io.github.ictimon.tinyasr.audio
+package top.aporia.tinyasr.audio
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import io.github.ictimon.tinyasr.PcmChunk
-import io.github.ictimon.tinyasr.PcmFormat
-import io.github.ictimon.tinyasr.PcmSource
-import io.github.ictimon.tinyasr.OwnedAudioInput
-import io.github.ictimon.tinyasr.AsrException
+import top.aporia.tinyasr.PcmChunk
+import top.aporia.tinyasr.PcmFormat
+import top.aporia.tinyasr.PcmSource
+import top.aporia.tinyasr.OwnedAudioInput
+import top.aporia.tinyasr.AsrException
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
