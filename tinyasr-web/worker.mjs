@@ -32,8 +32,8 @@ function memory(p, size) {
         throw new WebAssembly.RuntimeError("invalid native allocation");
     return new Uint8Array(api.memory.buffer, start, size);
 }
-function allocated(bytes, block) {
-    const p = api.tinyasr_alloc(bytes.length) >>> 0;
+function allocated(bytes, block, lid = false) {
+    const p = (lid ? api.tinylid_alloc(bytes.length) : api.tinyasr_alloc(bytes.length)) >>> 0;
     let safe = true;
     try {
         memory(p, bytes.length).set(bytes);
@@ -44,7 +44,7 @@ function allocated(bytes, block) {
     } finally {
         // No further native calls after trap/unexpected execution failure;
         // terminate the entire realm instead of trusting native state.
-        if (safe && p) api.tinyasr_dealloc(p, bytes.length);
+        if (safe && p) (lid ? api.tinylid_dealloc : api.tinyasr_dealloc)(p, bytes.length);
     }
 }
 function text(p, bound = MAX_PACKET) {
@@ -80,7 +80,7 @@ function ownedModel(m) {
 }
 function task(n, finishing = false) {
     const h = handle(n);
-    if (h.kind === "model" || (!finishing && h.finished)) protocol("invalid task state");
+    if (!["live","file"].includes(h.kind) || (!finishing && h.finished)) protocol("invalid task state");
     return h;
 }
 function freeTask(h) {
@@ -92,11 +92,12 @@ function closeHandle(n) {
     if (h.kind === "model") {
         if ([...handles.values()].some(child => child.owner === n)) protocol("model has active task");
         api.tinyasr_free(h.pointer);
-    } else freeTask(h);
+    } else if (h.kind === "lid") api.tinylid_free(h.pointer);
+    else freeTask(h);
     handles.delete(n);
 }
 function closeAll() {
-    for (const [n,h] of handles) if (h.kind !== "model") closeHandle(n);
+    for (const [n,h] of handles) if (["live","file"].includes(h.kind)) closeHandle(n);
     for (const [n] of handles) closeHandle(n);
 }
 async function dispatch(op, data) {
@@ -114,7 +115,7 @@ async function dispatch(op, data) {
     requireProtocol(!!api, "worker not initialized");
     if (op === "stats") {
         return {memoryBytes:api.memory.buffer.byteLength,models:[...handles.values()].filter(h=>h.kind==="model").length,
-            tasks:[...handles.values()].filter(h=>h.kind!=="model").length};
+            tasks:[...handles.values()].filter(h=>["live","file"].includes(h.kind)).length};
     }
     if (op === "openModel") {
         requireProtocol(handles.size < 10 && [...handles.values()].filter(h => h.kind === "model").length < 2, "model or handle limit");
@@ -136,6 +137,45 @@ async function dispatch(op, data) {
             if (e instanceof OwnedError) api.tinyasr_free(p);
             throw e;
         }
+    }
+    if (op === "openLid") {
+        requireProtocol(handles.size < 10 && ![...handles.values()].some(h=>h.kind==="lid"), "LID handle limit");
+        const lid = await checkedBlob(data.lid), vad = await checkedBlob(data.vad);
+        requireProtocol(lid.length + vad.length <= MAX_BLOB, "LID byte budget exceeded");
+        const p = allocated(lid, (ptr,n) => api.tinylid_load(ptr,n) >>> 0, true);
+        if (!p) modelError("invalid LID model");
+        try {
+            if (allocated(vad,(ptr,n)=>api.tinylid_set_vad(p,ptr,n),true)!==0) modelError("invalid LID VAD");
+            const count=api.tinylid_num_languages(p)>>>0;
+            if (!count || count>4096) throw new WebAssembly.RuntimeError("invalid LID class count");
+            const classes=Array.from({length:count},(_,i)=>text(api.tinylid_language(p,i),128));
+            if(classes.some(v=>!v || !/^[A-Za-z0-9_-]{1,128}$/.test(v)) || new Set(classes).size!==count)
+                throw new WebAssembly.RuntimeError("invalid LID classes");
+            const h=id(); handles.set(h,{kind:"lid",pointer:p});
+            return {handle:h,classes};
+        } catch(e) {
+            if(e instanceof OwnedError) api.tinylid_free(p);
+            throw e;
+        }
+    }
+    if (op === "detect") {
+        const h=handle(data.handle,"lid");
+        requireProtocol(data.pcm instanceof Float32Array && data.pcm.buffer instanceof ArrayBuffer &&
+            data.pcm.length>0 && data.pcm.length<=480000 &&
+            Array.isArray(data.candidates) && data.candidates.length>0 && data.candidates.length<=4096 &&
+            data.candidates.every(v=>typeof v==="string" && /^[A-Za-z0-9_-]{1,128}$/.test(v)), "invalid LID input");
+        for(const v of data.pcm) requireProtocol(Number.isFinite(v)&&v>=-1&&v<=1,"invalid LID PCM");
+        const names=encoder.encode(data.candidates.join(",")+"\0");
+        requireProtocol(names.length<=4097,"LID candidates too large");
+        const pcm=new Uint8Array(data.pcm.buffer,data.pcm.byteOffset,data.pcm.byteLength);
+        return allocated(pcm,p=>allocated(names,c=>allocated(new Uint8Array(129),out=>
+            allocated(new Uint8Array(4),prob=>{
+                const rc=api.tinylid_detect(h.pointer,p,data.pcm.length,c,out,129,prob);
+                const code=text(out,128);
+                const probability=new DataView(api.memory.buffer).getFloat32(prob,true);
+                if(rc!==0&&rc!==1&&rc!==-1) throw new WebAssembly.RuntimeError("invalid LID result");
+                return {rc,code,probability:rc===1?probability:0};
+            },true),true),true),true);
     }
     if (op === "create") {
         const m = ownedModel(data.model);

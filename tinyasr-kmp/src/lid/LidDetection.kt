@@ -110,12 +110,17 @@ internal suspend fun detectLid(
 
 internal suspend fun classifyLid(
     transport: RecognitionTransport, plan: LidPlan, prefix: LidPrefix, minimumConfidence: Float,
+): LanguageDetection = classifyLid(plan, prefix, minimumConfidence, transport::detectLanguage)
+
+internal suspend fun classifyLid(
+    plan: LidPlan, prefix: LidPrefix, minimumConfidence: Float,
+    detect: suspend (FloatArray, List<String>) -> TransportLidResult,
 ): LanguageDetection {
     currentCoroutineContext().ensureActive()
     if (prefix.pcm.isEmpty()) return LanguageDetection.NoSpeech(0)
     // Admission before shielding: already admitted native operation may
     // finish, but owner close cancels this lease and awaits its release.
-    val result = withContext(NonCancellable) { transport.detectLanguage(prefix.pcm, plan.candidates) }
+    val result = withContext(NonCancellable) { detect(prefix.pcm, plan.candidates) }
     currentCoroutineContext().ensureActive()
     return when (result) {
         TransportLidResult.NoDecision ->
