@@ -29,11 +29,53 @@ class JvmRuntimeTest {
     }
 
     @Test fun selectsJvmArchitectureNotPhysicalHost() {
-        assertEquals("macos-arm64", jvmRuntimePlatform("Mac OS X", "aarch64"))
-        assertEquals("macos-arm64", jvmRuntimePlatform("Mac OS X", "arm64"))
-        for ((os, arch) in listOf("Mac OS X" to "x86_64", "Linux" to "aarch64", "Windows 11" to "amd64")) {
+        assertEquals(JvmRuntimePlatform.MACOS_ARM64, jvmRuntimePlatform("Mac OS X", "aarch64"))
+        assertEquals(JvmRuntimePlatform.MACOS_ARM64, jvmRuntimePlatform("Mac OS X", "arm64"))
+        assertEquals(JvmRuntimePlatform.LINUX_X64, jvmRuntimePlatform("Linux", "amd64"))
+        assertEquals(JvmRuntimePlatform.LINUX_X64, jvmRuntimePlatform("Linux", "x86_64"))
+        assertEquals(JvmRuntimePlatform.LINUX_ARM64, jvmRuntimePlatform("Linux", "aarch64"))
+        assertEquals(JvmRuntimePlatform.WINDOWS_X64, jvmRuntimePlatform("Windows 11", "amd64"))
+        for ((os, arch) in listOf("Mac OS X" to "x86_64", "Linux" to "x86",
+            "Windows 11" to "aarch64", "FreeBSD" to "amd64")) {
             assertEquals(TransportFailureKind.UNSUPPORTED, assertFailsWith<TransportFailure> { jvmRuntimePlatform(os, arch) }.kind)
         }
+    }
+
+    @Test fun exactRuntimeResourcesNeverFallbackToAnotherPlatform() {
+        val mac = JvmRuntimePlatform.MACOS_ARM64
+        val linux = JvmRuntimePlatform.LINUX_X64
+        val macPair = listOf("tinyasr/runtime/macos-arm64/manifest.txt", "tinyasr/runtime/macos-arm64/libtinyasr-jni.dylib")
+        val linuxPair = listOf("tinyasr/runtime/linux-x64/manifest.txt", "tinyasr/runtime/linux-x64/libtinyasr-jni.so")
+        requireRuntimeEntries(mac, macPair)
+        requireRuntimeEntries(linux, linuxPair)
+        assertEquals(TransportFailureKind.UNSUPPORTED, assertFailsWith<TransportFailure> {
+            requireRuntimeEntries(linux, macPair)
+        }.kind)
+        assertFailsWith<IllegalArgumentException> { requireRuntimeEntries(linux, linuxPair + macPair) }
+        assertFailsWith<IllegalArgumentException> { requireRuntimeEntries(linux, linuxPair + linuxPair.last()) }
+        assertFailsWith<IllegalArgumentException> { requireRuntimeEntries(linux, listOf(linux.manifestName, linux.prefix + "../libtinyasr-jni.so")) }
+        assertEquals("tinyasr/runtime/windows-x64/tinyasr-jni.dll", JvmRuntimePlatform.WINDOWS_X64.resourceName)
+    }
+
+    private fun elfHeader(machine: Int): ByteArray = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN)
+        .putInt(0, 0x464c457f).put(4, 2).put(5, 1).put(6, 1)
+        .putShort(16, 3).putShort(18, machine.toShort()).putInt(20, 1).putShort(52, 64).array()
+
+    @Test fun linuxElfIdentityRequiresExactMachineClassAndSharedType() {
+        val x64 = JvmRuntimePlatform.LINUX_X64
+        val arm64 = JvmRuntimePlatform.LINUX_ARM64
+        validateRuntimeHeader(x64, elfHeader(62))
+        validateRuntimeHeader(arm64, elfHeader(183))
+        for (bad in listOf(elfHeader(183), header, elfHeader(62).copyOf(63),
+            elfHeader(62).also { it[4] = 1 }, elfHeader(62).also { it[5] = 2 },
+            elfHeader(62).also { it[16] = 2 }, elfHeader(62).also { it[20] = 0 },
+            elfHeader(62).also { it[52] = 32 })) {
+            assertFailsWith<IllegalArgumentException> { validateRuntimeHeader(x64, bad) }
+        }
+        assertFailsWith<IllegalArgumentException> { validateRuntimeHeader(arm64, elfHeader(62)) }
+        assertFailsWith<IllegalArgumentException> { validateRuntimeHeader(JvmRuntimePlatform.WINDOWS_X64, elfHeader(62)) }
+        validateRuntimeHeader(JvmRuntimePlatform.MACOS_ARM64, header)
+        assertFailsWith<IllegalArgumentException> { validateRuntimeHeader(JvmRuntimePlatform.MACOS_ARM64, elfHeader(183)) }
     }
 
     @Test fun manifestIsStrictBoundedAndVersioned() {
