@@ -26,6 +26,13 @@ private external fun failed(message: String)
 private external fun denySimdForTest(): JsAny
 @JsFun("(restore)=>restore()")
 private external fun restoreSimdForTest(restore: JsAny)
+@JsFun("() => globalThis.typedCancelProbe?.release != null")
+private external fun cacheProbeReady(): Boolean
+@JsFun("() => globalThis.typedCancelProbe.release()")
+private external fun releaseCacheProbe()
+@JsFun("() => globalThis.typedCancelProbe.calls.join(',')")
+private external fun cacheProbeCalls(): String
+
 
 fun main() {
     MainScope().launch {
@@ -59,6 +66,16 @@ private suspend fun runSmoke() = coroutineScope {
     val restore=denySimdForTest()
     try {check(runCatching {openTinyAsr(config)}.exceptionOrNull() is AsrException.Unsupported && sourceCalls==0)}
     finally {restoreSimdForTest(restore)}
+    val cancelledOpen=launch {
+        openTinyAsr(config.copy(moduleUrl="/cancel-host.mjs")).close()
+        error("cancelled opening returned")
+    }
+    withTimeout(10_000) { while(!cacheProbeReady()) yield() }
+    cancelledOpen.cancel()
+    releaseCacheProbe()
+    withTimeout(10_000) { cancelledOpen.join() }
+    check(cancelledOpen.isCancelled && sourceCalls==0)
+    check(cacheProbeCalls()=="init,asset,close")
     var fileCount=0
     var liveCount=0
     var transcript=""

@@ -73,6 +73,7 @@ def main():
             raise ValueError("typed consumer must be built in scratch")
         scripts["/smoke.mjs"]=ROOT/"spikes/g5-04-kotlin-web/entry.mjs"
         scripts["/kotlin-bridge.mjs"]=ROOT/"tinyasr-web/kotlin-bridge.mjs"
+        scripts["/cancel-host.mjs"]=ROOT/"spikes/g5-04-kotlin-web/cancel-host.mjs"
         for name in ("app.mjs","app.import-object.mjs","app.js-builtins.mjs","app.wasm"):
             path=app/name
             if path.is_symlink() or not path.is_file() or path.stat().st_size>16*1024*1024:

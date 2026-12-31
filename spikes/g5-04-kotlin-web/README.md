@@ -77,10 +77,10 @@ strict fresh-build reproducibility remains blocked.
 
 On macOS ARM64, the final offline isolated producer publication and
 separate sole-coordinate consumer compile/link passed. The staged
-KLIB was 352240 bytes, SHA256
-`9bfdea10b21c85d29806c917e9e2ff4c164ee049c7a9757bdb65e424157bc5da`;
-linked app.wasm was 3084740 bytes, SHA256
-`4028f44d6b25780f0d4361e8c419b8f1d6630b7daa24d022d0f8da6c945ad2f9`.
+KLIB was 352416 bytes, SHA256
+`4c170b58a6991940e7acf56723906bab943e0910f082d7000d4785aa33c610f3`;
+linked app.wasm was 3089755 bytes, SHA256
+`fe749d61777fd0128b26fedba3952f6c387cb3818288ddf5b057223248e8e513`.
 The isolated Chromium headless shell 1248 actually instantiated the
 Kotlin application and ran the pinned upstream ABI10 Wasm
 (SHA256 `feaf674f85b66ff80243397f3c10f103d5eef92ffae277490601ea45af2eb0e7`)
@@ -97,6 +97,13 @@ was **simulated** by temporarily overriding the feature probe in the
 actual browser; Chromium itself supports SIMD. The locked fixture and
 asset identities are checked by the runner and consumer, not replaced
 with mock ASR output.
+
+A test-only same-origin host deliberately suspends the first cache probe.
+Cancellation before its simulated miss settles yields cancellation, exactly
+init/asset/close, zero host source calls and no further native admission.
+Each already-admitted shielded opening operation can settle for cleanup;
+caller cancellation is checked before and after each admission, including
+failed cache lookup.
 
 No Safari/mobile, JS-IR, real unsupported-SIMD device, microphone,
 normal multi-platform publication or fresh attested Wasm build tested.

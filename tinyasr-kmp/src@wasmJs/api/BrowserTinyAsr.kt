@@ -152,37 +152,42 @@ suspend fun openTinyAsr(config: BrowserTinyAsrConfig): TinyAsr {
         throw AsrException.InvalidInput("invalid browser configuration")
     var host: JsAny? = null
     try {
-        currentCoroutineContext().ensureActive()
-        withContext(NonCancellable) {
+        val caller = currentCoroutineContext()
+        // Once admitted, a bounded browser operation must settle so its
+        // owner can be released. Cancellation wins before any next admission,
+        // including a failed cache probe that would otherwise call the host.
+        suspend fun <T> admit(block: suspend () -> T): T {
+            caller.ensureActive()
+            try { return withContext(NonCancellable) { block() } }
+            finally { caller.ensureActive() }
+        }
+        admit {
             host = result(jsHost(config.moduleUrl, config.workerUrl, config.cacheNamespace,
                 config.cachePolicy.name.lowercase(), config.maxCacheBytes, config.timeoutMs))
-            result(jsCall(checkNotNull(host), "init", sourceObject(config.wasm.value)))
         }
-        currentCoroutineContext().ensureActive()
         val runtime = checkNotNull(host)
+        admit { result(jsCall(runtime, "init", sourceObject(config.wasm.value))) }
         suspend fun asset(role: ModelRole): JsAny {
             val record = pack.assets.single { it.role == role }
             val json = assets.getValue(record)
             // First inspect cache; corrupt hits intentionally reject this
             // attempt instead of calling the source automatically.
             return try {
-                withContext(NonCancellable) { result(jsCall(runtime, "asset", assetObject(json, null))) }
+                admit { result(jsCall(runtime, "asset", assetObject(json, null))) }
             } catch (failure: BrowserFailure) {
+                caller.ensureActive()
                 if (failure.code != "missing" || config.source == null) throw failure
                 val supplied = try { config.source.load(record) }
                 catch (failure: CancellationException) { throw failure }
                 catch (failure: AsrException) { throw failure }
                 catch (_: Exception) { throw AsrException.ModelUnavailable("browser model source failed") }
-                currentCoroutineContext().ensureActive()
-                withContext(NonCancellable) { result(jsCall(runtime, "asset", assetObject(json, supplied.value))) }
+                finally { caller.ensureActive() }
+                admit { result(jsCall(runtime, "asset", assetObject(json, supplied.value))) }
             }
         }
         val asr = asset(ModelRole.ASR)
         val vad = asset(ModelRole.VAD)
-        val opened = withContext(NonCancellable) {
-            result(jsCall(runtime, "open", modelObject(asr, vad)))
-        }
-        currentCoroutineContext().ensureActive()
+        val opened = admit { result(jsCall(runtime, "open", modelObject(asr, vad))) }
         val data = response(opened)
         val codes = data["languages"]?.jsonArray?.map { it.jsonPrimitive.content }
             ?: throw BrowserFailure("worker", "missing browser model languages")
