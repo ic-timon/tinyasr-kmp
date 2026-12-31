@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Private browser Worker smoke; never installs or uses a default browser."""
+import argparse
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[2]
+sys.dont_write_bytecode=True
+spec=importlib.util.spec_from_file_location("prior_browser",ROOT/"spikes/g5-01-wasm/check-browser.py")
+browser=importlib.util.module_from_spec(spec);spec.loader.exec_module(browser)
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    for name in ("wasm","fixtures","browser-root","work"):
+        p.add_argument("--"+name,type=Path,required=True)
+    a=p.parse_args()
+    tmp=Path("/tmp").resolve();root=a.browser_root.resolve();work=a.work.absolute()
+    if not root.is_relative_to(tmp) or not work.parent.resolve().is_relative_to(tmp) or work.exists() or work.is_symlink():
+        raise ValueError("dedicated scratch only")
+    if root.name!="chromium_headless_shell-1248" or browser.tree(root)!=browser.TREE_SHA:
+        raise ValueError("existing private browser pin differs")
+    work.mkdir(mode=0o700);work=work.resolve()
+    for name in ("cache","profile","home","tmp"):(work/name).mkdir(mode=0o700)
+    shell=work/"cache"/root.name
+    subprocess.run(["/bin/cp","-cR",str(root),str(shell)],check=True)
+    if browser.tree(shell)!=browser.TREE_SHA:raise ValueError("browser clone differs")
+    files={}
+    models=a.fixtures/"models-粵語🙂"
+    data={"/wasm":a.wasm,"/asr":models/"en-es-it-pt.tzf","/vad":models/"silero_vad.onnx",
+          "/pcm":a.fixtures/"pcm/en.f32le"}
+    import hashlib
+    pins={
+        "/wasm":(885977,"feaf674f85b66ff80243397f3c10f103d5eef92ffae277490601ea45af2eb0e7"),
+        "/asr":(36923569,"93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3"),
+        "/vad":(2204103,"f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"),
+        "/pcm":(482560,"06cc04ae48489b7b21000a2c3bfb6f21d687757791824dd16a5288998aaeed3f"),
+    }
+    for key,path in data.items():
+        if path.is_symlink() or not path.is_file() or path.stat().st_size!=pins[key][0]:
+            raise ValueError("fixture size differs")
+        with path.open("rb") as stream:
+            if hashlib.file_digest(stream,"sha256").hexdigest()!=pins[key][1]:raise ValueError("fixture digest differs")
+        dest=work/key[1:]
+        shutil.copyfile(path,dest)
+        files[key]={"path":str(dest),"type":"application/octet-stream"}
+    for url,path in {"/":Path(__file__).with_name("index.html"),
+                      "/smoke.mjs":Path(__file__).with_name("smoke.mjs"),
+                      "/broken-worker.mjs":Path(__file__).with_name("broken-worker.mjs"),
+                      "/silent-worker.mjs":Path(__file__).with_name("silent-worker.mjs"),
+                      "/client.mjs":ROOT/"tinyasr-web/client.mjs","/worker.mjs":ROOT/"tinyasr-web/worker.mjs",
+                      "/abi.js":ROOT/"spikes/g5-01-wasm/abi.js"}.items():
+        dest=work/path.name;shutil.copyfile(path,dest)
+        files[url]={"path":str(dest),"type":"text/html" if url=="/" else "text/javascript"}
+    env={"PATH":"/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin","HOME":str(work/"home"),
+         "TMPDIR":str(work/"tmp"),"XDG_CACHE_HOME":str(work/"home/cache"),
+         "PLAYWRIGHT_BROWSERS_PATH":str(work/"cache"),"PLAYWRIGHT_SKIP_BROWSER_GC":"1"}
+    config=work/"config.json";config.write_text(json.dumps({"files":files,"exe":str(shell/browser.EXE),
+                                                            "env":env,"profile":str(work/"profile")}))
+    # Local loopback server only. Chromium inherits this rule; nested seatbelt
+    # is not supported. The page/Worker also use same-origin CSP.
+    profile='(version 1)(allow default)(deny network*)(allow network-bind (local ip "localhost:*"))(allow network-inbound (local ip "localhost:*"))(allow network-outbound (remote ip "localhost:*"))'
+    subprocess.run(["/usr/bin/sandbox-exec","-p",profile,"node",str(Path(__file__).with_name("run.mjs")),str(config)],
+                   env=env,timeout=150,check=True)
+if __name__=="__main__":main()
