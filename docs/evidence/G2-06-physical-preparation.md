@@ -83,10 +83,20 @@ and actual consent, cannot promote synthetic target to runtime. No
 changes to existing emulator runners or strict comparator.
 
 `python3 -m unittest -v test_physical_preflight test_strict_compare
-test_validation` inside spike: 22/22 (5 new, 17 baseline). Inert fake
+test_validation` inside spike: 26/26 (9 new, 17 baseline). Inert fake
 adb refused absent/wrong/ambiguous, wrong ABI/emulator, preexisting or
 unknown resources, changed serial during or after probe/geometry/server, interruption with
 uncertain ownership; exact cleanup intentions only, never commands.
+Independent review found restored-target/server and interrupted
+admission bypasses in the initial fake guard. Corrected single-attempt
+terminal latch after any identity/geometry/server/probe loss, strict
+boolean server ownership before AND after every read (including final
+serial callback), no further admission on uncertain resource. Tests
+cover restored serial/page/server, truthy nonboolean server ownership,
+server loss inside final callback, malformed/exceptional/interrupted
+probe, and unrelated new admission after uncertainty. Other confirmed
+resource cleanup intention allowed only under stable identity; no
+mutation commands implemented. Existing real APK evidence unchanged.
 Full synthetic trace with retrieval marker, missing last or null call
 rejected by same comparator. Local checker alone is not signature/
 provenance proof or runtime evidence.

@@ -83,6 +83,12 @@ inventory, no raw device IDs in public evidence.
   other users. Fail closed on ambiguous result; never reselect.
 - Before transfer or install, recheck these identity/geometry
   conditions; repeat before each admission, retrieval and cleanup.
+  Server ownership must be proved explicitly before and after every
+  scoped read, including the last serial check. Any failed, ambiguous
+  or interrupted identity/server/geometry read latches terminal loss
+  for the entire run: no further automatic admission or cleanup even
+  if the apparent target later returns. Require manual review and a
+  new independently authorized run, not reconnect/retry.
   A package-only filtered query (`cmd package list packages --user 0 -u spike.runtime`)
   must succeed and return empty, not merely fail. Refuse any returned
   match or unknown result; no replacement, reinstall, clear-data,
@@ -91,7 +97,8 @@ inventory, no raw device IDs in public evidence.
   absent (including symlink) under the expected writable parent.
   Require successful exclusive creation, never `mkdir -p` on
   the staging root. Record exact ownership after each success; if
-  interrupted or uncertain, stop and require operator review.
+  interrupted or uncertain, stop further admissions and require operator
+  review. Preflight absence uncertainty also terminates the attempt.
 - Install only the independently verified debug APK into user 0 on
   that one test phone after the absence check. Do not request grant-all
   or replace an existing app. A future collector must prove it did not
@@ -137,9 +144,12 @@ inventory, no raw device IDs in public evidence.
   exclusively created and still confirmed ours, delete only the
   fixed file allowlist the run wrote (not recursive removal), then
   remove the empty exact nonce directory. If there are unknown files,
-  symlink, wrong owner, changed identity, failed create/installation
-  or uncertain action outcome, do not delete; record pending manual
-  review on the dedicated handset. Never blindly uninstall a
+  symlink, wrong owner, failed create/installation or uncertain action
+  outcome, do not delete that resource; record manual review. A
+  previously confirmed independent resource may still have a cleanup
+  *intention* only under stable identity, but never after terminal
+  identity/geometry/server/probe loss. Record pending manual review
+  on the dedicated handset. Never blindly uninstall a
   pre-existing package, remove parent paths, force-delete unknown data
   or target another device. Shut down only the independently verified
   private host server started for this run; do not kill the default

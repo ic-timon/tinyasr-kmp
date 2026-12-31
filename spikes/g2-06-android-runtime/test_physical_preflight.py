@@ -49,12 +49,12 @@ class PhysicalPreflightTest(unittest.TestCase):
         for key,value in ((("get-serialno",),"OTHER"),(("get-state",),"offline"),
                           (("get-state",),"device\ndevice"),(("get-devpath",),"local"),(("shell","-T","getprop","ro.kernel.qemu"),"1"),
                           (("shell","-T","getprop","ro.product.cpu.abi"),"x86_64")):
-            old = self.fake.values[key]
-            self.fake.values[key] = value
+            fake = FakeAdb(self.target)
+            gate = p.DryGuard(self.target, fake.read, fake.owns)
+            fake.values[key] = value
             with self.subTest(key=key),self.assertRaises(ValueError):
-                self.gate.preflight(package_absent=True,directory_absent=True)
-            self.fake.values[key] = old
-        self.assertIsNone(self.gate.baseline)
+                gate.preflight(package_absent=True,directory_absent=True)
+            self.assertIsNone(gate.baseline)
 
     def test_identity_changed_during_probe(self):
         def moved(argv):
@@ -67,26 +67,91 @@ class PhysicalPreflightTest(unittest.TestCase):
             guard.preflight(package_absent=True,directory_absent=True)
         self.assertIsNone(guard.baseline)
 
-    def test_preexisting_unknown_and_changed_identity(self):
+    def test_preexisting_unknown_terminal(self):
         for package,directory in ((False,True),(True,False),(None,True),(True,None)):
+            fake=FakeAdb(self.target)
+            gate=p.DryGuard(self.target,fake.read,fake.owns)
             with self.assertRaises(ValueError):
-                self.gate.preflight(package_absent=package,directory_absent=directory)
+                gate.preflight(package_absent=package,directory_absent=directory)
+            before=len(fake.calls)
+            with self.assertRaises(ValueError):
+                gate.preflight(package_absent=True,directory_absent=True)
+            self.assertEqual(len(fake.calls),before)
+
+    def test_changed_identity_is_sticky_even_if_restored(self):
+        for field,bad in ((("get-serialno",),"OTHER"),(("shell","-T","getconf","PAGE_SIZE"),"4096")):
+            fake=FakeAdb(self.target)
+            gate=p.DryGuard(self.target,fake.read,fake.owns)
+            gate.preflight(package_absent=True,directory_absent=True)
+            gate.record_exclusive_success("directory")
+            old=fake.values[field]
+            fake.values[field]=bad
+            with self.assertRaises(ValueError):gate.cleanup_intentions()
+            fake.values[field]=old
+            before=len(fake.calls)
+            with self.assertRaises(ValueError):gate.cleanup_intentions()
+            with self.assertRaises(ValueError):gate.record_exclusive_success("package")
+            self.assertEqual(len(fake.calls),before)
+
+    def test_lost_or_ambiguous_server_is_sticky(self):
         self.gate.preflight(package_absent=True,directory_absent=True)
         self.gate.record_exclusive_success("directory")
-        self.fake.values[("get-serialno",)] = "OTHER"
-        with self.assertRaises(ValueError): self.gate.cleanup_intentions()
-        self.fake.values[("get-serialno",)] = self.target.serial
-        self.fake.values[("shell","-T","getconf","PAGE_SIZE")] = "4096"
-        with self.assertRaises(ValueError): self.gate.record_exclusive_success("package")
-        self.fake.server = False
-        before = len(self.fake.calls)
-        with self.assertRaises(ValueError): self.gate.cleanup_intentions()
+        self.fake.server=False
+        before=len(self.fake.calls)
+        with self.assertRaises(ValueError):self.gate.cleanup_intentions()
+        self.fake.server=True
+        with self.assertRaises(ValueError):self.gate.cleanup_intentions()
+        with self.assertRaises(ValueError):self.gate.record_exclusive_success("package")
         self.assertEqual(len(self.fake.calls),before)
+        ambiguous=p.DryGuard(self.target,self.fake.read,lambda *_:"unverified")
+        with self.assertRaises(ValueError):
+            ambiguous.preflight(package_absent=True,directory_absent=True)
+        self.assertEqual(len(self.fake.calls),before)
+
+    def test_lost_server_during_final_callback(self):
+        serial_reads=0
+        def last_read(argv):
+            nonlocal serial_reads
+            response=self.fake.read(argv)
+            if argv[6:] == ("get-serialno",):
+                serial_reads+=1
+                if serial_reads==2:self.fake.server=False
+            return response
+        gate=p.DryGuard(self.target,last_read,self.fake.owns)
+        with self.assertRaises(ValueError):
+            gate.preflight(package_absent=True,directory_absent=True)
+        self.assertEqual(serial_reads,2)
+        self.assertIsNone(gate.baseline)
+        self.fake.server=True
+        before=len(self.fake.calls)
+        with self.assertRaises(ValueError):
+            gate.preflight(package_absent=True,directory_absent=True)
+        self.assertEqual(len(self.fake.calls),before)
+
+    def test_probe_callback_error_or_ambiguous_read_latches(self):
+        for error in (RuntimeError("uncertain read"),KeyboardInterrupt(),None):
+            def read(_):
+                if error is not None:raise error
+                return True
+            gate=p.DryGuard(self.target,read,self.fake.owns)
+            with self.assertRaises(type(error) if error is not None else ValueError):
+                gate.preflight(package_absent=True,directory_absent=True)
+            with self.assertRaises(ValueError):
+                gate.preflight(package_absent=True,directory_absent=True)
 
     def test_interrupted_cleanup_only_confirmed_resources(self):
         self.gate.preflight(package_absent=True,directory_absent=True)
         self.gate.record_exclusive_success("directory")
         self.gate.interrupted("package")
+        # Distinguish uncertainty from terminal target loss: a previously
+        # confirmed independent resource is still a cleanup intention, but
+        # no new admission is allowed even if that resource was never used.
+        other=p.DryGuard(self.target,self.fake.read,self.fake.owns)
+        other.preflight(package_absent=True,directory_absent=True)
+        other.interrupted("package")
+        before=len(self.fake.calls)
+        with self.assertRaises(ValueError):other.record_exclusive_success("directory")
+        self.assertEqual(len(self.fake.calls),before)
         self.assertEqual(self.gate.cleanup_intentions(), {
             "owned_package":None,"owned_directory":self.target.remote,"manual_review":["package"]})
         with self.assertRaises(ValueError):self.gate.record_exclusive_success("package")

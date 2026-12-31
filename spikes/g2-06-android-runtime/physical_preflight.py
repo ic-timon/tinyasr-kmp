@@ -67,13 +67,29 @@ class DryGuard:
         self.baseline = None
         self.owned = set()
         self.uncertain = set()
+        self._terminal = False
 
     def _read(self, *words):
-        require(self.owns_server(self.target.server_pid, self.target.port),
-                "server identity lost; stop, no cleanup")
-        return self.read(self.target.selector + words)
+        def server():
+            require(self.owns_server(self.target.server_pid, self.target.port) is True,
+                    "server identity lost/uncertain; stop, no cleanup")
+        server()
+        value = self.read(self.target.selector + words)
+        server()
+        require(type(value) is str, "ambiguous read response")
+        return value
 
     def identity(self):
+        require(not self._terminal, "terminal loss; manual review/fresh authorization required")
+        try:
+            return self._identity()
+        except BaseException:
+            # Even a failed or interrupted probe leaves identity uncertain.
+            # Never accept a later return to the same apparent coordinates.
+            self._terminal = True
+            raise
+
+    def _identity(self):
         require(self._read("get-serialno") == self.target.serial, "target serial changed")
         require(self._read("get-state") == "device", "target unavailable/ambiguous")
         usb = self._read("get-devpath")
@@ -101,13 +117,15 @@ class DryGuard:
         # Independent exact package/user and exact directory absence checks;
         # never infer absence from arbitrary adb failure. A future operator
         # adapter must prove these booleans using scoped successful probes.
-        require(package_absent is True and directory_absent is True,
-                "preexisting or uncertain test resources; refuse")
+        if not (package_absent is True and directory_absent is True):
+            self._terminal = True
+            raise ValueError("preexisting or uncertain test resources; refuse")
         self.baseline = identity
         return identity
 
     def record_exclusive_success(self, resource):
         require(self.baseline is not None, "preflight required")
+        require(not self.uncertain, "interrupted resource; no further admissions")
         self.identity()
         require(resource in ("package", "directory") and resource not in self.owned
                 and resource not in self.uncertain, "unexpected resource")
