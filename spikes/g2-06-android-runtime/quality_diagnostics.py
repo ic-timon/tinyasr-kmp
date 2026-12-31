@@ -113,6 +113,13 @@ def summary(values):
                 p95Ms=v[(95*len(v)+99)//100-1],maxMs=v[-1])
 
 
+def coverage(matches, reference_count, hypothesis_count):
+    require(0<=matches<=min(reference_count,hypothesis_count),"invalid match coverage")
+    return dict(exactPairs=matches,referenceCount=reference_count,hypothesisCount=hypothesis_count,
+                referenceCoverage=matches/reference_count if reference_count else None,
+                hypothesisCoverage=matches/hypothesis_count if hypothesis_count else None)
+
+
 def align_units(reference,hypothesis):
     """Exact raw-unit text alignment. Do not score unmatched timing as zero."""
     validate_units(reference);validate_units(hypothesis)
@@ -131,7 +138,9 @@ def align_units(reference,hypothesis):
                 continue
         differences.append(pair)
     return {**counts(a,len(reference)), "referenceUnits":len(reference),
-            "hypothesisUnits":len(hypothesis), "matchedEndpointTiming":summary(matched),
+            "hypothesisUnits":len(hypothesis),
+            "exactTextUnitCoverage":coverage(sum(op=="M" for op,_,_ in a),len(reference),len(hypothesis)),
+            "matchedEndpointTiming":summary(matched),
             "substitutedEndpointTimingSeparate":summary(substituted),
             "unpairedTimingNotMeasured":sum(op in ("D","I") for op,_,_ in a),
             "joinChanges":join_changes,"differences":differences}
@@ -158,6 +167,12 @@ def event_diagnostics(reference,hypothesis):
     key=lambda e:(e[0],e[1],e[2],e[3]["type"])
     alignment=align([key(x) for x in r],[key(x) for x in h])
     changes=[]; eou_at=[]; eou_prob=[]; partial_matched=[]; partial_substituted=[]
+    partial_counts=Counter()
+    def partial_totals(seq):
+        parts=[x[3] for x in seq if x[3]["type"]=="partial"]
+        return len(parts),sum(len(e["open"])+len(e["tail"]) for e in parts)
+    ref_partial_events,ref_partial_units=partial_totals(r)
+    hyp_partial_events,hyp_partial_units=partial_totals(h)
     def endpoints(detail,op,field):
         vals=[change[k] for change in detail["differences"] if change["op"]==op
               for k in ("startDeltaMs","endDeltaMs")]
@@ -184,7 +199,11 @@ def event_diagnostics(reference,hypothesis):
             fields=("open","tail") if kind=="partial" else ("words",)
             details={f:align_units(typed_units(a[f]),typed_units(b[f])) for f in fields}
             if kind=="partial":
+                partial_counts["matchedEvents"]+=1
                 for detail in details.values():
+                    for field in ("matches","substitutions","deletions","insertions",
+                                  "referenceUnits","hypothesisUnits"):
+                        partial_counts[field]+=detail[field]
                     partial_matched.extend(endpoints(detail,"M","matchedEndpointTiming"))
                     partial_substituted.extend(endpoints(detail,"S","substitutedEndpointTimingSeparate"))
             if not exact:
@@ -198,6 +217,13 @@ def event_diagnostics(reference,hypothesis):
         "referenceCountByType":histogram(r),"hypothesisCountByType":histogram(h),
         "orderedTypeFrameOrdinalExact":[key(x) for x in r]==[key(x) for x in h],
         "orderedAlignment":counts(alignment,len(r)),"changedEvents":changes,
+        "partialEventCoverage":coverage(partial_counts["matchedEvents"],ref_partial_events,hyp_partial_events),
+        "partialExactTextUnitCoverage":coverage(partial_counts["matches"],ref_partial_units,hyp_partial_units),
+        "partialUnitsWithinMatchedEvents":{k:partial_counts[k] for k in
+            ("referenceUnits","hypothesisUnits","matches","substitutions","deletions","insertions")},
+        "partialUnitsInUnmatchedEvents":{
+            "reference":ref_partial_units-partial_counts["referenceUnits"],
+            "hypothesis":hyp_partial_units-partial_counts["hypothesisUnits"]},
         "partialMatchedEndpointTiming":summary(partial_matched),
         "partialSubstitutedEndpointTimingSeparate":summary(partial_substituted),
         "matchedEouTimeDelta":summary(eou_at),"matchedEouProbabilityMaxDelta":max(eou_prob) if eou_prob else None,
@@ -299,19 +325,55 @@ def available_packets(reference,hypothesis):
 
 
 def silence_observation(mode,group,units,text):
-    text_events=0;eou=0
+    validate_units(units)
+    def unit_counts(items):
+        return dict(unexpectedUnits=len(items),rawNonemptyTextUnits=sum(bool(u[0]) for u in items),
+                    normalizedNonemptyTextUnits=sum(bool(tokens(u[0],"CER")) for u in items))
+    final=unit_counts(units)
+    def live_counts():
+        return Counter({k:0 for k in ("unexpectedUnits","rawNonemptyTextUnits",
+                     "normalizedNonemptyTextUnits","unitBearingEvents","rawTextBearingEvents",
+                     "normalizedTextBearingEvents","eouEvents")})
+    live,partial=live_counts(),live_counts()
     if mode=="LIVE":
         for _,_,_,event in events(group):
             kind=event["type"]
-            if kind=="eou":eou+=1
-            else:
-                fields=("open","tail") if kind=="partial" else ("words",)
-                text_events+=int(any(event[f] for f in fields))
-    return dict(finalUnits=len(units), rawTextNonempty=bool(text),
-                normalizedCharacters=len(tokens(text,"CER")),finalFalsePositive=bool(units),
-                liveTextBearingEvents=text_events if mode=="LIVE" else None,
-                liveEouEvents=eou if mode=="LIVE" else None,
-                anyFalsePositive=bool(units or text_events))
+            if kind=="eou":
+                live["eouEvents"]+=1
+                continue
+            fields=("open","tail") if kind=="partial" else ("words",)
+            counts_=unit_counts([u for f in fields for u in typed_units(event[f])])
+            counts_.update(unitBearingEvents=int(counts_["unexpectedUnits"]>0),
+                           rawTextBearingEvents=int(counts_["rawNonemptyTextUnits"]>0),
+                           normalizedTextBearingEvents=int(counts_["normalizedNonemptyTextUnits"]>0))
+            live.update(counts_)
+            if kind=="partial":partial.update(counts_)
+    return dict(finalUnits=final,rawRenderedTextNonempty=bool(text),
+                normalizedRenderedCharacters=len(tokens(text,"CER")),
+                liveEvents=dict(live) if mode=="LIVE" else None,
+                livePartialEvents=dict(partial) if mode=="LIVE" else None,
+                finalUnexpectedUnit=bool(final["unexpectedUnits"]),
+                finalRawText=bool(final["rawNonemptyTextUnits"]),
+                finalNormalizedText=bool(final["normalizedNonemptyTextUnits"]),
+                anyUnexpectedUnit=bool(final["unexpectedUnits"] or live["unexpectedUnits"]),
+                anyRawText=bool(final["rawNonemptyTextUnits"] or live["rawNonemptyTextUnits"]),
+                anyNormalizedText=bool(final["normalizedNonemptyTextUnits"] or live["normalizedNonemptyTextUnits"]))
+
+
+def silence_aggregate(rows):
+    fields=("finalUnexpectedUnit","finalRawText","finalNormalizedText",
+            "anyUnexpectedUnit","anyRawText","anyNormalizedText")
+    def one(mode,role):
+        selected=[x for x in rows if x["case"]=="silence" and x["mode"]==mode]
+        clips=len(selected);frames=sum(x["frames"] for x in selected)
+        false_positive={}
+        for field in fields:
+            count=sum(x["silence"][role][field] for x in selected)
+            false_positive[field]=dict(clips=count,rate=count/clips if clips else None)
+        return dict(noSpeechClips=clips,noSpeechFrames=frames,durationSeconds=frames/16000,
+                    clipCountsAndRates=false_positive)
+    return {mode:{role:one(mode,role) for role in ("androidJni","androidC","macC")}
+            for mode in sc.MODES}
 
 
 def metric_pair(ref,hyp,language):
@@ -379,9 +441,7 @@ def historical_report():
                 unicodeDatabase=unicodedata.unidata_version,cases=rows,
                 perLanguageConditionHuman=language_report(aggregate),
                 perLanguageConditionCrossHost=language_report(cross_aggregate),
-                silenceFalsePositiveClips={mode:{role:sum(x["silence"][role]["anyFalsePositive"] for x in rows
-                    if x["case"]=="silence" and x["mode"]==mode) for role in ("androidJni","androidC","macC")}
-                    for mode in sc.MODES})
+                silenceByModeAndRole=silence_aggregate(rows))
 
 
 def main():

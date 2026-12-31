@@ -107,7 +107,11 @@ offline diagnosis only, not quality or runtime acceptance.
   insertions/deletions, join changes and original indices. For
   matched exact-text pairs calculate absolute start/end deltas in
   ms using decimal text values (no timestamp rounding); nearest-rank
-  P50/P95/max of matched endpoints, pair count and coverage. Substituted
+  P50/P95/max of matched endpoints, exact-text pair count and two
+  coverage denominators: exact pairs / all reference units and exact
+  pairs / all hypothesis units separately (null for zero denominator).
+  Thus one reference match plus 99 hypothesis insertions gives
+  100% reference and 1% hypothesis coverage, not 100% both. Substituted
   pair endpoints separate, not credited as equal-text timing; missing/
   extra units have no paired timing, not zero error. A single
   Cantonese sentence unit is not individual character/word timing.
@@ -116,16 +120,29 @@ offline diagnosis only, not quality or runtime acceptance.
 - Historical LIVE event diagnostics align ordered type/phase/frame-end/
   ordinal within packet; any order or count difference is explicit.
   Separate partial open/tail unit alignments and endpoint distribution,
-  commit/replace, EOU count/time/probability delta (all matched EOU,
+  with exact paired-event counts/coverage in both directions and
+  all partial unit counts/coverage, **including units in unmatched
+  events**. Substituted/inserted/deleted units within matched events
+  and unit counts in unmatched events are exposed separately. This
+  measures repeated partial emissions, not unique final units.
+  Commit/replace, EOU count/time/probability delta (all matched EOU,
   unmatched listed), finish frame and exact finish packet equality.
   Include raw non-null packet slot hashes, lexical/parsed and frame
   comparison separately. Audio frame boundary is not wall-clock
   latency; real latency/RTF requires new actual measured trials.
-- Silence report zero final units and any transient text-bearing LIVE
-  event separately; an empty final after hallucinated partial is not
-  a clean silence result. Empty normalized reference is not a 0%
-  WER/CER success. Keep EOU occurrences separate from text false
-  positives; future noisy no-speech is not equivalent to zero PCM.
+- Silence: report unexpected-unit presence/count even for protocol-valid
+  empty-text units separately from raw nonempty text-unit count and
+  normalized nonempty text-unit count. A punctuation-only unit is raw
+  nonempty but normalized empty; an empty unit is neither, yet still
+  an unexpected unit. Count entire LIVE and partial-event subsets for
+  unit-bearing, raw text-bearing and normalized text-bearing events
+  separately; final raw rendering length/nonempty is separate from
+  source unit text (join may introduce spaces). Preserve transient
+  hallucination even if final empty. Per mode/role report actual
+  no-speech clip, frame/seconds denominators and separate final/any
+  clip counts/rates for each of the three definitions (null if zero
+  clips). Empty reference is not a 0% WER/CER success. EOU separate;
+  future noisy no-speech is not equivalent to zero PCM.
 
 ## Observed historical diagnostic (no new runtime)
 
@@ -149,7 +166,7 @@ LIVE error is **2/17 character substitutions** (11.76% relative to
 Mac model text; Android human CER 5.88 percentage points higher).
 The differing sentence prefix is material lexical change, not rounding.
 Its single substituted timed unit has equal start/end times, but
-**zero equal-text matched units**; substituted endpoints are separate
+**zero equal-text matched units** (0/1 in both directions); substituted endpoints are separate
 and match-only timing is null, not zero. No character-level timing.
 All other cross-host normalized text scores equal for the primary
 metrics in this tiny corpus; identical errors on both hosts do not
@@ -168,10 +185,19 @@ for this corpus; raw events still differ. 30/576 available non-null
 cross-host packet slots differ across modes (not full V2 schedules).
 LIVE changed events: en 4, zh0, yue3, silence0, repeat20.
 Matched partial endpoint maximum en40ms, zh0, yue0 (four substituted
-endpoints separately), long repeat **160ms** (1,178 matched endpoints,
+endpoints separately, 10/12 equal-text partial units in both
+directions), long repeat **160ms** (1,178 matched endpoints,
 P95=0; the large discrepancy is visible, not averaged away).
 EOU: en 2, long repeat9, all matched time offsets exact; maximum
-probability delta .006 and .011 respectively. Actual long repeat
+probability delta .006 and .011 respectively. Partial event coverage
+17/17 en, 10/10 zh, 14/14 yue, 1/1 silence, 64/64 repeat in both
+directions; partial unit coverage en144/144, zh53/53, yue10/12,
+repeat589/589, silence0/0 (null); no units in unmatched events in
+these specific historical runs. Final all other nonempty directions
+100%, silence null. Actual no-speech denominator per mode/role one
+clip, 32,000 frames / 2 seconds; zero unexpected-unit, raw and
+normalized false-positive clips (not a representative rate).
+Actual long repeat
 replace/EOU present; finish packets differ for yue and repeat, exact
 schedule acceptance not proved. No wall-clock latency or human time
 annotation. Current results remain historical diagnostic failures/
@@ -223,9 +249,9 @@ requires a new proposal, not retrospective acceptance of #67.
 | Metric | Initial draft to discuss, per platform/language/mode and condition |
 | --- | --- |
 | Real human reference accuracy | Clean read/speech: en WER <=15%, Mandarin CER <=15%, Cantonese CER <=25%; noisy speech: <=25/25/35% respectively. Check both micro/pooled and macro rates with denominators and speaker-cluster confidence intervals when sufficient; no averaging language/condition failures away. Candidate regression budget versus independently measured approved comparison platform human-reference rates +3 percentage points clean/+5 noisy per stratum; investigate worst-case and material lexical differences, not substitute cross-host text equality for quality. |
-| Time accuracy | Human annotated endpoint P95 <=120ms, max <=300ms at actual unit granularity (annotation uncertainty explicitly reported); only align supported units. For cross-host matched endpoint diagnostic P95 <=80ms / max <=200ms final; partial P95 <=200ms / max <=400ms; propose >=95% equal-text unit alignment coverage in clean stratum or separate review of low coverage. Count substituted/unmatched explicitly; incomparable/absent timestamps cannot pass on a null/zero statistic. Draft coverage and error limits need calibration; no threshold approved. |
+| Time accuracy | Human annotated endpoint P95 <=120ms, max <=300ms at actual unit granularity (annotation uncertainty explicitly reported); only align supported units. For cross-host matched endpoint diagnostic P95 <=80ms / max <=200ms final; partial P95 <=200ms / max <=400ms; propose >=95% equal-text unit alignment coverage in clean stratum for **both** reference and hypothesis denominators (final and partial independently, including unmatched-event units) or separate review of low/undefined coverage. Count substituted/unmatched explicitly; incomparable/absent timestamps cannot pass on a null/zero statistic. Draft coverage and error limits need calibration; no threshold approved. |
 | Events and tail | Strict full V2 C/JNI equality on same device stays a hard gate (all calls, void/null, parsed payload, unit/time/join, ordered Replace/EOU, EOF/finish). Cross-platform check actual lifecycle and loss/duplicate/ordered-event hard invariants separately; compare partial revisions, EOU annotations (draft F1 >=0.90 with preregistered matching window, e.g. +/-300ms), endpoint/finish and long tail separately. No omitted drain or finish mistaken for a valid event result. Never use quality thresholds to excuse bridge errors. |
-| Silence | Zero final/transient text-bearing output for fixed zero-PCM smoke; candidate <=1% no-speech clip false positives on preregistered licensed no-speech conditions, per platform/mode, denominator >=100; record actual counts and statistical confidence, no zero denominator accepted. |
+| Silence | Zero unexpected units (including empty units) and raw/normalized textual output, final or transient, for fixed zero-PCM smoke; candidate <=1% no-speech clip unexpected-unit or text false positives (separate explicitly defined rates) on preregistered licensed no-speech conditions, per platform/mode, denominator >=100; record actual counts and statistical confidence, no zero denominator accepted. |
 
 Choose metric limits, corpus and human timing annotation procedure
 with owner before implementing a new acceptance rule. Existing
@@ -252,10 +278,15 @@ actual measured historical scores with deterministic repeat.
 Baseline strict/full trace and physical-preflight tests unchanged.
 
 
-Actual network-denied full spike discovery **36/36** (10 new metric tests,
-26 existing). Actual two successive network-denied/offline diagnostic
-reports byte-identical, 376,492 bytes, SHA256
-`1a3fac91483dcf13b862928d6d5e0966bfd2f0058dc025416b473db97cd83a9e`;
+Initial tests 36/36. Independent review required precise distinction
+between unexpected empty/punctuation/text units in silence, and explicit
+bidirectional coverage including units in unmatched partial events.
+Added deterministic tests for those three unit kinds, zero no-speech and
+timing denominators, insertion-heavy coverage, and unmatched events/units.
+Corrected actual offline discovery **39/39** (13 new, 26 existing).
+Successive corrected network-denied/offline diagnostic reports
+byte-identical, 398,506 bytes, SHA256
+`83aab762af0a29134f27954d98fcaa9c8308c68ef8bcf0c0cb06b7bf9ce95bd1`;
 the raw licensed text is retained only in scratch. Refuses existing
 output rather than overwriting it. Existing strict historical command
 returned exit2 as required, receipt byte-identical to #77

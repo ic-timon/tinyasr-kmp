@@ -71,9 +71,54 @@ class QualityTest(unittest.TestCase):
         g=[packet([dict(type="partial",open=[word("noise")],tail=[])]),
            packet([dict(type="partial",open=[],tail=[])],phase="finish")]
         observation=q.silence_observation("LIVE",g,[],"")
-        self.assertFalse(observation["finalFalsePositive"])
-        self.assertTrue(observation["anyFalsePositive"])
-        self.assertEqual(observation["liveTextBearingEvents"],1)
+        self.assertFalse(observation["finalUnexpectedUnit"])
+        self.assertTrue(observation["anyUnexpectedUnit"])
+        self.assertEqual(observation["liveEvents"]["rawTextBearingEvents"],1)
+        self.assertTrue(observation["anyRawText"])
+        self.assertTrue(observation["anyNormalizedText"])
+
+    def test_silence_empty_punctuation_and_denominators(self):
+        for text,raw,normalized in (("",False,False),("!",True,False),("noise",True,True)):
+            g=[packet([dict(type="partial",open=[word(text)],tail=[])]),
+               packet([dict(type="partial",open=[],tail=[])],phase="finish")]
+            with self.subTest(text=text):
+                obs=q.silence_observation("LIVE",g,[unit(text)],text)
+                self.assertTrue(obs["anyUnexpectedUnit"])
+                self.assertEqual(obs["finalRawText"],raw)
+                self.assertEqual(obs["finalNormalizedText"],normalized)
+                self.assertEqual(obs["anyRawText"],raw)
+                self.assertEqual(obs["anyNormalizedText"],normalized)
+                self.assertEqual(obs["livePartialEvents"]["unitBearingEvents"],1)
+                self.assertEqual(obs["livePartialEvents"]["rawTextBearingEvents"],int(raw))
+                self.assertEqual(obs["livePartialEvents"]["normalizedTextBearingEvents"],int(normalized))
+        zero=q.silence_aggregate([])["LIVE"]["androidJni"]
+        self.assertEqual(zero["noSpeechClips"],0)
+        self.assertEqual(zero["durationSeconds"],0)
+        self.assertTrue(all(x["rate"] is None for x in zero["clipCountsAndRates"].values()))
+
+    def test_bidirectional_coverage_insertion_heavy_and_zero(self):
+        a=q.align_units([unit("a")],[unit("a")]+[unit("extra")]*99)["exactTextUnitCoverage"]
+        self.assertEqual(a,dict(exactPairs=1,referenceCount=1,hypothesisCount=100,
+                                referenceCoverage=1,hypothesisCoverage=.01))
+        b=q.align_units([], [unit("x")])["exactTextUnitCoverage"]
+        self.assertIsNone(b["referenceCoverage"]);self.assertEqual(b["hypothesisCoverage"],0)
+        c=q.align_units([], [])["exactTextUnitCoverage"]
+        self.assertIsNone(c["referenceCoverage"]);self.assertIsNone(c["hypothesisCoverage"])
+
+    def test_partial_coverage_includes_unmatched_events_and_units(self):
+        r=[packet([dict(type="partial",open=[word("a")],tail=[])],frame=1600),
+           packet([dict(type="partial",open=[word("gone"),word("gone2")],tail=[])],frame=3200),
+           packet([],frame=4800,phase="finish")]
+        h=[packet([dict(type="partial",open=[word("a"),word("extra")],tail=[])],frame=1600),
+           packet([dict(type="partial",open=[word("new")]*4,tail=[])],frame=4800),
+           packet([],frame=4800,phase="finish")]
+        d=q.event_diagnostics(r,h)
+        self.assertEqual(d["partialEventCoverage"],q.coverage(1,2,2))
+        self.assertEqual(d["partialExactTextUnitCoverage"],q.coverage(1,3,6))
+        self.assertEqual(d["partialUnitsWithinMatchedEvents"],
+                         dict(referenceUnits=1,hypothesisUnits=2,matches=1,substitutions=0,deletions=0,insertions=1))
+        self.assertEqual(d["partialUnitsInUnmatchedEvents"],dict(reference=2,hypothesis=4))
+        self.assertEqual(d["partialMatchedEndpointTiming"]["count"],2)
 
     def test_unit_alignment_does_not_mask_unpaired_or_substitution(self):
         r=[unit("a",0,.2),unit("b",.2,.4),unit("c",.4,.6),unit("d",.6,1)]
@@ -166,7 +211,10 @@ class QualityTest(unittest.TestCase):
         self.assertEqual(repeat["humanScores"]["androidJni"]["WER"]["errors"],4)
         self.assertTrue(all(x["cases"]==x["macroCases"]==1
                             for x in a["perLanguageConditionHuman"]+a["perLanguageConditionCrossHost"]))
-        self.assertTrue(all(v==0 for mode in a["silenceFalsePositiveClips"].values() for v in mode.values()))
+        for mode in a["silenceByModeAndRole"].values():
+            for value in mode.values():
+                self.assertEqual((value["noSpeechClips"],value["noSpeechFrames"],value["durationSeconds"]),(1,32000,2.0))
+                self.assertTrue(all(v==dict(clips=0,rate=0) for v in value["clipCountsAndRates"].values()))
         self.assertEqual(cases["silence","LIVE"]["humanTiming"],"NOT_MEASURED")
 
 
