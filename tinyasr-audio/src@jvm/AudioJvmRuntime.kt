@@ -15,7 +15,8 @@ import java.util.concurrent.TimeUnit
 
 internal enum class AudioJvmPlatform(val id:String,val library:String,val headerSize:Int) {
     MAC("macos-arm64","libtinyasr-mac-capture.dylib",32),
-    LINUX("linux-x64","libtinyasr-linux-capture.so",64);
+    LINUX("linux-x64","libtinyasr-linux-capture.so",64),
+    LINUX_ARM64("linux-arm64","libtinyasr-linux-capture.so",64);
     val prefix get() = "tinyasr/audio/runtime/$id/"
     val resource get() = prefix + library
     val manifest get() = prefix + "manifest.txt"
@@ -26,6 +27,7 @@ private fun audioPlatform(): AudioJvmPlatform {
     return when {
         os == "Mac OS X" && arch in setOf("aarch64","arm64") -> AudioJvmPlatform.MAC
         os == "Linux" && arch in setOf("amd64","x86_64") -> AudioJvmPlatform.LINUX
+        os == "Linux" && arch in setOf("aarch64","arm64") -> AudioJvmPlatform.LINUX_ARM64
         else -> throw CaptureException(CaptureFault.Unsupported)
     }
 }
@@ -52,7 +54,7 @@ private fun validateAudioHeader(header: ByteArray, platform: AudioJvmPlatform) {
     if(platform==AudioJvmPlatform.MAC) require(bytes.getInt(0) == 0xfeedfacf.toInt() && bytes.getInt(4) == 0x0100000c && bytes.getInt(12) == 6)
     else require(bytes.getInt(0)==0x464c457f && header[4]==2.toByte() && header[5]==1.toByte() &&
         header[6]==1.toByte() && (header[7]==0.toByte() || header[7]==3.toByte()) &&
-        bytes.getShort(16).toInt()==3 && bytes.getShort(18).toInt()==62 &&
+        bytes.getShort(16).toInt()==3 && bytes.getShort(18).toInt()==(if(platform==AudioJvmPlatform.LINUX_ARM64)183 else 62) &&
         bytes.getInt(20)==1 && bytes.getShort(52).toInt()==64)
 }
 

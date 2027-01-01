@@ -15,7 +15,7 @@ class LinuxMicrophoneAccess {
     fun deviceLost()=access.deviceLost()
     fun interrupted()=access.interrupted()
     internal fun backend():CaptureBackend {
-        if(System.getProperty("os.name")!="Linux" || System.getProperty("os.arch") !in setOf("amd64","x86_64"))
+        if(System.getProperty("os.name")!="Linux" || System.getProperty("os.arch") !in setOf("amd64","x86_64","aarch64","arm64"))
             return object:CaptureBackend {
                 override val capabilities=CaptureCapabilities(CaptureSupport.Unsupported,null)
                 override suspend fun inspect()=AccessSnapshot(PermissionObservation.NotApplicable)
