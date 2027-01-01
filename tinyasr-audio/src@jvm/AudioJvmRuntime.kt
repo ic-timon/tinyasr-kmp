@@ -13,21 +13,33 @@ import java.security.MessageDigest
 import java.util.jar.JarFile
 import java.util.concurrent.TimeUnit
 
-private const val AUDIO_PREFIX = "tinyasr/audio/runtime/macos-arm64/"
-private const val AUDIO_LIBRARY = "libtinyasr-mac-capture.dylib"
-private const val AUDIO_RESOURCE = AUDIO_PREFIX + AUDIO_LIBRARY
-private const val AUDIO_MANIFEST = AUDIO_PREFIX + "manifest.txt"
+internal enum class AudioJvmPlatform(val id:String,val library:String,val headerSize:Int) {
+    MAC("macos-arm64","libtinyasr-mac-capture.dylib",32),
+    LINUX("linux-x64","libtinyasr-linux-capture.so",64);
+    val prefix get() = "tinyasr/audio/runtime/$id/"
+    val resource get() = prefix + library
+    val manifest get() = prefix + "manifest.txt"
+}
+private fun audioPlatform(): AudioJvmPlatform {
+    val os = System.getProperty("os.name","")
+    val arch = System.getProperty("os.arch","")
+    return when {
+        os == "Mac OS X" && arch in setOf("aarch64","arm64") -> AudioJvmPlatform.MAC
+        os == "Linux" && arch in setOf("amd64","x86_64") -> AudioJvmPlatform.LINUX
+        else -> throw CaptureException(CaptureFault.Unsupported)
+    }
+}
 
 internal data class AudioRuntimeManifest(val size: Int, val sha256: String) {
     init {
         require(size in 32..32*1024*1024 && sha256.matches(Regex("[0-9a-f]{64}")))
     }
     companion object {
-        fun parse(bytes: ByteArray): AudioRuntimeManifest {
+        fun parse(bytes: ByteArray, platform: AudioJvmPlatform = AudioJvmPlatform.MAC): AudioRuntimeManifest {
             require(bytes.size in 1..1024 && bytes.all { it == 10.toByte() || it in 32..126 })
             val fields = bytes.decodeToString().split('\n')
             require(fields.size == 6 && fields.last().isEmpty())
-            require(fields[0] == "format=1" && fields[1] == "platform=macos-arm64" && fields[2] == "abi=1")
+            require(fields[0] == "format=1" && fields[1] == "platform=${platform.id}" && fields[2] == "abi=1")
             require(fields[3].startsWith("size=") && fields[4].startsWith("sha256="))
             val size = fields[3].substringAfter('=').toInt()
             require(fields[3] == "size=$size")
@@ -35,9 +47,13 @@ internal data class AudioRuntimeManifest(val size: Int, val sha256: String) {
         }
     }
 }
-private fun validateAudioHeader(header: ByteArray) {
+private fun validateAudioHeader(header: ByteArray, platform: AudioJvmPlatform) {
     val bytes = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-    require(bytes.getInt(0) == 0xfeedfacf.toInt() && bytes.getInt(4) == 0x0100000c && bytes.getInt(12) == 6)
+    if(platform==AudioJvmPlatform.MAC) require(bytes.getInt(0) == 0xfeedfacf.toInt() && bytes.getInt(4) == 0x0100000c && bytes.getInt(12) == 6)
+    else require(bytes.getInt(0)==0x464c457f && header[4]==2.toByte() && header[5]==1.toByte() &&
+        header[6]==1.toByte() && (header[7]==0.toByte() || header[7]==3.toByte()) &&
+        bytes.getShort(16).toInt()==3 && bytes.getShort(18).toInt()==62 &&
+        bytes.getInt(20)==1 && bytes.getShort(52).toInt()==64)
 }
 
 /**
@@ -87,15 +103,15 @@ internal class AudioRuntimeExtraction private constructor(val library: Path, pri
     }
 
     companion object {
-        fun extract(root: Path, manifest: AudioRuntimeManifest, source: InputStream): AudioRuntimeExtraction {
+        fun extract(root: Path, manifest: AudioRuntimeManifest, source: InputStream, platform:AudioJvmPlatform=AudioJvmPlatform.MAC): AudioRuntimeExtraction {
             val parent = trustedTempRoot(root)
             val directory = Files.createTempDirectory(parent, "tinyasr-audio-jni-", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
-            val library = directory.resolve(AUDIO_LIBRARY)
+            val library = directory.resolve(platform.library)
             val result = AudioRuntimeExtraction(library, directory)
             try {
                 check(directory.toRealPath(NOFOLLOW_LINKS) == directory && library.parent == directory)
                 val digest = MessageDigest.getInstance("SHA-256")
-                val header = ByteArray(32)
+                val header = ByteArray(platform.headerSize)
                 var total = 0
                 Files.newByteChannel(library, setOf(CREATE_NEW, WRITE),
                     PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))).use { out ->
@@ -112,8 +128,8 @@ internal class AudioRuntimeExtraction private constructor(val library: Path, pri
                     }
                 }
                 require(total == manifest.size && digest.digest().toHexString() == manifest.sha256) { "runtime digest/size mismatch" }
-                require(total >= 32) { "truncated runtime header" }
-                validateAudioHeader(header)
+                require(total >= header.size) { "truncated runtime header" }
+                validateAudioHeader(header,platform)
                 require(Files.isRegularFile(library, NOFOLLOW_LINKS) && library.toRealPath(NOFOLLOW_LINKS) == library) { "unsafe runtime path" }
                 return result
             } catch (failure: Throwable) {
@@ -136,8 +152,7 @@ internal object AudioJvmRuntime {
         if (attempted) throw CaptureException(CaptureFault.BackendFailure)
         attempted = true
         try {
-            require(System.getProperty("os.name") == "Mac OS X" &&
-                System.getProperty("os.arch") in setOf("aarch64", "arm64"))
+            val platform=audioPlatform()
             val code = MacJniBindings::class.java.protectionDomain.codeSource?.location
                 ?: error("missing capture artifact")
             require(AudioJvmRuntime::class.java.classLoader === MacJniBindings::class.java.classLoader &&
@@ -148,13 +163,13 @@ internal object AudioJvmRuntime {
                 val entries = jar.entries().asSequence().filter {
                     !it.isDirectory && it.name.startsWith("tinyasr/audio/runtime/")
                 }.map { it.name }.toList()
-                require(entries.size == 2 && entries.toSet() == setOf(AUDIO_MANIFEST, AUDIO_RESOURCE))
-                val manifest = jar.getInputStream(jar.getJarEntry(AUDIO_MANIFEST)).use {
-                    AudioRuntimeManifest.parse(it.readNBytes(1025))
+                require(entries.size == 2 && entries.toSet() == setOf(platform.manifest, platform.resource))
+                val manifest = jar.getInputStream(jar.getJarEntry(platform.manifest)).use {
+                    AudioRuntimeManifest.parse(it.readNBytes(1025),platform)
                 }
-                require(jar.getJarEntry(AUDIO_RESOURCE).size == manifest.size.toLong())
-                jar.getInputStream(jar.getJarEntry(AUDIO_RESOURCE)).use { input ->
-                    AudioRuntimeExtraction.extract(Path.of(System.getProperty("java.io.tmpdir")), manifest, input).use {
+                require(jar.getJarEntry(platform.resource).size == manifest.size.toLong())
+                jar.getInputStream(jar.getJarEntry(platform.resource)).use { input ->
+                    AudioRuntimeExtraction.extract(Path.of(System.getProperty("java.io.tmpdir")), manifest, input,platform).use {
                         System.load(it.library.toString())
                         check(MacJniBindings.version() == 1)
                     }
