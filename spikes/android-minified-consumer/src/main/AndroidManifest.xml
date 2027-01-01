@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Explicit instrumentation only; no launcher or permissions. -->
+    <application android:label="TinyASR private minified SDK probe" android:allowBackup="false" />
+    <instrumentation android:name=".MinifiedProbe" android:targetPackage="spike.minifiedsdk"
+        android:functionalTest="true" android:handleProfiling="false" />
+</manifest>
