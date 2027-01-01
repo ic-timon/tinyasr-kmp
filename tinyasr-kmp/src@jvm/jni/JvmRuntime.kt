@@ -9,16 +9,6 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.PosixFilePermissions
-import java.nio.file.attribute.BasicFileAttributes
-import java.nio.file.attribute.AclEntry
-import java.nio.file.attribute.AclEntryFlag
-import java.nio.file.attribute.AclEntryPermission
-import java.nio.file.attribute.AclEntryType
-import java.nio.file.attribute.AclFileAttributeView
-import java.nio.file.attribute.FileAttribute
-import java.nio.file.attribute.UserPrincipal
-import java.nio.file.FileSystemException
-import java.util.EnumSet
 import java.security.MessageDigest
 import java.util.jar.JarFile
 import java.util.concurrent.TimeUnit
@@ -28,12 +18,12 @@ import top.aporia.tinyasr.internal.transport.TransportOperation
 
 /** Fixed candidate resource identities; only Mac arm64 is currently
  * packaged and host-tested. A Linux leaf must come from a separately
- * verified producer, not a runtime search. Windows also requires a private ACL-protected extraction. */
+ * verified producer, not a runtime search. Windows loading stays closed. */
 internal enum class JvmRuntimePlatform(val id: String, val libraryName: String, val headerSize: Int) {
     MACOS_ARM64("macos-arm64", "libtinyasr-jni.dylib", 32),
     LINUX_X64("linux-x64", "libtinyasr-jni.so", 64),
     LINUX_ARM64("linux-arm64", "libtinyasr-jni.so", 64),
-    WINDOWS_X64("windows-x64", "tinyasr-jni.dll", 4096);
+    WINDOWS_X64("windows-x64", "tinyasr-jni.dll", 0);
 
     val prefix get() = "tinyasr/runtime/$id/"
     val manifestName get() = prefix + "manifest.txt"
@@ -62,12 +52,6 @@ internal fun validateRuntimeHeader(platform: JvmRuntimePlatform, header: ByteArr
         require(bytes.getInt(0) == 0xfeedfacf.toInt() && bytes.getInt(4) == 0x0100000c && bytes.getInt(12) == 6) {
             "runtime is not an arm64 Mach-O dylib"
         }
-    } else if (platform == JvmRuntimePlatform.WINDOWS_X64) {
-        val pe = bytes.getInt(0x3c)
-        require(bytes.getShort(0).toInt() == 0x5a4d && pe in 64..header.size-26 &&
-            bytes.getInt(pe) == 0x4550 && bytes.getShort(pe+4).toInt() == 0x8664 &&
-            bytes.getShort(pe+22).toInt() and 0x2000 != 0 &&
-            bytes.getShort(pe+24).toInt() == 0x20b) { "runtime is not an x64 PE32+ DLL" }
     } else {
         val machine = if (platform == JvmRuntimePlatform.LINUX_X64) 62 else 183
         require(bytes.getInt(0) == 0x464c457f && header[4] == 2.toByte() &&
@@ -158,132 +142,29 @@ private fun trustedTempRoot(root: Path): Path {
 /** One private, exclusive extraction per classloader; never search a user
  * cache or accept a caller-provided native library. Same-user malicious processes
  * and attacker-controlled JARs/JVMs are outside this integrity boundary. */
-/** Windows ACL admission for ordinary local NTFS, fail closed on unknown
- * owners, nonlocal roots, or writable/deletable ancestry. Administrator,
- * SYSTEM and current-user writers are the explicit trusted boundary. */
-private class WindowsAdmission(val category: String) : IllegalArgumentException("Windows runtime admission: $category")
-
-private inline fun <T> windowsGate(category: String, action: () -> T): T = try { action() }
-catch (failure: WindowsAdmission) { throw failure }
-catch (_: Exception) { throw WindowsAdmission(category) }
-
-private fun windowsRequire(ok: Boolean, category: String) {
-    if (!ok) throw WindowsAdmission(category)
-}
-
-private class WindowsTemp(root: Path) {
-    val physical = windowsGate("temp-resolution") { root.toRealPath() }
-    private val lookup = physical.fileSystem.userPrincipalLookupService
-    private val trusted = windowsGate("trusted-principal-lookup") {
-        setOf(lookup.lookupPrincipalByName(System.getProperty("user.name")),
-            lookup.lookupPrincipalByName("NT AUTHORITY\\SYSTEM"),
-            lookup.lookupPrincipalByName("BUILTIN\\Administrators"))
-    }
-    private val ancestryDanger = setOf(AclEntryPermission.DELETE, AclEntryPermission.DELETE_CHILD,
-        AclEntryPermission.WRITE_ACL, AclEntryPermission.WRITE_OWNER)
-    private val privateDanger = ancestryDanger + setOf(AclEntryPermission.WRITE_DATA,
-        AclEntryPermission.APPEND_DATA, AclEntryPermission.WRITE_ATTRIBUTES,
-        AclEntryPermission.WRITE_NAMED_ATTRS)
-
-    private fun localDrive(path: Path): Boolean {
-        val drive = path.root?.toString() ?: return false
-        return drive.length == 3 && (drive[0] in 'A'..'Z' || drive[0] in 'a'..'z') &&
-            drive[1] == ':' && drive[2] == '\\'
-    }
-
-    init {
-        val lexical = root.toAbsolutePath()
-        windowsRequire(root.isAbsolute && localDrive(lexical) && localDrive(physical) &&
-            lexical.root == physical.root && lexical.none { it.toString() in setOf(".", "..") },
-            "temp-local-drive")
-        // Windows' ordinary JVM temp spelling may use DOS short names.
-        // Admit a canonical alias only after independently checking every
-        // lexical component without following reparse points. Then check
-        // all canonical ancestors and their ACLs as before.
-        for (path in generateSequence(lexical) { it.parent }.toList().asReversed()) {
-            windowsGate("temp-lexical-path") {
-                val attrs = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
-                windowsRequire(attrs.isDirectory && !attrs.isOther && !attrs.isSymbolicLink, "temp-lexical-reparse")
-            }
-        }
-        windowsRequire(windowsGate("temp-alias") { Files.isSameFile(lexical, physical) }, "temp-alias-mismatch")
-        for (path in generateSequence(physical) { it.parent }.toList().asReversed()) {
-            windowsGate("ancestry-path") {
-                val attrs = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
-                windowsRequire(path.toRealPath() == path && attrs.isDirectory && !attrs.isOther && !attrs.isSymbolicLink, "ancestry-reparse")
-            }
-            checkAcl(path, if (path == physical) privateDanger else ancestryDanger,
-                if (path == physical) "temp" else "ancestor")
-        }
-    }
-
-    private fun checkAcl(path: Path, dangerous: Set<AclEntryPermission>, stage: String) {
-        windowsGate("$stage-acl-read") {
-            val view = requireNotNull(Files.getFileAttributeView(path, AclFileAttributeView::class.java, NOFOLLOW_LINKS))
-            val acl = view.acl
-            windowsRequire(view.owner in trusted && acl.isNotEmpty(), "$stage-acl-owner")
-            windowsRequire(acl.none { entry ->
-                entry.type() == AclEntryType.ALLOW && AclEntryFlag.INHERIT_ONLY !in entry.flags() &&
-                    entry.principal() !in trusted && entry.permissions().any { it in dangerous }
-            }, "$stage-acl-writer")
-        }
-    }
-
-    fun directory(): Path {
-        val entries = trusted.map { principal ->
-            AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(principal)
-                .setPermissions(EnumSet.allOf(AclEntryPermission::class.java))
-                .setFlags(AclEntryFlag.DIRECTORY_INHERIT, AclEntryFlag.FILE_INHERIT).build()
-        }
-        val attribute = object : FileAttribute<List<AclEntry>> {
-            override fun name() = "acl:acl"
-            override fun value() = entries
-        }
-        val path = windowsGate("private-directory-create") { Files.createTempDirectory(physical, "tinyasr-jni-", attribute) }
-        try { verify(path) } catch (failure: Throwable) {
-            runCatching { Files.deleteIfExists(path) }; throw failure
-        }
-        return path
-    }
-
-    fun verify(path: Path) {
-        val attrs = windowsGate("private-path-read") { Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS) }
-        windowsRequire(path.toRealPath() == path && !attrs.isOther && !attrs.isSymbolicLink, "private-reparse")
-        checkAcl(path, EnumSet.allOf(AclEntryPermission::class.java), if (attrs.isDirectory) "private-directory" else "private-file")
-    }
-}
-
 private class RuntimeHeaderMismatch : IllegalArgumentException("runtime architecture/header mismatch")
 
-internal class RuntimeExtraction private constructor(val library: Path, private val directory: Path, private val windows: Boolean = false) : AutoCloseable {
+internal class RuntimeExtraction private constructor(val library: Path, private val directory: Path) : AutoCloseable {
     override fun close() {
-        try {
-            Files.deleteIfExists(library)
-            Files.deleteIfExists(directory)
-        } catch (failure: FileSystemException) {
-            if (!windows) throw failure
-            // Windows may lock a mapped DLL for the process lifetime.
-            // Never reuse or overwrite it; retry at shutdown, best effort.
-            directory.toFile().deleteOnExit()
-            library.toFile().deleteOnExit()
-        }
+        Files.deleteIfExists(library)
+        Files.deleteIfExists(directory)
     }
 
     companion object {
         fun extract(root: Path, manifest: RuntimeManifest, source: InputStream,
                     platform: JvmRuntimePlatform = JvmRuntimePlatform.MACOS_ARM64): RuntimeExtraction {
             require(platform.headerSize > 0) { "runtime extraction unsupported for this platform" }
-            val windows = if (platform == JvmRuntimePlatform.WINDOWS_X64) WindowsTemp(root) else null
-            val directory = windows?.directory() ?: Files.createTempDirectory(trustedTempRoot(root), "tinyasr-jni-", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
+            val parent = trustedTempRoot(root)
+            val directory = Files.createTempDirectory(parent, "tinyasr-jni-", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
             val library = directory.resolve(platform.libraryName)
-            val result = RuntimeExtraction(library, directory, windows != null)
+            val result = RuntimeExtraction(library, directory)
             try {
                 check(directory.toRealPath(NOFOLLOW_LINKS) == directory && library.parent == directory)
                 val digest = MessageDigest.getInstance("SHA-256")
                 val header = ByteArray(platform.headerSize)
                 var total = 0
-                val attributes = if (windows != null) emptyArray() else arrayOf(PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
-                Files.newByteChannel(library, setOf(CREATE_NEW, WRITE), *attributes).use { out ->
+                Files.newByteChannel(library, setOf(CREATE_NEW, WRITE),
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))).use { out ->
                     val buffer = ByteArray(64*1024)
                     while (true) {
                         val n = source.read(buffer)
@@ -301,7 +182,6 @@ internal class RuntimeExtraction private constructor(val library: Path, private 
                 try { validateRuntimeHeader(platform, header) }
                 catch (_: IllegalArgumentException) { throw RuntimeHeaderMismatch() }
                 require(Files.isRegularFile(library, NOFOLLOW_LINKS) && library.toRealPath(NOFOLLOW_LINKS) == library) { "unsafe runtime path" }
-                windows?.verify(library)
                 return result
             } catch (failure: Throwable) {
                 runCatching { result.close() }.exceptionOrNull()?.let(failure::addSuppressed)
@@ -327,10 +207,10 @@ internal object JvmRuntime {
         // escapes this invocation cannot authorize a second load attempt.
         if (attempted) throw runtimeFailure("packaged JNI runtime admission already attempted")
         attempted = true
-        var windowsStage: String? = null
         try {
             val platform = jvmRuntimePlatform(System.getProperty("os.name", ""), System.getProperty("os.arch", ""))
-            if (platform == JvmRuntimePlatform.WINDOWS_X64) windowsStage = "code-source"
+            if (platform == JvmRuntimePlatform.WINDOWS_X64)
+                throw runtimeFailure("Windows packaged JNI admission not yet verified")
             val code = JniBindings::class.java.protectionDomain.codeSource?.location
                 ?: error("missing JNI artifact code source")
             require(JvmRuntime::class.java.classLoader === JniBindings::class.java.classLoader &&
@@ -339,22 +219,17 @@ internal object JvmRuntime {
             val jarPath = Path.of(code.toURI())
             require(Files.isRegularFile(jarPath, NOFOLLOW_LINKS)) { "JNI runtime requires packaged artifact" }
             JarFile(jarPath.toFile(), true).use { jar ->
-                if (windowsStage != null) windowsStage = "resource-entries"
                 val entries = jar.entries().asSequence().filter { !it.isDirectory && it.name.startsWith("tinyasr/runtime/") }.toList()
                 requireRuntimeEntries(platform, entries.map { it.name })
-                if (windowsStage != null) windowsStage = "resource-manifest"
                 val manifest = jar.getInputStream(jar.getJarEntry(platform.manifestName)).use {
                     RuntimeManifest.parse(it.readNBytes(1025), platform.id)
                 }
                 require(jar.getJarEntry(platform.resourceName).size == manifest.size.toLong()) { "wrong runtime ZIP entry length" }
-                if (windowsStage != null) windowsStage = "resource-extraction"
                 jar.getInputStream(jar.getJarEntry(platform.resourceName)).use { input ->
                     RuntimeExtraction.extract(Path.of(System.getProperty("java.io.tmpdir")), manifest, input, platform).use { extraction ->
-                        if (windowsStage != null) windowsStage = "native-load"
                         System.load(extraction.library.toString())
-                        if (windowsStage != null) windowsStage = "native-abi"
-                        // POSIX unlinks the mapped library; Windows retains
-                        // only its own private locked DLL until possible cleanup.
+                        // POSIX unlink of mapped native library; no
+                        // persistent executable or shared cache.
                         check(JniBindings.version() == 10) { "unsupported native ABI" }
                     }
                 }
@@ -363,16 +238,12 @@ internal object JvmRuntime {
         } catch (failure: TransportFailure) {
             failed = failure
             throw failure
-        } catch (failure: WindowsAdmission) {
-            throw runtimeFailure("Windows JNI admission failed: "+failure.category).also { failed = it }
         } catch (_: RuntimeHeaderMismatch) {
             throw runtimeFailure("packaged JNI runtime architecture/header mismatch").also { failed = it }
         } catch (failure: Exception) {
             // Cache failure: no repeated extraction/load after a partial
             // load or ABI failure. Keep filesystem paths out of diagnostics.
-            val message = windowsStage?.let { "Windows JNI admission failed: $it" }
-                ?: "invalid or unavailable packaged JNI runtime: ${failure::class.simpleName}"
-            throw runtimeFailure(message).also { failed = it }
+            throw runtimeFailure("invalid or unavailable packaged JNI runtime: ${failure::class.simpleName}").also { failed = it }
         } catch (_: UnsatisfiedLinkError) {
             throw runtimeFailure("packaged JNI runtime could not be linked").also { failed = it }
         }

@@ -99,13 +99,16 @@ def main():
     checkout=work/"source";ci.fetch_source(checkout)
     lib,digest,key=build_native(work,checkout)
     shared.stage(work,lib,digest,key,env,"x64","windows",COORD)
-    root=shared.fixtures(work)
+    # No real model acquisition in this package-only lane. The explicit
+    # platform rejection occurs before any native/model admission.
+    root=work/"unsupported-input"; root.mkdir()
+    (root/"asr.placeholder").write_bytes(b"not a model")
+    (root/"vad.placeholder").write_bytes(b"not a model")
     consumer=work/"consumer";app=consumer/"app";(app/"src").mkdir(parents=True)
     shared.copy_wrapper(consumer)
     (consumer/"project.yaml").write_text("modules: [app]\n")
     template=(ROOT/"spikes/alpha1-local-maven/jvm-consumer.module.yaml").read_text().replace("top.aporia.tinyasr:tinyasr-kmp:0.1.0-alpha.1",COORD)
     (app/"module.yaml").write_text(template)
-    shutil.copy2(ROOT/"spikes/alpha1-local-maven/consumer/src/jvmMain/kotlin/Main.kt",app/"src/Main.kt")
     shutil.copy2(Path(__file__).with_name("Smoke.kt"),app/"src/Smoke.kt")
     env["TINYASR_PUBLIC_FIXTURES"]=str(root)
     for name in ("TINYASR_RUST_TOOLCHAIN_DIR","RUSTUP_HOME","CARGO_HOME"):
@@ -121,7 +124,7 @@ def main():
         print((error.stdout or "")[-4000:],flush=True)
         raise
     print(output)
-    b.require(output.count("PASS Windows x64 ordinary ABI10 FILE LIVE CLOSE")==1,"runtime receipt missing")
-    ci.summary("PASS Windows x64 ordinary SDK FILE/LIVE/close; unsigned development candidate, no release or other target claim.")
+    b.require(output.count("PASS Windows x64 packaged SDK explicitly unsupported")==1,"runtime receipt missing")
+    ci.summary("PASS Windows x64 DLL/private package and expected Unsupported; actual recognition NOT RUN / NOT PASSED. Unsigned development candidate, no release.")
 
 if __name__=="__main__":main()
