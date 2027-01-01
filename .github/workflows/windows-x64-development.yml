@@ -1,8 +1,6 @@
 name: Windows x64 JVM SDK development validation
 on:
   workflow_dispatch:
-  push:
-    branches: [spike/windows-x64-jvm]
 permissions:
   contents: read
 concurrency:
@@ -10,7 +8,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   windows-x64:
-    if: toJSON(github.event.repository.private) == 'false' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref == 'refs/heads/spike/windows-x64-jvm'))
+    if: toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: windows-2025
     timeout-minutes: 35
     env:

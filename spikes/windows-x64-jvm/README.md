@@ -37,7 +37,7 @@ persistent cache, artifact/model upload or remote publication.
 | [53066169365](https://github.com/ic-timon/tinyasr-kmp/actions/runs/53066169365) | checked all 8 PE imports, actual Kotlin compile; local publication failed: backslashes in JVM Maven argument consumed by wrapper shell |
 | [53066512383](https://github.com/ic-timon/tinyasr-kmp/actions/runs/53066512383) | drive-absolute slash-form private JVM home/Maven fixed publication; real ordinary application compiled and launched, returned typed Unsupported before successful recognition |
 
-Latest exact run source `f386906d673595e69d44ff32b3d0843c5c14e700`.
+Initial ordinary consumer run source `f386906d673595e69d44ff32b3d0843c5c14e700`.
 Native MSVC toolset 14.52.37025, Windows SDK 10.0.26100.0. Exact 39 C API
 symbols and actual 12 JNI exports, PE32+ x64 DLL, eight exact imported
 Windows system/runtime DLLs (no arbitrary paths):
@@ -51,7 +51,7 @@ Windows system/runtime DLLs (no arbitrary paths):
 
 Actual archive SHA256
 `00ea49120bdda58fe26ae6e3f50f9bd949e798fcc6fcb8571120cce16de974dd`
-matched the previous run. Latest DLL SHA256
+matched the previous run. That run DLL SHA256
 `c4db96ba2a2647d57ad1c49b403569b3b3d78d1fe0d7eeaf420e577fd137cb7f`
 differs from prior
 `5bde9703fd259bc14c46fb8c3a16e4ea55ff7c627884041769b85660f3ef0961`.
@@ -70,10 +70,34 @@ Actual ordinary repository-only consumer ran; it failed:
     top.aporia.tinyasr.AsrException$Unsupported:
     invalid or unavailable packaged JNI runtime: IllegalArgumentException
 
-The precise loader admission branch was not observed because the
-existing error sanitizer reports exception class only. Do not
-infer ACL or PE success or weaken admission based on this.
-FILE/LIVE/close success marker was not emitted. Further work requires
-a specific safe loader gate diagnostic and an independently approved
-bounded retry, not a bypass. The manual public-main-only workflow
-removes the one-shot branch trigger. No recurring runs.
+The precise loader admission branch was initially not observed because
+the existing sanitizer reports exception class only.
+
+### Fixed-category diagnosis and one bounded correction
+
+- [53066981497](https://github.com/ic-timon/tinyasr-kmp/actions/runs/53066981497)
+  exact d9b82ada46b000ce0d94e09f4e0be2e9b320fd65 verified native,
+  exact imports and local publication, then reported fixed category
+  Windows JNI admission failed: temp-locality. No path, ACL identity
+  or raw metadata disclosed. This gate previously required literal
+  equality between supplied and canonical directory spelling.
+- [53067427398](https://github.com/ic-timon/tinyasr-kmp/actions/runs/53067427398)
+  exact ad27746379032187a1fdf800523aac9d4c0130fa admitted same-file
+  canonical local-drive spelling only after every lexical component
+  was verified without following reparse points. Reject traversal,
+  UNC, different drives or unrelated targets; retain canonical secure
+  ancestry checks. Actual loader advanced past locality and instead
+  returned Windows JNI admission failed: ancestor-acl-owner.
+  Actual archive SHA remained identical, DLL
+  0559cd3c17288a2df53b62484ce7b1b88e72f58a632b956b0813dd369a0baaaa,
+  private JVM JAR 1,221,658 bytes SHA256
+  69e5fb92f7676b78e0e0cf35f508ddf466d5a1d40c4f1a022dbd466e3e2faa5d;
+  all native/import/resource/model gates preceding actual loader passed.
+
+Do not infer an actual owner identity (not logged), add a permissive ACL
+fallback or count either failure as recognition. A standard Windows
+system-owned ancestor not currently recognized is a possibility, not
+a verified cause. Independent review is needed before a further
+correction or runtime support claim. No FILE/LIVE/close success marker.
+The manual public-main-only workflow removes the one-shot branch trigger.
+No further hosted Windows retries in this slice.
