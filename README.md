@@ -109,7 +109,7 @@ See the [Web example](model-packs/web/README.md).
 
 `tinyasr-audio` is a separate one-way dependency on the core, with
 host-owned permission, foreground authorization and scoped capture.
-A [Linux x64 PulseAudio candidate](spikes/linux-x64-audio/README.md) has
+A [Linux x64/ARM64 PulseAudio candidate](spikes/linux-x64-audio/README.md) has
 actual no-device source-free factory/JNI evidence with runner-private
 verified test libraries; no system-installed host or physical microphone
 proof. For a host-approved and explicitly armed microphone:
