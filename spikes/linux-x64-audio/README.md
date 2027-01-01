@@ -117,9 +117,9 @@ system libraries. No RPATH/RUNPATH.
   pair in the same defining JAR, no model or Ubuntu runtime libraries.
 - Synthetic ring/owner tests, actual source-free public no-device
   authorization/focus tests, exact JNI ABI1 and stale token PASS.
-  Actual opposite-x64 inert 64-byte ELF header rejected by ARM64
-  extraction before any load, with private extraction cleanup verified.
-  This is an internal extraction probe, not a call to microphone APIs.
+  The initial opposite-x64 inert header extraction result was ambiguous
+  because any IllegalArgumentException might have satisfied its assertion.
+  Corrected exact same-root positive/header-specific negative proof below.
 
 The first run 53117472786 successfully compiled the ARM64 library and
 checked exports but stopped at the previously x64-specific direct
@@ -130,3 +130,21 @@ workflow now selects exactly x64 or arm64; no recurring branch trigger.
 Controlled private runtime resolution is test-only and not a substitute
 for an ordinary system-installed host or actual physical device/permission
 capture validation. #21/#26/#31 remain open.
+
+
+Independent review correction: [53118061988](https://github.com/ic-timon/tinyasr-kmp/actions/runs/53118061988)
+at `b430c3b07a2e3c5b3072fbb305eaf7823fa8632e`, SUCCESS in 1m25s on
+the same standard native ARM64 image. Exact same 321,760B audio ELF
+SHA 00ca04fb24e9d9a1cb26fb823f4a6c4b22c188811a78e6a18ca7e3f5b351a2c7,
+same eight verified private test packages (1,250,670B), direct dependency
+set and ABI. Corrected private audio JAR 414,925B SHA
+3fb4c0742597d03d16dc24feb63c029fcfb3f713d4b4d98569e5d381069e05fe
+(the internal header rejection diagnostic changed; public typed fault
+unchanged). Same inert 64-byte ARM64 header first successfully extracted
+and closed/empty in the exact same private root; opposite fixture
+changes only e_machine to x64 and recomputes its size/digest manifest.
+The actual extraction fails specifically with
+`audio ELF architecture/header mismatch` and cleans its directory.
+No executable wrong-architecture payload or native load of either inert
+header. Real source-free denied/unarmed/focus and ABI1/stale token tests
+also passed. No physical/system-installed-host claims.
