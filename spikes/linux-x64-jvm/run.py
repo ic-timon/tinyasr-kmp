@@ -95,21 +95,21 @@ def stage(work, lib, archive_sha, key, env):
     for fragment in ("src","src@jni","src@jvm"):
         root = ROOT / "tinyasr-kmp" / fragment
         for file in root.rglob("*.kt"):
-            dest = src / file.relative_to(root)
+            dest = (src if fragment=="src" else module/"src@jvm") / file.relative_to(root)
             b.require(not dest.exists(), "overlapping fragment")
             dest.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(file, dest)
-    runtime = module / "resources/tinyasr/runtime/linux-x64"
+    runtime = module / "resources@jvm/tinyasr/runtime/linux-x64"
     runtime.mkdir(parents=True)
     shutil.copyfile(lib, runtime/lib.name)
     (runtime/"manifest.txt").write_text(f"format=1\nplatform=linux-x64\nabi=10\nsize={lib.stat().st_size}\nsha256={b.digest(lib)}\narchiveKey={key}\narchiveSha256={archive_sha}\n")
     original = (ROOT/"tinyasr-kmp/module.yaml").read_text()
     deps = original[original.index("dependencies:"):original.index("test-dependencies:")]
-    (module/"module.yaml").write_text("product: jvm/lib\nrepositories:\n  - url: mavenLocal\n    publish: true\n"+deps+
+    (module/"module.yaml").write_text("product:\n  type: kmp/lib\n  platforms: [jvm]\nrepositories:\n  - url: mavenLocal\n    publish: true\n"+deps+
         "settings:\n  kotlin:\n    version: 2.5.0\n  jvm:\n    jdk:\n      version: 21\n      selectionMode: javaHome\n    release: 21\n  publishing:\n    enabled: true\n    group: org.tinyasr.linuxcheck\n    version: 0.0.1-development\n")
     (producer/"project.yaml").write_text("modules: [tinyasr-kmp]\n")
     shutil.copy2(ROOT/"kotlin",producer/"kotlin")
     run(*ci.cli(producer,env,"publish","mavenLocal","-m","tinyasr-kmp","--build-dir="+str(work/"build")),cwd=producer,env=env)
-    jar = work/"maven/org/tinyasr/linuxcheck/tinyasr-kmp/0.0.1-development/tinyasr-kmp-0.0.1-development.jar"
+    jar = work/"maven/org/tinyasr/linuxcheck/tinyasr-kmp-jvm/0.0.1-development/tinyasr-kmp-jvm-0.0.1-development.jar"
     with zipfile.ZipFile(jar) as z:
         paths = z.namelist()
         b.require(len(paths)==len(set(paths)), "duplicate JAR paths")
