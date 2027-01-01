@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Actual standard Linux x64 PulseAudio build/consumer, no hardware calls."""
-import hashlib,json,os,platform,re,shutil,sys,urllib.request,zipfile
+import hashlib,json,lzma,os,platform,re,shutil,sys,urllib.request,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"spikes/linux-x64-jvm"))
@@ -26,14 +26,64 @@ def source(work):
     shared.run(sys.executable,DESKTOP/"verify-miniaudio.py",dest)
     return dest
 
+PULSE_VERSION="1:16.1+dfsg1-2ubuntu10.1"
+PULSE_FILE="pool/universe/p/pulseaudio/libpulse-dev_16.1+dfsg1-2ubuntu10.1_amd64.deb"
+PULSE_SIZE=75576
+PULSE_SHA="8a42a80e8ff4d99995998df809809a8d7f51a1d432abe15f739f4f64b950e57b"
+UBUNTU="https://archive.ubuntu.com/ubuntu/"
+
+def bounded_fetch(url,limit):
+    with urllib.request.urlopen(url,timeout=30) as f:
+        data=f.read(limit+1)
+        b.require(f.geturl()==url and 0<len(data)<=limit,"official metadata/asset bound")
+    return data
+
+def pulse_headers(work):
+    installed=shared.run("dpkg-query","-W","-f=${Version} ${Status}","libpulse0:amd64",capture=True)
+    b.require(installed==PULSE_VERSION+" install ok installed","matching system libpulse0 unavailable")
+    lib=Path("/usr/lib/x86_64-linux-gnu/libpulse.so.0").resolve(strict=True)
+    b.require(lib.parent==Path("/usr/lib/x86_64-linux-gnu") and lib.is_file() and
+              lib.stat().st_uid==0 and not lib.stat().st_mode&0o022,"unsafe system PulseAudio library")
+    b.require("Library soname: [libpulse.so.0]" in shared.run("readelf","-d",lib,capture=True),"wrong system PulseAudio SONAME")
+    # Authenticate live signed Ubuntu repository metadata with the existing
+    # image archive keyring before fetching the pre-pinned small header package.
+    release=work/"InRelease";release.write_bytes(bounded_fetch(UBUNTU+"dists/noble-updates/InRelease",1024*1024))
+    clear=work/"Release"
+    shared.run("gpgv","--keyring","/usr/share/keyrings/ubuntu-archive-keyring.gpg","--output",clear,release)
+    text=clear.read_text()
+    b.require("Origin: Ubuntu\n" in text and "Suite: noble-updates\n" in text and "Codename: noble\n" in text,"wrong signed suite")
+    section=text.split("SHA256:\n",1)[1].split("\nSHA512:",1)[0]
+    matches=[l.split() for l in section.splitlines() if l.endswith(" universe/binary-amd64/Packages.xz")]
+    b.require(len(matches)==1,"missing signed universe index")
+    sha,size,_=matches[0];size=int(size)
+    b.require(re.fullmatch(r"[0-9a-f]{64}",sha) and 0<size<=5*1024*1024,"index bound")
+    packed=bounded_fetch(UBUNTU+"dists/noble-updates/universe/binary-amd64/by-hash/SHA256/"+sha,size)
+    b.require(len(packed)==size and hashlib.sha256(packed).hexdigest()==sha,"signed index mismatch")
+    decoder=lzma.LZMADecompressor();decoded=decoder.decompress(packed,max_length=32*1024*1024+1)
+    b.require(decoder.eof and not decoder.unused_data and len(decoded)<=32*1024*1024,"index expansion bound")
+    records=[]
+    for stanza in decoded.decode().split("\n\n"):
+        if stanza.startswith("Package: libpulse-dev\n"):
+            fields=dict(line.split(": ",1) for line in stanza.splitlines() if ": " in line and not line.startswith(" "))
+            if fields.get("Version")==PULSE_VERSION and fields.get("Architecture")=="amd64":records.append(fields)
+    b.require(len(records)==1 and records[0]["Filename"]==PULSE_FILE and int(records[0]["Size"])==PULSE_SIZE and records[0]["SHA256"]==PULSE_SHA,"signed dev pin unavailable")
+    blob=bounded_fetch(UBUNTU+PULSE_FILE,PULSE_SIZE)
+    b.require(len(blob)==PULSE_SIZE and hashlib.sha256(blob).hexdigest()==PULSE_SHA,"header archive mismatch")
+    deb=work/"pulse-dev.deb";deb.write_bytes(blob)
+    headers=work/"pulse-headers";headers.mkdir()
+    shared.run("dpkg-deb","-x",deb,headers)
+    include=headers/"usr/include"
+    b.require((include/"pulse/pulseaudio.h").is_file(),"missing exact PulseAudio headers")
+    print("Verified matching preinstalled libpulse0 + signed Ubuntu private headers",PULSE_VERSION,PULSE_SIZE,PULSE_SHA,flush=True)
+    return include,lib
+
 def audio_native(work):
     # No apt/system install, no ambient dlopen fallback.
-    shared.run("pkg-config","--exists","libpulse")
-    print("Preinstalled PulseAudio",shared.run("pkg-config","--modversion","libpulse",capture=True))
+    include,pulse=pulse_headers(work)
     src=source(work);c=DESKTOP/"c";jdk=Path(os.environ["JAVA_HOME"])
-    cc=["cc","-std=c11","-D_DEFAULT_SOURCE","-O2","-fPIC","-fvisibility=hidden","-pthread","-I"+str(c)]
+    cc=["cc","-std=c11","-D_DEFAULT_SOURCE","-O2","-fPIC","-fvisibility=hidden","-pthread","-I"+str(c),"-I"+str(include)]
     # Existing no-device ring/owner tests use only synthetic callbacks.
-    shared.run(*cc,"-Wall","-Wextra","-Werror",c/"capture_bridge.c",c/"test_capture.c","-lm","-o",work/"ring-test")
+    shared.run(*cc,"-DTC_TEST_READ_BARRIER","-Wall","-Wextra","-Werror",c/"capture_bridge.c",c/"test_capture.c","-lm","-o",work/"ring-test")
     shared.run(work/"ring-test")
     shared.run(*cc,"-Wall","-Wextra","-Werror",c/"capture_bridge.c",c/"mac_capture.c",c/"test_mac_capture.c","-lm","-o",work/"owner-test")
     shared.run(work/"owner-test")
@@ -45,7 +95,7 @@ def audio_native(work):
     shared.run(*cc,*flags,*aliases,"-I"+str(jdk/"include"),"-I"+str(jdk/"include/linux"),
                "-shared",c/"capture_bridge.c",c/"mac_capture.c",c/"linux_pulse.c",src/"miniaudio.c",
                DESKTOP/"jni/mac_capture_jni.c","-Wl,--no-undefined","-Wl,--version-script="+str(export),
-               "-Wl,-soname,"+LIB,"-lpulse","-lm","-ldl","-o",lib)
+               "-Wl,-soname,"+LIB,pulse,"-lm","-ldl","-o",lib)
     hdr=shared.run("readelf","-h",lib,capture=True)
     b.require("ELF64" in hdr and "Advanced Micro Devices X86-64" in hdr and re.search(r"Type:\s+DYN",hdr),"wrong audio ELF")
     actual={line.split()[-1] for line in shared.run("nm","-D","--defined-only",lib,capture=True).splitlines() if len(line.split())>=3}
@@ -61,7 +111,7 @@ def stage_audio(work,lib,src,env):
     project=work/"audio-producer";module=project/"tinyasr-audio"
     for frag in ("src","src@jvm","src@desktopMac"):
         for f in (ROOT/"tinyasr-audio"/frag).rglob("*.kt"):
-            dest=module/("src" if frag=="src" else "src@jvm")/f.relative_to(ROOT/"tinyasr-audio"/frag)
+            dest=module/("src" if frag in ("src","src@desktopMac") else "src@jvm")/f.relative_to(ROOT/"tinyasr-audio"/frag)
             b.require(not dest.exists(),"duplicate audio source")
             dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(f,dest)
     runtime=module/"resources@jvm"/PREFIX;runtime.mkdir(parents=True)
