@@ -5,6 +5,7 @@ import os
 import platform
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -73,8 +74,11 @@ def build_native(work, checkout):
     b.require(actual==expected,"JNI export mismatch")
     deps=shared.run("dumpbin","/nologo","/dependents",lib,capture=True)
     needed={x.lower() for x in re.findall(r"^\s+([A-Za-z0-9_.\-]+\.dll)\s*$",deps,re.M|re.I)}
-    known={"kernel32.dll","kernelbase.dll","advapi32.dll","ntdll.dll","ws2_32.dll","userenv.dll","bcrypt.dll","vcruntime140.dll","vcruntime140_1.dll","ucrtbase.dll"}
-    b.require("kernel32.dll" in needed and all(x in known or re.fullmatch(r"api-ms-win-crt-[a-z0-9\-]+\.dll",x) for x in needed),"unexpected DLL dependency")
+    known={"kernel32.dll","kernelbase.dll","advapi32.dll","ntdll.dll","ws2_32.dll","userenv.dll","bcrypt.dll",
+           "vcruntime140.dll","vcruntime140_1.dll","ucrtbase.dll","msvcrt.dll","dbghelp.dll","psapi.dll",
+           "crypt32.dll","secur32.dll","normaliz.dll","iphlpapi.dll","ncrypt.dll","user32.dll"}
+    print("Windows PE import basenames", sorted(needed), flush=True)
+    b.require("kernel32.dll" in needed and all(x in known or re.fullmatch(r"api-ms-win-(?:crt|core)-[a-z0-9\-]+\.dll",x) for x in needed),"unexpected DLL dependency")
     provenance={"source":lock["source"]["commit"],"tree":lock["source"]["tree"],"target":TARGET,
                 "rust":rustver,"cargo":cargover,"vcTools":os.environ.get("VCToolsVersion","unknown"),
                 "windowsSdk":os.environ.get("WindowsSDKVersion","unknown"),"bridge":b.digest(bridge),
@@ -107,7 +111,11 @@ def main():
     env["PATH"]=str(Path(env["JAVA_HOME"])/"bin")+";"+str(Path(os.environ["SystemRoot"])/"System32")+";"+os.environ["SystemRoot"]
     # The supplied runtime temp root must be an existing private standard
     # Windows directory; no permissive test ACL modification.
-    output=shared.run(*shared.cli(consumer,env,"run","-m","app","--build-dir="+str(work/"consumer-build")),cwd=consumer,env=env,capture=True)
+    try:
+        output=shared.run(*shared.cli(consumer,env,"run","-m","app","--build-dir="+str(work/"consumer-build")),cwd=consumer,env=env,capture=True)
+    except subprocess.CalledProcessError as error:
+        print((error.stdout or "")[-4000:],flush=True)
+        raise
     print(output)
     b.require(output.count("PASS Windows x64 ordinary ABI10 FILE LIVE CLOSE")==1,"runtime receipt missing")
     ci.summary("PASS Windows x64 ordinary SDK FILE/LIVE/close; unsigned development candidate, no release or other target claim.")

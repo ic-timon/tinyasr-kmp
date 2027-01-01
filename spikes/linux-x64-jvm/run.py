@@ -120,7 +120,7 @@ def stage(work, lib, archive_sha, key, env, arch, os_id="linux", coordinate=COOR
     runtime = module / "resources@jvm/tinyasr/runtime" / platform_id
     runtime.mkdir(parents=True)
     shutil.copyfile(lib, runtime/lib.name)
-    (runtime/"manifest.txt").write_text(f"format=1\nplatform={platform_id}\nabi=10\nsize={lib.stat().st_size}\nsha256={b.digest(lib)}\narchiveKey={key}\narchiveSha256={archive_sha}\n")
+    (runtime/"manifest.txt").write_text(f"format=1\nplatform={platform_id}\nabi=10\nsize={lib.stat().st_size}\nsha256={b.digest(lib)}\narchiveKey={key}\narchiveSha256={archive_sha}\n", encoding="ascii", newline="\n")
     original = (ROOT/"tinyasr-kmp/module.yaml").read_text()
     deps = original[original.index("dependencies:"):original.index("test-dependencies:")]
     (module/"module.yaml").write_text("product:\n  type: kmp/lib\n  platforms: [jvm]\nrepositories:\n  - url: mavenLocal\n    publish: true\n"+deps+
