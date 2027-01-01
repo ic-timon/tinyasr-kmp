@@ -52,17 +52,29 @@ verified SDK private Kotlin/Wasm publication from
 [Web Auto](../../spikes/g5-04-web-auto/README.md):
 
 ```sh
-python3 model-packs/web/packs.py prepare --output "$PRIVATE_SCRATCH/producer"
+python3 model-packs/web/packs.py prepare --output "$PRIVATE_SCRATCH/producer" --packs latin mandarin
 python3 model-packs/web/packs.py stage --models "$VERIFIED_MODEL_DIRECTORY" \
   --output "$PRIVATE_SCRATCH/resources" --packs latin mandarin
 ```
 
+The optional `prepare --packs` selects only those binding modules and the
+common module; add `--paragraph` for its separate binding. With no
+`--packs`, prepare still generates all five modules. The common helper
+contains the same canonical descriptor/path table for every composition;
+it does not fetch unselected assets. Stage verifies only the selected
+compressed and decoded asset closure, so a Latin-only directory needs
+exactly Latin/VAD/LID and no other files.
+
 The destination must be new, under /tmp and outside any Git checkout
-or worktree (including symlink alias). Guard runs before pin reads and
+or worktree (including symlink alias), with ordinary non-symlink parent
+directories and model directory (on Mac use the physical /private/tmp
+spelling). Guard runs before pin reads and
 writes. Staging verifies original compressed and decoded size/SHA and
 license files, copies exact raw gzip to static per-pack directories
 with license/NOTICE sidecars including byte-exact third-party
-`NOTICE-MODELS.md`, and emits a resource receipt. Include
+`NOTICE-MODELS.md`, and commits a resource receipt only after all selected resources and
+notices have been written. Incomplete output has no completed receipt;
+use a new scratch destination rather than overwriting it. Include
 `cantonese` in `--packs` only if desired; common is included once.
 Private staging is not a license/release or publishing decision.
 
@@ -73,7 +85,7 @@ as documented in
 [typed Web smoke](../../spikes/g5-04-kotlin-web/README.md).
 Publish to that local repo only:
 `./kotlin --shared-cache-dir=<isolated cache> publish --build-dir=<scratch build> mavenLocal`.
-The five modules contain descriptor code but no model data. Create a
+The generated modules contain descriptor code but no model data. Create a
 separate application using [Usage.kt](Usage.kt) in its app/src and
 [consumer.module.yaml](consumer.module.yaml) as app/module.yaml;
 build `-m app -p wasmJs` into a new private directory. Only the two
@@ -188,3 +200,55 @@ newline change or new model quality. Existing actual common JVM suite
 80/80 (new shared graph/store/identity/role/source test) and three
 model-free packaging checks passed. No additional assets downloaded,
 no raw data Git/public distribution, hardware or fresh Wasm attestation.
+
+## Selective Latin-only producer and ordinary consumer
+
+For a single language pack, pass `--packs latin` to **both** prepare
+and stage. Only common/Latin bindings are generated, and the model
+directory may contain only the three selected exact gzip assets
+(38,016,698 bytes total). Use [LatinUsage.kt](LatinUsage.kt) and
+[latin-consumer.module.yaml](latin-consumer.module.yaml) in a separate
+ordinary consumer. Its sole direct dependency is the private Latin
+coordinate; core and common resolve transitively. Run the same
+isolated browser command with `--catalog --latin-only --pack-resources`
+and the selected resource directory. The runner verifies the exact
+three static paths and only the existing English PCM and selected
+model pins; no Mandarin gzip/PCM is required in this mode.
+
+Actual macOS ARM64 offline current-source Kotlin Toolchain 0.15/Kotlin
+2.5.0 publication of the core and only common/Latin followed by an
+independent source-free consumer compile/link passed. Private
+headless Chromium 1248, loopback-only sandbox and CSP, actual pinned
+non-release ABI10 Worker produced this aggregate receipt:
+
+```json
+{"fileUnits":17,"liveUnits":17,"calls":3}
+```
+
+The consumer asserts same-mode Auto/exact timed units, single-use PCM
+consumption, detector/common-only admissions at open, exactly one
+resource request each for VAD/LID/Latin, cancellation before direct
+source admission, candidate/fallback and silence. Initial browser
+run returned a generic assertion failure; after adding fixed
+invariant messages (no SDK or assertion semantics change), the
+second isolated run passed every assertion. The first failure cause
+is not established. This is a finite observed SDK smoke, not a
+reliability/quality benchmark or fresh Wasm release attestation.
+
+| Artifact | Bytes | SHA256 |
+|---|---:|---|
+| core wasmJs KLIB | 376736 | `36b2504b5a78312f3d2fd0a85a09f4afed1a020eec751641e5ac9b3dd4301267` |
+| common wasmJs KLIB | 11332 | `bb63708ac3d7b87251efe8671ac23b82302c25de731485d75ce201000541be35` |
+| Latin wasmJs KLIB | 4502 | `c559077abad8f8546536a3a40e470281f2c810c32b7df3a513d582ff6e2e0ab8` |
+| linked app.wasm | 3174541 | `96dd6c21f7b559da2d8571e25454b412158320a774b0c2f63e33b64b974defec` |
+| static resource receipt | 479 | `9c8dff0990eb5f7fe95ed32b606cd772c7266464956477e0fb72e69415760833` |
+
+KLIB archive entries have no model payload. Five model-free Web
+packing tests and six unchanged JVM packing tests passed, including
+canonical common helper across selections, absent/corrupt selected
+inputs, non-symlink destinations, and no receipt on simulated partial
+copy. The new private input directory held only the three previously
+verified Latin/VAD/LID files; absent Mandarin/Cantonese/TinyPar
+models were neither required nor read. No new downloads, no raw model
+bytes committed/uploaded, no actual media access, and no publication,
+release or broader platform support claim. #25/#41/#40 remain open.

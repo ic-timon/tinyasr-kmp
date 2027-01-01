@@ -2,6 +2,7 @@
 """Generate opt-in wasmJs binding modules and verified private static resources."""
 import argparse
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -9,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "model-packs/jvm"))
-from packs import PINS, PIN, outside_checkout, verify_inputs, pinned, verify, hash_stream
+from packs import PINS, PIN, new_output, ordinary_path, verify_inputs, pinned, verify
 
 GROUP = "org.tinyasr.localweb"
 VERSION = "0.0.1-development"
@@ -22,11 +23,9 @@ LANGUAGES = ("latin","mandarin","cantonese")
 
 
 def private_output(output):
-    outside_checkout(output)
+    new_output(output)
     if not output.resolve().is_relative_to(Path("/tmp").resolve()):
         raise ValueError("use a new private scratch destination")
-    if output.exists() or output.is_symlink():
-        raise ValueError("output already exists")
 
 
 def record(file):
@@ -57,10 +56,19 @@ def module(name):
             "          url: https://www.apache.org/licenses/LICENSE-2.0\n")
 
 
-def prepare(output):
+def selection(packs, paragraph=False):
+    if (not packs or isinstance(packs, str) or
+            any(name not in LANGUAGES for name in packs) or len(set(packs)) != len(packs)):
+        raise ValueError("choose distinct language packs")
+    return ("common", *packs, *(("paragraph",) if paragraph else ()))
+
+
+def prepare(output, packs=None, paragraph=False):
     private_output(output)
+    selected = tuple(WEB) if packs is None else selection(packs, paragraph)
     output.mkdir(mode=0o700)
-    for name, (symbol, _, _) in WEB.items():
+    for name in selected:
+        symbol, _, _ = WEB[name]
         target = output / f"tinyasr-model-{name}"
         (target / "src").mkdir(parents=True)
         (target / "src" / f"{symbol}.kt").write_text(descriptor(name))
@@ -74,19 +82,19 @@ def prepare(output):
                       .replace("/* GENERATED_ENTRIES */", entries))
             (target / "src" / "WebPackSource.kt").write_text(helper)
     (output / "project.yaml").write_text("modules:\n" + "".join(
-        f"  - tinyasr-model-{name}\n" for name in WEB))
+        f"  - tinyasr-model-{name}\n" for name in selected))
     shutil.copyfile(ROOT / "kotlin", output / "kotlin")
     (output / "kotlin").chmod(0o755)
 
 
 def stage(models, output, packs, paragraph=False):
     private_output(output)
-    if not packs or any(name not in LANGUAGES for name in packs) or len(set(packs)) != len(packs):
-        raise ValueError("choose distinct language packs")
-    licenses = verify_inputs(models)
+    selected = selection(packs, paragraph)
+    ordinary_path(models, directory=True)
+    licenses = verify_inputs(models, selected)
     output.mkdir(mode=0o700)
     receipt = {}
-    for name in ("common", *packs, *(("paragraph",) if paragraph else ())):
+    for name in selected:
         _, _, files = WEB[name]
         directory = output / "tinyasr-models" / name
         directory.mkdir(parents=True)
@@ -104,18 +112,25 @@ def stage(models, output, packs, paragraph=False):
         if name == "common":
             shutil.copyfile(licenses/"silero-vad-MIT.txt",directory/"LICENSE-SILERO.txt")
             shutil.copyfile(licenses/"whisper-MIT.txt",directory/"LICENSE-WHISPER.txt")
-    (output/"receipt.json").write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
+    pending = output / ".receipt.pending"
+    with pending.open("x") as stream:
+        stream.write(json.dumps(receipt, sort_keys=True, indent=2) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.rename(pending, output / "receipt.json")
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="action",required=True)
     gen=sub.add_parser("prepare");gen.add_argument("--output",type=Path,required=True)
+    gen.add_argument("--packs", choices=LANGUAGES, nargs="+")
+    gen.add_argument("--paragraph", action="store_true")
     st=sub.add_parser("stage");st.add_argument("--models",type=Path,required=True);st.add_argument("--output",type=Path,required=True)
     st.add_argument("--packs",choices=LANGUAGES,nargs="+",required=True)
     st.add_argument("--paragraph",action="store_true",help="explicit optional paragraph static resource")
     a=p.parse_args()
-    if a.action=="prepare": prepare(a.output)
+    if a.action=="prepare": prepare(a.output, a.packs, a.paragraph)
     else: stage(a.models,a.output,a.packs,a.paragraph)
 
 
