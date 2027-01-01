@@ -161,12 +161,24 @@ private fun trustedTempRoot(root: Path): Path {
 /** Windows ACL admission for ordinary local NTFS, fail closed on unknown
  * owners, nonlocal roots, or writable/deletable ancestry. Administrator,
  * SYSTEM and current-user writers are the explicit trusted boundary. */
+private class WindowsAdmission(val category: String) : IllegalArgumentException("Windows runtime admission: $category")
+
+private inline fun <T> windowsGate(category: String, action: () -> T): T = try { action() }
+catch (failure: WindowsAdmission) { throw failure }
+catch (_: Exception) { throw WindowsAdmission(category) }
+
+private fun windowsRequire(ok: Boolean, category: String) {
+    if (!ok) throw WindowsAdmission(category)
+}
+
 private class WindowsTemp(root: Path) {
-    val physical = root.toRealPath()
+    val physical = windowsGate("temp-resolution") { root.toRealPath() }
     private val lookup = physical.fileSystem.userPrincipalLookupService
-    private val current = lookup.lookupPrincipalByName(System.getProperty("user.name"))
-    private val trusted = setOf(current, lookup.lookupPrincipalByName("NT AUTHORITY\\SYSTEM"),
-        lookup.lookupPrincipalByName("BUILTIN\\Administrators"))
+    private val trusted = windowsGate("trusted-principal-lookup") {
+        setOf(lookup.lookupPrincipalByName(System.getProperty("user.name")),
+            lookup.lookupPrincipalByName("NT AUTHORITY\\SYSTEM"),
+            lookup.lookupPrincipalByName("BUILTIN\\Administrators"))
+    }
     private val ancestryDanger = setOf(AclEntryPermission.DELETE, AclEntryPermission.DELETE_CHILD,
         AclEntryPermission.WRITE_ACL, AclEntryPermission.WRITE_OWNER)
     private val privateDanger = ancestryDanger + setOf(AclEntryPermission.WRITE_DATA,
@@ -174,23 +186,28 @@ private class WindowsTemp(root: Path) {
         AclEntryPermission.WRITE_NAMED_ATTRS)
 
     init {
-        require(Files.isDirectory(root, NOFOLLOW_LINKS) && root.toAbsolutePath().normalize() == physical && physical.root.toString().matches(Regex("[A-Za-z]:\\\\"))) {
-            "Windows runtime temp must be local"
-        }
+        windowsRequire(Files.isDirectory(root, NOFOLLOW_LINKS) && root.toAbsolutePath().normalize() == physical &&
+            physical.root.toString().matches(Regex("[A-Za-z]:\\\\")), "temp-locality")
         for (path in generateSequence(physical) { it.parent }.toList().asReversed()) {
-            val attrs = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
-            require(path.toRealPath() == path && attrs.isDirectory && !attrs.isOther && !attrs.isSymbolicLink) { "unsafe Windows temp ancestry" }
-            checkAcl(path, if (path == physical) privateDanger else ancestryDanger)
+            windowsGate("ancestry-path") {
+                val attrs = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+                windowsRequire(path.toRealPath() == path && attrs.isDirectory && !attrs.isOther && !attrs.isSymbolicLink, "ancestry-reparse")
+            }
+            checkAcl(path, if (path == physical) privateDanger else ancestryDanger,
+                if (path == physical) "temp" else "ancestor")
         }
     }
 
-    private fun checkAcl(path: Path, dangerous: Set<AclEntryPermission>) {
-        val view = requireNotNull(Files.getFileAttributeView(path, AclFileAttributeView::class.java, NOFOLLOW_LINKS))
-        require(view.owner in trusted && view.acl.isNotEmpty()) { "untrusted Windows ACL owner" }
-        require(view.acl.none { entry ->
-            entry.type() == AclEntryType.ALLOW && AclEntryFlag.INHERIT_ONLY !in entry.flags() &&
-                entry.principal() !in trusted && entry.permissions().any { it in dangerous }
-        }) { "untrusted Windows ACL writer" }
+    private fun checkAcl(path: Path, dangerous: Set<AclEntryPermission>, stage: String) {
+        windowsGate("$stage-acl-read") {
+            val view = requireNotNull(Files.getFileAttributeView(path, AclFileAttributeView::class.java, NOFOLLOW_LINKS))
+            val acl = view.acl
+            windowsRequire(view.owner in trusted && acl.isNotEmpty(), "$stage-acl-owner")
+            windowsRequire(acl.none { entry ->
+                entry.type() == AclEntryType.ALLOW && AclEntryFlag.INHERIT_ONLY !in entry.flags() &&
+                    entry.principal() !in trusted && entry.permissions().any { it in dangerous }
+            }, "$stage-acl-writer")
+        }
     }
 
     fun directory(): Path {
@@ -203,7 +220,7 @@ private class WindowsTemp(root: Path) {
             override fun name() = "acl:acl"
             override fun value() = entries
         }
-        val path = Files.createTempDirectory(physical, "tinyasr-jni-", attribute)
+        val path = windowsGate("private-directory-create") { Files.createTempDirectory(physical, "tinyasr-jni-", attribute) }
         try { verify(path) } catch (failure: Throwable) {
             runCatching { Files.deleteIfExists(path) }; throw failure
         }
@@ -211,9 +228,9 @@ private class WindowsTemp(root: Path) {
     }
 
     fun verify(path: Path) {
-        val attrs = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
-        require(path.toRealPath() == path && !attrs.isOther && !attrs.isSymbolicLink) { "unsafe Windows extraction path" }
-        checkAcl(path, EnumSet.allOf(AclEntryPermission::class.java))
+        val attrs = windowsGate("private-path-read") { Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS) }
+        windowsRequire(path.toRealPath() == path && !attrs.isOther && !attrs.isSymbolicLink, "private-reparse")
+        checkAcl(path, EnumSet.allOf(AclEntryPermission::class.java), if (attrs.isDirectory) "private-directory" else "private-file")
     }
 }
 
@@ -291,8 +308,10 @@ internal object JvmRuntime {
         // escapes this invocation cannot authorize a second load attempt.
         if (attempted) throw runtimeFailure("packaged JNI runtime admission already attempted")
         attempted = true
+        var windowsStage: String? = null
         try {
             val platform = jvmRuntimePlatform(System.getProperty("os.name", ""), System.getProperty("os.arch", ""))
+            if (platform == JvmRuntimePlatform.WINDOWS_X64) windowsStage = "code-source"
             val code = JniBindings::class.java.protectionDomain.codeSource?.location
                 ?: error("missing JNI artifact code source")
             require(JvmRuntime::class.java.classLoader === JniBindings::class.java.classLoader &&
@@ -301,15 +320,20 @@ internal object JvmRuntime {
             val jarPath = Path.of(code.toURI())
             require(Files.isRegularFile(jarPath, NOFOLLOW_LINKS)) { "JNI runtime requires packaged artifact" }
             JarFile(jarPath.toFile(), true).use { jar ->
+                if (windowsStage != null) windowsStage = "resource-entries"
                 val entries = jar.entries().asSequence().filter { !it.isDirectory && it.name.startsWith("tinyasr/runtime/") }.toList()
                 requireRuntimeEntries(platform, entries.map { it.name })
+                if (windowsStage != null) windowsStage = "resource-manifest"
                 val manifest = jar.getInputStream(jar.getJarEntry(platform.manifestName)).use {
                     RuntimeManifest.parse(it.readNBytes(1025), platform.id)
                 }
                 require(jar.getJarEntry(platform.resourceName).size == manifest.size.toLong()) { "wrong runtime ZIP entry length" }
+                if (windowsStage != null) windowsStage = "resource-extraction"
                 jar.getInputStream(jar.getJarEntry(platform.resourceName)).use { input ->
                     RuntimeExtraction.extract(Path.of(System.getProperty("java.io.tmpdir")), manifest, input, platform).use { extraction ->
+                        if (windowsStage != null) windowsStage = "native-load"
                         System.load(extraction.library.toString())
+                        if (windowsStage != null) windowsStage = "native-abi"
                         // POSIX unlinks the mapped library; Windows retains
                         // only its own private locked DLL until possible cleanup.
                         check(JniBindings.version() == 10) { "unsupported native ABI" }
@@ -320,12 +344,16 @@ internal object JvmRuntime {
         } catch (failure: TransportFailure) {
             failed = failure
             throw failure
+        } catch (failure: WindowsAdmission) {
+            throw runtimeFailure("Windows JNI admission failed: "+failure.category).also { failed = it }
         } catch (_: RuntimeHeaderMismatch) {
             throw runtimeFailure("packaged JNI runtime architecture/header mismatch").also { failed = it }
         } catch (failure: Exception) {
             // Cache failure: no repeated extraction/load after a partial
             // load or ABI failure. Keep filesystem paths out of diagnostics.
-            throw runtimeFailure("invalid or unavailable packaged JNI runtime: ${failure::class.simpleName}").also { failed = it }
+            val message = windowsStage?.let { "Windows JNI admission failed: $it" }
+                ?: "invalid or unavailable packaged JNI runtime: ${failure::class.simpleName}"
+            throw runtimeFailure(message).also { failed = it }
         } catch (_: UnsatisfiedLinkError) {
             throw runtimeFailure("packaged JNI runtime could not be linked").also { failed = it }
         }
