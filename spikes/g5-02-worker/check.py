@@ -24,7 +24,10 @@ def main():
     p.add_argument("--catalog",action="store_true",help="include pinned Mandarin/LID fixtures for Kotlin/Wasm catalog smoke")
     p.add_argument("--pack-resources",type=Path,help="explicit selected private browser model pack static tree")
     p.add_argument("--paragraph",action="store_true",help="include pinned TinyPar gzip for public context/paragraph smoke")
+    p.add_argument("--latin-only",action="store_true",help="select only Latin/common static packs with typed catalog consumer")
     a=p.parse_args()
+    if a.latin_only and (not a.catalog or a.pack_resources is None or a.paragraph):
+        raise ValueError("Latin-only needs catalog static pack resources without paragraph")
     if a.audio and (a.typed_app is None or a.catalog):
         raise ValueError("audio fake smoke needs explicit typed app and English only")
     if a.paragraph and not a.catalog:
@@ -70,6 +73,10 @@ def main():
             "/lid-gzip":(3877996,"40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876"),
             "/zh-pcm":(357120,"0a61d6c89eefb984c3bbccde0fb95497e5a1b3508f3f2c70da9996a5faf5d695"),
         })
+    if a.latin_only:
+        for key in ("/zh-gzip", "/zh-pcm"):
+            data.pop(key)
+            pins.pop(key)
     if a.paragraph:
         data["/paragraph-gzip"]=a.cache_models/"tinypar.tpar.gz"
         pins["/paragraph-gzip"]=(714826,"cc84c450dd4e4fd84932e09f1e4154cced22ce2026a2e949d26ceeca072a4d50")
@@ -83,6 +90,8 @@ def main():
             "/lid-gzip":"tinyasr-models/common/tinylid.bin.gz.pack",
             "/zh-gzip":"tinyasr-models/mandarin/zh.tzf.gz.pack",
         }
+        if a.latin_only:
+            selected.pop("/zh-gzip")
         if a.paragraph:
             selected["/paragraph-gzip"]="tinyasr-models/paragraph/tinypar.tpar.gz.pack"
         actual={str(path.relative_to(resources)) for path in resources.rglob("*.pack")}
