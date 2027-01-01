@@ -146,3 +146,44 @@ build/package evidence plus an unvalidated runtime harness and
 concrete executable blocker, not Android x86 runtime or release
 support. #19/#22 remain open; same-device full C/JNI V2 trace and
 physical arm64 remain separate.
+
+## Lean emulator-first attempts: verified image layout, guest not booted
+
+[53126755865](https://github.com/ic-timon/tinyasr-kmp/actions/runs/53126755865)
+at `1fc793d841721dd5bae41bb1fa12a870042e78c3` verified the approved
+official emulator archive first. Its actual `-version` initially
+exited 127 with missing libpulse.so.0. Only eight previously reviewed
+Ubuntu runtime packages (1,311,036 compressed bytes total) were
+privately extracted from verified signed Ubuntu indexes, with exact
+pinned digests and child-only library resolution, no OS install.
+Actual emulator 37.3.10 version then passed. Only then the pinned
+API36 image was acquired. The obsolete required userdata.img check
+failed; no guest or ADB daemon launch, no NDK/Gradle/Rust/models.
+Exact original KVM ACL restored.
+
+The official image central directory was subsequently inspected with
+HTTP 206, exact Content-Range bytes 844151520-844217076/844217077,
+65,557 bytes only. Its 20 entries include data/empty_data_disk and
+not userdata.img. The official [emulator data initialization source](https://android.googlesource.com/platform/external/qemu/+/emu-master-dev/android-qemu2-glue/main.cpp)
+recognizes this marker to create an ext4 data disk. The exact pinned
+layout is now required, including marker and kernel/system/vendor/
+ramdisk files; the legacy userdata path is not accepted instead.
+Four synthetic tests passed without emulator or device use.
+
+[53127179706](https://github.com/ic-timon/tinyasr-kmp/actions/runs/53127179706)
+at `302a053a7aa1023ad0e49758368bc7f67d40ebfc` on a new disposable
+standard Ubuntu x64 runner passed ordinary UID KVM API12 with the
+narrow temporary ACL, the executable version with the same private
+verified eight-library closure, exact official emulator/image archive
+hashes and actual private AVD configuration creation. The launched
+emulator reported "Unable to connect to adb daemon on port: 15049";
+the ownership gate reported "owned child exited/changed session".
+Both exact owned children stopped and ports were free. No actual
+guest boot or identity, no APK install, no SDK recognition, no
+NDK/Gradle/Rust/model acquisition in this run. Unlike previous runs,
+both finally and always restoration refused an unexpected ACL state
+rather than removing other entries; original ACL restoration was
+not verified on this ended disposable runner. Do not infer the
+cause of the changed ACL or ADB startup failure from these logs.
+The temporary branch trigger is removed. No further emulator run
+is authorized in this experiment.
