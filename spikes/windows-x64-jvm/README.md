@@ -10,17 +10,18 @@ Windows filesystem/path behavior remain unverified.
 
 The narrow shared JNI bridge uses Windows SRWLOCK and performance
 counter only on _WIN32, preserving POSIX mutex/time and the same C API,
-12 JNI methods and model limits. The JVM loader checks x64 PE32+ DLL
-header and the exact same-artifact resource pair/digest before loading.
-Windows private extraction uses local canonical paths and ACL
-admission, allows current owner/SYSTEM/Administrators only for its
-own extraction, refuses unsafe ancestry/other file types, no search
-or reuse. Windows can lock mapped DLLs for JVM lifetime; cleanup
-is best-effort for the exact private directory/file, including
-delete-on-exit retry, not guaranteed immediate deletion. No actual
-success or cleanup measured on this host yet.
+12 JNI methods and model limits. The Windows DLL is inspected during
+packaging but **the production JVM loader remains explicitly disabled**:
+WINDOWS_X64 retains headerSize=0 and the pre-slice typed Unsupported.
+The attempted Windows private ACL/PE loader below is historical PR
+evidence only, not current production code. A future loader needs
+separately reviewed OS-authoritative local fixed-volume identification
+(e.g. GetVolumePathNameW/GetDriveTypeW on a fixed local NTFS volume),
+reparse checks and SID/ACL authority plus actual successful runtime
+evidence. A drive letter alone does not prove a local volume (it could
+be a mapped remote share). No generic ACL allow or fallback.
 
-## Actual hosted observations
+## Historical actual hosted observations (failed runtime attempt)
 
 All standard Windows-2025 runs used installed VS 2026 Developer
 Prompt v18.13.0, exact Python3.14.7, Temurin21.0.12+8, pinned Rust1.98.0
@@ -99,5 +100,38 @@ fallback or count either failure as recognition. A standard Windows
 system-owned ancestor not currently recognized is a possibility, not
 a verified cause. Independent review is needed before a further
 correction or runtime support claim. No FILE/LIVE/close success marker.
-The manual public-main-only workflow removes the one-shot branch trigger.
-No further hosted Windows retries in this slice.
+The attempted production loader was removed after independent review.
+The historical evidence above is preserved at its cited commits; it is
+not a runtime implementation or pass in the current tree.
+
+
+## Safe final package-only scope
+
+The attempted Windows loader was restored byte-for-byte to pre-PR
+main 30de42df984a9e86ca799b4c14e1fd2e10df2c9c:
+WINDOWS_X64 headerSize=0 and explicit Unsupported remain. Prior Linux
+loader behavior is untouched. This is a packaging slice only.
+
+[53068050181](https://github.com/ic-timon/tinyasr-kmp/actions/runs/53068050181)
+at cab46f06340a5af9274f4195e78bba4dd773dae5 actually rebuilt the pinned
+MSVC archive and DLL with the restored, disabled runtime source and
+successfully generated and verified the private KMP publication.
+
+- Archive SHA256 00ea49120bdda58fe26ae6e3f50f9bd949e798fcc6fcb8571120cce16de974dd
+  (same observed input archive bytes).
+- DLL SHA256 bb554fce3941a2f2a1cbbb8717cdc608e70a0e0609ef56cbf8f40fbda0198043;
+  actual PE x64, exact 12 JNI exports, exact eight listed imports.
+- JVM JAR SHA256 922329087a3fd3c1604e54629ec96e633535f806ec4235f6bac44b4599cf3182,
+  1,210,616 bytes, actual checked resource pair and SDK class names.
+- No model inputs downloaded, no model runtime attempted.
+
+The overall run failed **after** successful packaging: the optional
+synthetic expected-Unsupported app did not launch because Toolchain
+could not discover its JVM main class. This is not an expected-error
+runtime test pass. The optional app step is therefore removed from the
+final manual package-only lane (no model fetch, no app launch). No
+further Windows job dispatched; the exact build/package steps above
+are unchanged from the measured run. Do not claim a wholly green
+final workflow execution. Production runtime remains disabled, and
+#39 stays open pending separately reviewed, actual Windows loader
+and ordinary inference proof.

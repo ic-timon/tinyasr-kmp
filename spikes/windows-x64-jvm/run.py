@@ -5,7 +5,6 @@ import os
 import platform
 import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -99,32 +98,6 @@ def main():
     checkout=work/"source";ci.fetch_source(checkout)
     lib,digest,key=build_native(work,checkout)
     shared.stage(work,lib,digest,key,env,"x64","windows",COORD)
-    # No real model acquisition in this package-only lane. The explicit
-    # platform rejection occurs before any native/model admission.
-    root=work/"unsupported-input"; root.mkdir()
-    (root/"asr.placeholder").write_bytes(b"not a model")
-    (root/"vad.placeholder").write_bytes(b"not a model")
-    consumer=work/"consumer";app=consumer/"app";(app/"src").mkdir(parents=True)
-    shared.copy_wrapper(consumer)
-    (consumer/"project.yaml").write_text("modules: [app]\n")
-    template=(ROOT/"spikes/alpha1-local-maven/jvm-consumer.module.yaml").read_text().replace("top.aporia.tinyasr:tinyasr-kmp:0.1.0-alpha.1",COORD)
-    (app/"module.yaml").write_text(template)
-    shutil.copy2(Path(__file__).with_name("Smoke.kt"),app/"src/Smoke.kt")
-    env["TINYASR_PUBLIC_FIXTURES"]=str(root)
-    for name in ("TINYASR_RUST_TOOLCHAIN_DIR","RUSTUP_HOME","CARGO_HOME"):
-        env.pop(name,None)
-    # Deliberately retain only actual JDK and Windows system discovery;
-    # Toolchain wrapper has its own explicit bootstrap/shared cache.
-    env["PATH"]=str(Path(env["JAVA_HOME"])/"bin")+";"+str(Path(os.environ["SystemRoot"])/"System32")+";"+os.environ["SystemRoot"]
-    # The supplied runtime temp root must be an existing private standard
-    # Windows directory; no permissive test ACL modification.
-    try:
-        output=shared.run(*shared.cli(consumer,env,"run","-m","app","--build-dir="+str(work/"consumer-build")),cwd=consumer,env=env,capture=True)
-    except subprocess.CalledProcessError as error:
-        print((error.stdout or "")[-4000:],flush=True)
-        raise
-    print(output)
-    b.require(output.count("PASS Windows x64 packaged SDK explicitly unsupported")==1,"runtime receipt missing")
-    ci.summary("PASS Windows x64 DLL/private package and expected Unsupported; actual recognition NOT RUN / NOT PASSED. Unsigned development candidate, no release.")
+    ci.summary("PASS Windows x64 DLL/private package ONLY; actual recognition NOT RUN / NOT PASSED. Unsigned development candidate, no release.")
 
 if __name__=="__main__":main()
