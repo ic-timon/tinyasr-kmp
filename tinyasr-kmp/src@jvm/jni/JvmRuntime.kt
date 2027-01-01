@@ -142,6 +142,8 @@ private fun trustedTempRoot(root: Path): Path {
 /** One private, exclusive extraction per classloader; never search a user
  * cache or accept a caller-provided native library. Same-user malicious processes
  * and attacker-controlled JARs/JVMs are outside this integrity boundary. */
+private class RuntimeHeaderMismatch : IllegalArgumentException("runtime architecture/header mismatch")
+
 internal class RuntimeExtraction private constructor(val library: Path, private val directory: Path) : AutoCloseable {
     override fun close() {
         Files.deleteIfExists(library)
@@ -177,7 +179,8 @@ internal class RuntimeExtraction private constructor(val library: Path, private 
                 }
                 require(total == manifest.size && digest.digest().toHexString() == manifest.sha256) { "runtime digest/size mismatch" }
                 require(total >= platform.headerSize) { "truncated runtime header" }
-                validateRuntimeHeader(platform, header)
+                try { validateRuntimeHeader(platform, header) }
+                catch (_: IllegalArgumentException) { throw RuntimeHeaderMismatch() }
                 require(Files.isRegularFile(library, NOFOLLOW_LINKS) && library.toRealPath(NOFOLLOW_LINKS) == library) { "unsafe runtime path" }
                 return result
             } catch (failure: Throwable) {
@@ -235,6 +238,8 @@ internal object JvmRuntime {
         } catch (failure: TransportFailure) {
             failed = failure
             throw failure
+        } catch (_: RuntimeHeaderMismatch) {
+            throw runtimeFailure("packaged JNI runtime architecture/header mismatch").also { failed = it }
         } catch (failure: Exception) {
             // Cache failure: no repeated extraction/load after a partial
             // load or ABI failure. Keep filesystem paths out of diagnostics.
