@@ -32,6 +32,11 @@ def project(module):
     f.write_text(s)
     shutil.copyfile(Path(__file__).with_name("WindowsAdmission.kt"),f.with_name("WindowsAdmission.kt"))
 
+def pinned_jdk(version):
+    lines=version.splitlines()
+    return bool(lines and lines[0].split()[:2]==["openjdk","25.0.5.1"] and
+                any(line.startswith("OpenJDK Runtime Environment Temurin-25.0.5.1+2 (build 25.0.5.1+2-") for line in lines))
+
 def main():
     b.require(platform.system()=="Windows" and platform.machine().lower() in ("amd64","x86_64"),"wrong runner")
     work=Path(sys.argv[1]).resolve();work.mkdir()
@@ -40,7 +45,7 @@ def main():
     env["KOTLIN_CLI_JAVA_OPTIONS"]=f"-Duser.home={home.as_posix()} -Dmaven.repo.local={(work/'maven').as_posix()}"
     version=shared.run(Path(env["JAVA_HOME"])/"bin/java.exe","--version",capture=True)
     print(version,flush=True)
-    b.require('version "25.0.5.1"' in version and "Temurin-25.0.5.1+2" in version,"preinstalled pinned JDK25 unavailable")
+    b.require(pinned_jdk(version),"preinstalled pinned JDK25 unavailable")
     shared.run(sys.executable,ROOT/"scripts/verify-toolchain-lock.py",env=env)
     checkout=work/"source";ci.fetch_source(checkout)
     lib,digest,key=windows.build_native(work,checkout)
