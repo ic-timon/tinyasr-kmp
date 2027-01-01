@@ -90,7 +90,7 @@ support list. See the [platform matrix](platform-matrix.md).
   [JVM](evidence/G8-mac-jvm-factory.md) and
   [Native](evidence/G8-mac-native-factory.md) factories have no-device
   artifact/consumer proof, not full current physical privacy acceptance.
-  [Linux x64 PulseAudio](../spikes/linux-x64-audio/README.md) actual private
+  [Linux x64/ARM64 PulseAudio](../spikes/linux-x64-audio/README.md) actual private
   packaged no-device public consumer and ABI1, with verified runner-only
   dependency extraction (normal system-installed host and hardware not
   measured). [Android](evidence/G8-android-audio.md) and

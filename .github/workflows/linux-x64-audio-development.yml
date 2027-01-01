@@ -1,6 +1,13 @@
-name: Linux x64 optional audio development validation
+name: Linux optional audio development validation
 on:
   workflow_dispatch:
+    inputs:
+      arch:
+        description: Exact standard runner audio architecture
+        required: true
+        type: choice
+        options: [x64, arm64]
+        default: x64
 permissions:
   contents: read
 concurrency:
@@ -8,10 +15,10 @@ concurrency:
   cancel-in-progress: true
 jobs:
   linux-audio:
-    if: toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    if: toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.arch == 'x64' || inputs.arch == 'arm64')
+    runs-on: ${{ inputs.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     env:
-      SDK_ARCH: x64
+      SDK_ARCH: ${{ inputs.arch }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -44,4 +51,4 @@ jobs:
           rustc_path="$(rustup which --toolchain 1.98.0 rustc)"
           printf 'RUSTUP_HOME=%s\nCARGO_HOME=%s\nTINYASR_RUST_TOOLCHAIN_DIR=%s\n' "$RUSTUP_HOME" "$CARGO_HOME" "$(dirname "$(dirname "$rustc_path")")" >> "$GITHUB_ENV"
       - name: Actual optional audio build and ordinary no-device SDK run
-        run: python3 spikes/linux-x64-audio/run.py "$RUNNER_TEMP/tinyasr-linux-x64-audio"
+        run: python3 spikes/linux-x64-audio/run.py "$RUNNER_TEMP/tinyasr-linux-$SDK_ARCH-audio" "$SDK_ARCH"

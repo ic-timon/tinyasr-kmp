@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Actual standard Linux x64 PulseAudio build/consumer, no hardware calls."""
+"""Actual standard Linux x64/ARM64 PulseAudio build/consumer, no hardware calls."""
 import hashlib,json,lzma,os,platform,re,shutil,subprocess,sys,urllib.request,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
@@ -31,6 +31,28 @@ PULSE_FILE="pool/universe/p/pulseaudio/libpulse-dev_16.1+dfsg1-2ubuntu10.1_amd64
 PULSE_SIZE=75576
 PULSE_SHA="8a42a80e8ff4d99995998df809809a8d7f51a1d432abe15f739f4f64b950e57b"
 UBUNTU="https://archive.ubuntu.com/ubuntu/"
+ARCH="x64"
+DEB_ARCH="amd64"
+MACHINE="x86_64"
+ELF_MACHINE="Advanced Micro Devices X86-64"
+MULTIARCH="x86_64-linux-gnu"
+LOCK_FILE="pulse-runtime-test.lock.json"
+VERSION="0.0.1-linux-pulse-development"
+
+def configure(arch):
+    global ARCH,DEB_ARCH,MACHINE,ELF_MACHINE,MULTIARCH,LOCK_FILE,VERSION,COORD,CORE,PREFIX,UBUNTU,PULSE_FILE,PULSE_SIZE,PULSE_SHA
+    b.require(arch in ("x64","arm64"),"unsupported audio target")
+    if arch=="x64":return
+    ARCH="arm64";DEB_ARCH="arm64";MACHINE="aarch64";ELF_MACHINE="AArch64";MULTIARCH="aarch64-linux-gnu"
+    LOCK_FILE="pulse-runtime-arm64-test.lock.json"
+    header=json.loads(Path(__file__).with_name("pulse-headers-arm64-test.lock.json").read_text())
+    PULSE_FILE=header["Filename"];PULSE_SIZE=int(header["Size"]);PULSE_SHA=header["SHA256"]
+    UBUNTU="https://ports.ubuntu.com/ubuntu-ports/"
+    VERSION="0.0.1-linux-arm64-pulse-development"
+    COORD="top.aporia.tinyasr:tinyasr-audio:"+VERSION
+    CORE="top.aporia.tinyasr:tinyasr-kmp:0.0.1-linux-arm64-audio-development"
+    PREFIX="tinyasr/audio/runtime/linux-arm64/"
+
 
 def bounded_fetch(url,limit):
     with urllib.request.urlopen(url,timeout=30) as f:
@@ -63,12 +85,12 @@ def signed_index(work,suite,component):
     text=clear.read_text()
     b.require("Origin: Ubuntu\n" in text and "Suite: "+suite+"\n" in text and "Codename: noble\n" in text,"wrong signed suite")
     section=text.split("SHA256:\n",1)[1].split("\nSHA512:",1)[0]
-    path=component+"/binary-amd64/Packages.xz"
+    path=component+"/binary-"+DEB_ARCH+"/Packages.xz"
     matches=[l.split() for l in section.splitlines() if l.endswith(" "+path)]
     b.require(len(matches)==1,"missing signed index")
     sha,size,_=matches[0];size=int(size)
     b.require(re.fullmatch(r"[0-9a-f]{64}",sha) and 0<size<=5*1024*1024,"index bound")
-    packed=bounded_fetch(UBUNTU+"dists/"+suite+"/"+component+"/binary-amd64/by-hash/SHA256/"+sha,size)
+    packed=bounded_fetch(UBUNTU+"dists/"+suite+"/"+component+"/binary-"+DEB_ARCH+"/by-hash/SHA256/"+sha,size)
     b.require(len(packed)==size and hashlib.sha256(packed).hexdigest()==sha,"signed index mismatch")
     decoded=decode_index(packed)
     records={}
@@ -83,7 +105,7 @@ def pulse_headers(work):
     # header source, not installed and its unused GLib development deps are
     # not required by the direct libpulse API compilation.
     records=signed_index(work,"noble-updates","universe")
-    want=records.get(("libpulse-dev",PULSE_VERSION,"amd64"),{})
+    want=records.get(("libpulse-dev",PULSE_VERSION,DEB_ARCH),{})
     b.require(want.get("Filename")==PULSE_FILE and int(want.get("Size",0))==PULSE_SIZE and want.get("SHA256")==PULSE_SHA,"signed dev pin unavailable")
     blob=bounded_fetch(UBUNTU+PULSE_FILE,PULSE_SIZE)
     b.require(len(blob)==PULSE_SIZE and hashlib.sha256(blob).hexdigest()==PULSE_SHA,"header archive mismatch")
@@ -100,7 +122,7 @@ def pulse_runtime(work):
     # upgrade/replace existing libraries, or privately acquire essential OS
     # libraries. Only missing pinned test-time audio/codec/X11 libs may be
     # extracted. No apt install, scripts, cache writes or product bundling.
-    lock=json.loads(Path(__file__).with_name("pulse-runtime-test.lock.json").read_text())
+    lock=json.loads(Path(__file__).with_name(LOCK_FILE).read_text())
     b.require(sum(int(x["Size"]) for x in lock.values())<=3*1024*1024,"runtime batch bound")
     indices={suite:signed_index(work,suite,"main") for suite in ("noble","noble-updates")}
     for name,pin in lock.items():
@@ -112,7 +134,7 @@ def pulse_runtime(work):
         proc=subprocess.run(["dpkg-query","-W","-f=${Version}\t${Architecture}\t${Status}",name],capture_output=True,text=True)
         if proc.returncode:return None
         fields=proc.stdout.split("\t")
-        b.require(len(fields)==3 and fields[1] in ("amd64","all") and fields[2]=="install ok installed","unexpected installed package state: "+name)
+        b.require(len(fields)==3 and fields[1] in (DEB_ARCH,"all") and fields[2]=="install ok installed","unexpected installed package state: "+name)
         return fields[0]
     def resolve(name,op=None,version=None):
         if name in resolved:
@@ -139,18 +161,18 @@ def pulse_runtime(work):
         b.require(len(blob)==size and hashlib.sha256(blob).hexdigest()==pin["SHA256"],"runtime package mismatch: "+name)
         deb=work/(name+".deb");deb.write_bytes(blob)
         root=work/("runtime-"+name);root.mkdir();shared.run("dpkg-deb","-x",deb,root)
-        base=root/"usr/lib/x86_64-linux-gnu"
+        base=root/"usr/lib"/MULTIARCH
         b.require(base.is_dir() and not base.is_symlink(),"missing private library directory")
         dirs.append(base);roots[name]=root
         pulse=base/"pulseaudio"
         if pulse.is_dir() and not pulse.is_symlink():dirs.append(pulse)
         print("Verified isolated test runtime",name,pin["Version"],size,pin["SHA256"],flush=True)
     if "libpulse0" in roots:
-        root=roots["libpulse0"];lib=(root/"usr/lib/x86_64-linux-gnu/libpulse.so.0").resolve(strict=True)
+        root=roots["libpulse0"];lib=(root/"usr/lib"/MULTIARCH/"libpulse.so.0").resolve(strict=True)
         b.require(lib.is_relative_to(root) and lib.is_file(),"private PulseAudio library escape")
     else:
-        lib=Path("/usr/lib/x86_64-linux-gnu/libpulse.so.0").resolve(strict=True)
-        b.require(lib.parent==Path("/usr/lib/x86_64-linux-gnu") and lib.is_file() and lib.stat().st_uid==0 and not lib.stat().st_mode&0o022,"unsafe system PulseAudio library")
+        lib=(Path("/usr/lib")/MULTIARCH/"libpulse.so.0").resolve(strict=True)
+        b.require(lib.parent==Path("/usr/lib")/MULTIARCH and lib.is_file() and lib.stat().st_uid==0 and not lib.stat().st_mode&0o022,"unsafe system PulseAudio library")
     b.require("Library soname: [libpulse.so.0]" in shared.run("readelf","-d",lib,capture=True),"wrong PulseAudio SONAME")
     print("Private test-only runtime closure",len(missing),"packages",sum(int(lock[x]["Size"]) for x in missing),"bytes",flush=True)
     return lib,dirs
@@ -177,12 +199,15 @@ def audio_native(work):
                DESKTOP/"jni/mac_capture_jni.c","-Wl,--no-undefined","-Wl,--version-script="+str(export),
                "-Wl,-soname,"+LIB,*["-Wl,-rpath-link,"+str(d) for d in dirs],pulse,"-lm","-ldl","-o",lib)
     hdr=shared.run("readelf","-h",lib,capture=True)
-    b.require("ELF64" in hdr and "Advanced Micro Devices X86-64" in hdr and re.search(r"Type:\s+DYN",hdr),"wrong audio ELF")
+    b.require("ELF64" in hdr and ELF_MACHINE in hdr and re.search(r"Type:\s+DYN",hdr),"wrong audio ELF")
     actual={line.split()[-1] for line in shared.run("nm","-D","--defined-only",lib,capture=True).splitlines() if len(line.split())>=3}
     b.require(actual=={JNI+x for x in METHODS},"unexpected audio exports")
     dynamic=shared.run("readelf","-d",lib,capture=True)
     needed=set(re.findall(r"\(NEEDED\).*?\[(.*?)\]",dynamic))
-    b.require("libpulse.so.0" in needed and needed<={"libpulse.so.0","libc.so.6","libm.so.6","libdl.so.2","libpthread.so.0","libgcc_s.so.1"} and "(RPATH)" not in dynamic and "(RUNPATH)" not in dynamic,"unexpected audio dependencies")
+    expected={"libpulse.so.0","libc.so.6","libm.so.6","libdl.so.2","libpthread.so.0","libgcc_s.so.1"}
+    if ARCH=="arm64":expected.add("ld-linux-aarch64.so.1")
+    print("Audio direct dependency basenames",sorted(needed),flush=True)
+    b.require("libpulse.so.0" in needed and needed<=expected and "(RPATH)" not in dynamic and "(RUNPATH)" not in dynamic,"unexpected audio dependencies")
     versions=sorted(set(re.findall(r"GLIBC_\d+(?:\.\d+)+",shared.run("readelf","--version-info",lib,capture=True))),key=lambda x:tuple(map(int,x[6:].split("."))))
     print("LINUX AUDIO ELF DEVELOPMENT",json.dumps({"library":b.identity(lib),"needed":sorted(needed),"glibc":versions,"exports":len(actual)},sort_keys=True),flush=True)
     return lib,src,dirs
@@ -196,7 +221,7 @@ def stage_audio(work,lib,src,env):
             dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(f,dest)
     runtime=module/"resources@jvm"/PREFIX;runtime.mkdir(parents=True)
     shutil.copyfile(lib,runtime/LIB)
-    (runtime/"manifest.txt").write_text(f"format=1\nplatform=linux-x64\nabi=1\nsize={lib.stat().st_size}\nsha256={b.digest(lib)}\n",encoding="ascii")
+    (runtime/"manifest.txt").write_text(f"format=1\nplatform=linux-{ARCH}\nabi=1\nsize={lib.stat().st_size}\nsha256={b.digest(lib)}\n",encoding="ascii")
     license=module/"resources@jvm/META-INF";license.mkdir()
     shutil.copyfile(ROOT/"LICENSE",license/"tinyasr-audio-LICENSE.txt")
     shutil.copyfile(src/"LICENSE",license/"tinyasr-audio-miniaudio-LICENSE.txt")
@@ -221,26 +246,28 @@ settings:
   publishing:
     enabled: true
     group: top.aporia.tinyasr
-    version: 0.0.1-linux-pulse-development
+    version: {VERSION}
 """)
     (project/"project.yaml").write_text("modules: [tinyasr-audio]\n");shared.copy_wrapper(project)
     shared.run(*shared.cli(project,env,"publish","mavenLocal","-m","tinyasr-audio","--build-dir="+str(work/"audio-build")),cwd=project,env=env)
-    jar=work/"maven/top/aporia/tinyasr/tinyasr-audio-jvm/0.0.1-linux-pulse-development/tinyasr-audio-jvm-0.0.1-linux-pulse-development.jar"
+    jar=work/"maven/top/aporia/tinyasr/tinyasr-audio-jvm"/VERSION/("tinyasr-audio-jvm-"+VERSION+".jar")
     with zipfile.ZipFile(jar) as z:
         entries=z.namelist()
         b.require(len(entries)==len(set(entries)) and {x for x in entries if x.startswith("tinyasr/audio/runtime/") and not x.endswith("/")}=={PREFIX+LIB,PREFIX+"manifest.txt"},"wrong audio resources")
         b.require(z.read(PREFIX+LIB)==lib.read_bytes() and z.read(PREFIX+"manifest.txt")== (runtime/"manifest.txt").read_bytes(),"audio leaf differs")
     print("LINUX AUDIO PRIVATE JAR",b.identity(jar),flush=True)
+    return jar
 
 def main():
-    b.require(platform.system()=="Linux" and platform.machine()=="x86_64","wrong Linux host")
-    work=Path(sys.argv[1]).resolve();work.mkdir();env=ci.env_for(work,"linux-x64-audio")
+    configure(sys.argv[2] if len(sys.argv)>2 else "x64")
+    b.require(platform.system()=="Linux" and platform.machine()==MACHINE,"wrong Linux host")
+    work=Path(sys.argv[1]).resolve();work.mkdir();env=ci.env_for(work,"linux-"+ARCH+"-audio")
     ci.preflight("common-jvm",env)
     audio,src,dirs=audio_native(work)
     checkout=work/"source";ci.fetch_source(checkout)
-    lib,digest,key=shared.build_native(work,checkout,"x64")
-    shared.stage(work,lib,digest,key,env,"x64",coordinate=CORE)
-    stage_audio(work,audio,src,env)
+    lib,digest,key=shared.build_native(work,checkout,ARCH)
+    shared.stage(work,lib,digest,key,env,ARCH,coordinate=CORE)
+    jar=stage_audio(work,audio,src,env)
     consumer=work/"consumer"
     (consumer/"app/src").mkdir(parents=True);shared.copy_wrapper(consumer)
     (consumer/"project.yaml").write_text("modules: [app]\n")
@@ -252,6 +279,9 @@ def main():
     # explicit child environment (never mutate the runner/global JVM).
     env={k:v for k,v in env.items() if not k.startswith("LD_")}
     if dirs: env["LD_LIBRARY_PATH"]=os.pathsep.join(str(d) for d in dirs)
+    if ARCH=="arm64":
+        negative=work/"negative-extraction";negative.mkdir(mode=0o700)
+        env["TINYASR_AUDIO_EXPECT_ARCH"]="arm64";env["TINYASR_AUDIO_TEST_TMP"]=str(negative)
     # Own freshly built ELF only; trace dependency resolution without
     # calling JNI, constructors or any capture/device API.
     trace=shared.run("/usr/bin/ldd",audio,env=env,capture=True)
@@ -270,5 +300,6 @@ def main():
     output=shared.run(*shared.cli(consumer,env,"run","-m","app","--build-dir="+str(work/"consumer-build")),cwd=consumer,env=env,capture=True)
     print(output)
     b.require("PASS source-free Linux PulseAudio public gates; no device" in output and "PASS packaged same-codeSource audio JNI ABI1 and stale token; no device" in output,"missing actual receipts")
+    if ARCH=="arm64":b.require("PASS ARM64 audio opposite ELF architecture rejected by extraction; no load" in output,"wrong architecture receipt missing")
 
 if __name__=="__main__":main()

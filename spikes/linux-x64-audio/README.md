@@ -1,7 +1,7 @@
-# Linux x64 PulseAudio optional audio development candidate
+# Linux x64/ARM64 PulseAudio optional audio development candidates
 
 **No physical microphone, permission, daemon, enumeration or actual capture
-test.** This is a separate optional JVM audio leaf on Linux x64, not a
+test.** This is a separate optional JVM audio leaves on Linux x64/ARM64, not a
 released host support promise. The same public PCM/audio scope API and
 reviewed desktop foreground owner, ring, bounded callback, stop/drain,
 cancel/release protocol are reused; historical private Mac-named bridge
@@ -86,5 +86,65 @@ prerequisites; 53116190359 stopped signed index decoder at concatenated
 stream, 53116326723 passed actual native/package but stopped on inherited
 runner child loader override. Final run above fixes these bounded setup
 issues. Temporary branch trigger removed; manual public main only.
-No normal system-installed host, ARM64 audio, ALSA, physical/Linux privacy
+No normal system-installed host, ALSA, physical/Linux privacy
 acceptance, release or model publication; #21/#26/#31 remain open.
+
+
+## Native ARM64 runner
+
+[53117623191](https://github.com/ic-timon/tinyasr-kmp/actions/runs/53117623191)
+at exact `e0c9d72e9aa9c5e9cb3ec9561b4719b196c18624`: SUCCESS, 1m50s,
+standard native ubuntu-24.04-arm image ubuntu24-arm64 20261213.212.1.
+Exact native aarch64 host/Rust target (no emulation), same pinned miniaudio
+and unchanged platform C driver. Ubuntu ports noble/noble-updates signed
+metadata verified against the existing archive keyring; exact 17 ARM64
+candidate runtime packages total 2,159,138B, eight actually absent
+packages 1,250,670B privately extracted, headers 75,574B SHA
+392f09198cfff13ec051d090e0df5c94b94f1cccd187637dcc3a1f316d07db8a.
+No apt installation or shipped test runtime. Same dependency trace policy,
+libpulse/common/codec from isolated exact ports packages, remaining
+system libraries. No RPATH/RUNPATH.
+
+- AArch64 ELF 321,760B SHA
+  00ca04fb24e9d9a1cb26fb823f4a6c4b22c188811a78e6a18ca7e3f5b351a2c7,
+  exact eight JNI exports, DT_NEEDED ld-linux-aarch64.so.1, libc.so.6,
+  libm.so.6, libpulse.so.0. Highest audio GLIBC_2.34, measured core
+  GLIBC_2.39 (no older-host claim).
+- Separate private audio JAR 414,856B SHA
+  4ecaa78c75ec15503e04d6f0d706c8f51b0619574cc14096f1bbbc34cdff579f,
+  root `top.aporia.tinyasr:tinyasr-audio:0.0.1-linux-arm64-pulse-development`,
+  transitive separate core. Exact platform manifest/library resource
+  pair in the same defining JAR, no model or Ubuntu runtime libraries.
+- Synthetic ring/owner tests, actual source-free public no-device
+  authorization/focus tests, exact JNI ABI1 and stale token PASS.
+  The initial opposite-x64 inert header extraction result was ambiguous
+  because any IllegalArgumentException might have satisfied its assertion.
+  Corrected exact same-root positive/header-specific negative proof below.
+
+The first run 53117472786 successfully compiled the ARM64 library and
+checked exports but stopped at the previously x64-specific direct
+dependency allowlist. The final run verified exact ARM64 OS
+`ld-linux-aarch64.so.1` only, never arbitrary native dependencies.
+Existing x64 result above not rerun. Manual standard public-main
+workflow now selects exactly x64 or arm64; no recurring branch trigger.
+Controlled private runtime resolution is test-only and not a substitute
+for an ordinary system-installed host or actual physical device/permission
+capture validation. #21/#26/#31 remain open.
+
+
+Independent review correction: [53118061988](https://github.com/ic-timon/tinyasr-kmp/actions/runs/53118061988)
+at `b430c3b07a2e3c5b3072fbb305eaf7823fa8632e`, SUCCESS in 1m25s on
+the same standard native ARM64 image. Exact same 321,760B audio ELF
+SHA 00ca04fb24e9d9a1cb26fb823f4a6c4b22c188811a78e6a18ca7e3f5b351a2c7,
+same eight verified private test packages (1,250,670B), direct dependency
+set and ABI. Corrected private audio JAR 414,925B SHA
+3fb4c0742597d03d16dc24feb63c029fcfb3f713d4b4d98569e5d381069e05fe
+(the internal header rejection diagnostic changed; public typed fault
+unchanged). Same inert 64-byte ARM64 header first successfully extracted
+and closed/empty in the exact same private root; opposite fixture
+changes only e_machine to x64 and recomputes its size/digest manifest.
+The actual extraction fails specifically with
+`audio ELF architecture/header mismatch` and cleans its directory.
+No executable wrong-architecture payload or native load of either inert
+header. Real source-free denied/unarmed/focus and ABI1/stale token tests
+also passed. No physical/system-installed-host claims.
