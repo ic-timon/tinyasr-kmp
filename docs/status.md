@@ -57,10 +57,19 @@ support list. See the [platform matrix](platform-matrix.md).
   and [context/TinyPar](../spikes/g5-04-web-context/README.md). #30/#33/#35/#40/#45
   remain open formally; Safari/mobile, JS-IR and fresh artifact release not
   verified.
-- **Other desktop hosts:** [JVM resource selection](evidence/G4-desktop-jvm-selector.md)
-  validates candidate OS/architecture identities, no Linux artifact or
-  actual Windows/Linux runtime. Separate host issues #37/#38/#39/#43/#44
-  remain open.
+- **Linux JVM x64/ARM64:** [actual ordinary public SDK](../spikes/linux-x64-jvm/README.md)
+  FILE/LIVE/close on standard Ubuntu 24.04 runners, unsigned separate
+  ELF/JAR artifacts and measured glibc 2.39 floor. #37 closed for this
+  narrow development gate; no older glibc, Native or distribution claim.
+- **Linux Native:** #38 blocked; the official pinned Kotlin/Native 2.5
+  LLVM 21 x86_64 Linux dev/essentials archive endpoints return HTTP 404.
+  No compiled Linux Native runtime.
+- **Windows JVM x64:** [actual DLL build and private package](../spikes/windows-x64-jvm/README.md),
+  #136 package-only; production loader disabled. A separate JDK25 FFM
+  prototype verified Windows system bootstrap and fixed NTFS volume but
+  [failed the ancestor ACL gate](https://github.com/ic-timon/tinyasr-kmp/actions/runs/53110174949)
+  before TinyASR DLL admission; elevated-hosted token, no inference or
+  non-admin proof. #39/#43/#44 remain open.
 
 ## Optional models and audio
 
@@ -81,7 +90,10 @@ support list. See the [platform matrix](platform-matrix.md).
   [JVM](evidence/G8-mac-jvm-factory.md) and
   [Native](evidence/G8-mac-native-factory.md) factories have no-device
   artifact/consumer proof, not full current physical privacy acceptance.
-  [Android](evidence/G8-android-audio.md) and
+  [Linux x64 PulseAudio](../spikes/linux-x64-audio/README.md) actual private
+  packaged no-device public consumer and ABI1, with verified runner-only
+  dependency extraction (normal system-installed host and hardware not
+  measured). [Android](evidence/G8-android-audio.md) and
   [iOS](../spikes/g8-05-ios-audio/README.md) audio compile/link only;
   [Web](../spikes/g8-06-web-audio/README.md) actual typed Chromium
   recognition with fake media APIs, not real AudioContext/Worklet

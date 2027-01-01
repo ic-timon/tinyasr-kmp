@@ -4,7 +4,8 @@ A Kotlin Multiplatform SDK in development for the on-device
 [TinyASR](https://github.com/dkaraush/tinyasr) speech recognition engine.
 
 **Private development, not a published SDK.** Real independent SDK
-consumers run on macOS ARM64 (JVM and Native), iOS ARM64 Simulator and
+consumers run on macOS ARM64 (JVM and Native), iOS ARM64 Simulator,
+Linux x64/ARM64 JVM on standard Ubuntu 24.04 runners (glibc 2.39),
 Chromium (Kotlin/Wasm, using an explicitly approved pinned upstream
 development Wasm), and the supplemental Android ARM64 16KiB emulator
 ordinary public SDK probe. Android x86_64 and physical ARM64 runtime
@@ -14,7 +15,7 @@ The **v0.1.0-alpha.1 local core candidate** has now been generated and
 consumed on Mac ARM64 (JVM and Native) at the maintainer-approved private
 Maven coordinate `top.aporia.tinyasr:tinyasr-kmp:0.1.0-alpha.1`.
 Android ARM64 emulator evaluation and iOS/Chromium development previews
-remain outside this initial distribution scope. No release, tag or
+remain outside this initial distribution scope, as does Linux JVM development evidence. No release, tag or
 public distribution has been approved. See the
 [candidate scope and checklist](ROADMAP.md#alpha1-候选范围与检查清单).
 
@@ -93,6 +94,7 @@ local/host-provided sources are also supported: see
 | Platform | Select model packs / host source | Current evidence |
 |---|---|---|
 | JVM macOS ARM64 | [Local JARs](model-packs/jvm/README.md): top-level typed packs with their own bundled source | Actual source-free JVM recognition and bundled packs |
+| Linux JVM x64/ARM64 | Explicit existing local model paths | [Actual ordinary source-free FILE/LIVE/close](spikes/linux-x64-jvm/README.md) on Ubuntu 24.04 (glibc 2.39), unsigned development artifacts |
 | Android ARM64/x86_64 | [Local AARs](model-packs/android/README.md): `AndroidModelPacks(applicationContext)`, `packs.latin`, `packs.mandarin`, optional `packs.paragraph` | [Ordinary APK](spikes/android-public-consumer/README.md) and default/optional pack build; [actual ARM64 emulator SDK probe](docs/evidence/G2-07-android-arm64-sdk.md), physical/x86_64 pending |
 | macOS ARM64 Native and iOS ARM64 | [Apple KLIB + bundles](model-packs/apple/README.md): explicit `--layout v2`, `AppleModelPacks(hostBundle)` scoped accessors | Actual Mac bundled packs; actual [iOS standalone simulator](spikes/g4-01-ios-simulator/README.md) and [UIKit host](spikes/g4-02-ios-host/README.md); physical iPhone/iPad untested |
 | Browser Kotlin/Wasm (`wasmJs`, not JS-IR) | [Local KLIB + static packs](model-packs/web/README.md): `BrowserModelSetConfig` with explicit same-origin module/Worker, verified Wasm, pack set and host source | Actual pinned private Chromium Worker and ordinary typed consumer; strict fresh-source Wasm reproducibility/Safari still open |
@@ -107,7 +109,10 @@ See the [Web example](model-packs/web/README.md).
 
 `tinyasr-audio` is a separate one-way dependency on the core, with
 host-owned permission, foreground authorization and scoped capture.
-For a host-approved and explicitly armed microphone:
+A [Linux x64 PulseAudio candidate](spikes/linux-x64-audio/README.md) has
+actual no-device source-free factory/JNI evidence with runner-private
+verified test libraries; no system-installed host or physical microphone
+proof. For a host-approved and explicitly armed microphone:
 
 ```kotlin
 micHost.withMicrophone { mic ->
@@ -160,6 +165,9 @@ verified packaging. The local Mac v0.1 acceptance environment is fixed
 and approved; hosted Mac CI remains a separate unresolved follow-up.
 The release gates, real Android/desktop/browser/physical-device checks,
 normal Maven consumption and all remaining privacy work stay open.
+[Windows x64 DLL packaging](spikes/windows-x64-jvm/README.md) succeeded,
+but its production loader remains disabled. Linux Native is blocked on
+the official pinned Kotlin/Native LLVM archive (HTTP 404).
 
 ## Progress and contributions
 
