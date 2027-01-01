@@ -93,6 +93,20 @@ class SelectivePackingTest(unittest.TestCase):
                     jar.writestr(entry,b"synthetic binding fixture")
         return build,models,pins
 
+    def test_partial_write_never_commits_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            build,models,pins=self.fixture(root)
+            output=root/"partial"
+            with patch("packs.pinned",side_effect=pins.__getitem__):
+                with patch("packs.shutil.copyfileobj",side_effect=OSError("synthetic write fault")):
+                    with self.assertRaises(OSError):
+                        stage(build,models,output,["latin"])
+                self.assertTrue(output.is_dir())
+                self.assertFalse((output/"pack-receipt.json").exists())
+                with self.assertRaisesRegex(ValueError,"new scratch"):
+                    stage(build,models,output,["latin"])
+
     def test_selected_only_stage_and_invalid_inputs_no_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()

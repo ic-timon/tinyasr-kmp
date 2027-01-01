@@ -1,8 +1,6 @@
 name: Linux selective JVM model pack development
 on:
   workflow_dispatch:
-  push:
-    branches: [spike/selective-jvm-packs]
 permissions:
   contents: read
 concurrency:
@@ -10,7 +8,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   linux-jvm:
-    if: toJSON(github.event.repository.private) == 'false' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref == 'refs/heads/spike/selective-jvm-packs'))
+    if: toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     env:
       SDK_ARCH: x64
