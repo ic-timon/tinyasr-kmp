@@ -55,7 +55,7 @@ private fun validateAudioHeader(header: ByteArray, platform: AudioJvmPlatform) {
     else require(bytes.getInt(0)==0x464c457f && header[4]==2.toByte() && header[5]==1.toByte() &&
         header[6]==1.toByte() && (header[7]==0.toByte() || header[7]==3.toByte()) &&
         bytes.getShort(16).toInt()==3 && bytes.getShort(18).toInt()==(if(platform==AudioJvmPlatform.LINUX_ARM64)183 else 62) &&
-        bytes.getInt(20)==1 && bytes.getShort(52).toInt()==64)
+        bytes.getInt(20)==1 && bytes.getShort(52).toInt()==64) { "audio ELF architecture/header mismatch" }
 }
 
 /**

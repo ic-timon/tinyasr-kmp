@@ -8,6 +8,8 @@ on:
         type: choice
         options: [x64, arm64]
         default: x64
+  push:
+    branches: [spike/linux-arm64-audio]
 permissions:
   contents: read
 concurrency:
@@ -15,10 +17,10 @@ concurrency:
   cancel-in-progress: true
 jobs:
   linux-audio:
-    if: toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.arch == 'x64' || inputs.arch == 'arm64')
-    runs-on: ${{ inputs.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    if: toJSON(github.event.repository.private) == 'false' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.arch == 'x64' || inputs.arch == 'arm64')) || (github.event_name == 'push' && github.ref == 'refs/heads/spike/linux-arm64-audio'))
+    runs-on: ${{ (github.event_name == 'push' || inputs.arch == 'arm64') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     env:
-      SDK_ARCH: ${{ inputs.arch }}
+      SDK_ARCH: ${{ github.event_name == 'push' && 'arm64' || inputs.arch }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
