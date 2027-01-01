@@ -29,7 +29,12 @@ internal object WindowsAdmission {
         val layouts = args.map { if (it is MemorySegment) ADDRESS else JAVA_INT }.toTypedArray()
         return linker.downcallHandle(symbol, FunctionDescriptor.of(result, *layouts)).invokeWithArguments(*args)
     }
-    private fun k(name: String, result: ValueLayout, vararg args: Any) = call(kernel.findOrThrow(name), result, *args)
+    private fun k(name: String, result: ValueLayout, vararg args: Any) = try {
+        call(kernel.findOrThrow(name), result, *args)
+    } catch(t:Throwable) {
+        System.err.println("Windows FFM kernel invocation failed: "+name+" "+t.javaClass.simpleName)
+        throw t
+    }
     private fun ptr(name: String, vararg args: Any) = k(name, ADDRESS, *args) as MemorySegment
     private fun int(name: String, vararg args: Any) = k(name, JAVA_INT, *args) as Int
     private fun valid(h: MemorySegment) = h.address() != 0L && h.address() != -1L
@@ -64,7 +69,12 @@ internal object WindowsAdmission {
     private const val ADMIN = "S-1-5-32-544"
 
     private class Security(private val arena: Arena, private val advapi: MemorySegment) {
-        private fun a(name:String,result:ValueLayout,vararg args:Any) = call(arena.proc(advapi,name),result,*args)
+        private fun a(name:String,result:ValueLayout,vararg args:Any) = try {
+            call(arena.proc(advapi,name),result,*args)
+        } catch(t:Throwable) {
+            System.err.println("Windows FFM security invocation failed: "+name+" "+t.javaClass.simpleName)
+            throw t
+        }
         private fun ai(name:String,vararg args:Any) = a(name,JAVA_INT,*args) as Int
         private fun sidString(sid:MemorySegment):String {
             require(valid(sid) && ai("IsValidSid",sid)!=0) { "invalid SID" }
@@ -100,7 +110,7 @@ internal object WindowsAdmission {
                 try {
                     val member=arena.allocate(JAVA_INT)
                     require(ai("CheckTokenMembership",NULL,sid,member)!=0)
-                    println("Windows token elevated="+(elevation.get(JAVA_INT,0)!=0)+
+                    System.err.println("Windows token elevated="+(elevation.get(JAVA_INT,0)!=0)+
                         " adminMember="+(member.get(JAVA_INT,0)!=0))
                 } finally { ptr("LocalFree",sid) }
             } finally { close(token) }
@@ -170,18 +180,30 @@ internal object WindowsAdmission {
             require(same(actual,path.toString())) { "path identity mismatch" }
             security.verify(handle,exclusive)
             return handle
-        } catch(t:Throwable) { close(handle);throw t }
+        } catch(t:Throwable) {
+            val reason=when(t.message) {
+                "not disk object","unexpected reparse or object type","path identity mismatch",
+                "ACL unavailable","untrusted directory/file owner","null DACL","unsupported ACL entry","untrusted ACL writer" -> t.message
+                else -> t.javaClass.simpleName
+            }
+            System.err.println("Windows FFM held object rejected: "+reason)
+            close(handle);throw t
+        }
     }
 
     fun load(root:Path, manifest:RuntimeManifest, source:InputStream) = Arena.ofConfined().use { a ->
         with(a) {
+            System.err.println("Windows FFM entered OS admission")
             val system=text { p,n -> int("GetSystemDirectoryW",p,n) }
+            System.err.println("Windows FFM system directory obtained")
             val kernelHandle=ptr("GetModuleHandleW",w("kernel32.dll"))
             require(valid(kernelHandle) && same(modulePath(kernelHandle),"$system\\kernel32.dll")) { "system bootstrap module mismatch" }
+            System.err.println("Windows FFM kernel module path verified")
             require(proc(kernelHandle,"GetSystemDirectoryW").address()==kernel.findOrThrow("GetSystemDirectoryW").address())
-            println("Windows FFM system bootstrap verified")
+            System.err.println("Windows FFM system bootstrap verified")
             val advapi=ptr("LoadLibraryExW",w("$system\\advapi32.dll"),NULL,SYSTEM32)
             require(valid(advapi) && same(modulePath(advapi),"$system\\advapi32.dll"))
+            System.err.println("Windows FFM system security module verified")
             try {
                 val sec=Security(this,advapi)
                 require(root.isAbsolute && root.normalize()==root && Regex("^[A-Za-z]:\\\\$").matches(root.root.toString())) { "not absolute local drive path" }
@@ -198,7 +220,7 @@ internal object WindowsAdmission {
                 val fs=allocate(64,2)
                 require(int("GetVolumeInformationW",w(drive),NULL,0,NULL,NULL,NULL,fs,32)!=0 &&
                     fs.getString(0,Charsets.UTF_16LE).equals("NTFS",true)) { "not NTFS" }
-                println("Windows FFM fixed NTFS drive verified")
+                System.err.println("Windows FFM fixed NTFS drive verified")
                 val held=mutableListOf<MemorySegment>()
                 var directory:Path?=null
                 var file:Path?=null
@@ -215,7 +237,7 @@ internal object WindowsAdmission {
                         var len=0;while(len<n && p.getAtIndex(JAVA_SHORT,len.toLong()).toInt()!=0)len++;len
                     } else 0 }
                     require(same(volume,drive)) { "nested volume differs" }
-                    println("Windows FFM ancestor handles and ACL verified")
+                    System.err.println("Windows FFM ancestor handles and ACL verified")
                     val child=root.resolve("tinyasr-ffm-"+java.util.UUID.randomUUID())
                     sec.createDirectory(child)
                     directory=child
@@ -243,7 +265,7 @@ internal object WindowsAdmission {
                     require(offset in 64..bytes.size-26 && pe.getInt(offset)==0x4550 &&
                         pe.getShort(offset+4).toInt()==0x8664 && pe.getShort(offset+22).toInt() and 0x2000!=0 &&
                         pe.getShort(offset+24).toInt()==0x20b) {"DLL architecture mismatch"}
-                    println("Windows FFM private file digest and PE verified")
+                    System.err.println("Windows FFM private file digest and PE verified")
                     // No already-loaded TinyASR module with this basename.
                     require(!valid(ptr("GetModuleHandleW",w("tinyasr-jni.dll")))) { "unexpected preloaded runtime" }
                     // Existing process/JDK native state is trusted, but ordinary
@@ -265,7 +287,7 @@ internal object WindowsAdmission {
                     try {
                         System.load(dll.toString())
                         check(JniBindings.version()==10) {"unexpected ABI"}
-                        println("Windows FFM restricted load and ABI verified")
+                        System.err.println("Windows FFM restricted load and ABI verified")
                     } finally { int("FreeLibrary",handle) }
                 } finally {
                     try {
