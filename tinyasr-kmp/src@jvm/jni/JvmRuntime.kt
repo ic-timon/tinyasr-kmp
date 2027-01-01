@@ -9,6 +9,7 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.PosixFilePermissions
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.AclEntry
 import java.nio.file.attribute.AclEntryFlag
 import java.nio.file.attribute.AclEntryPermission
@@ -177,7 +178,8 @@ private class WindowsTemp(root: Path) {
             "Windows runtime temp must be local"
         }
         for (path in generateSequence(physical) { it.parent }.toList().asReversed()) {
-            require(path.toRealPath() == path && Files.isDirectory(path, NOFOLLOW_LINKS)) { "unsafe Windows temp ancestry" }
+            val attrs = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            require(path.toRealPath() == path && attrs.isDirectory && !attrs.isOther && !attrs.isSymbolicLink) { "unsafe Windows temp ancestry" }
             checkAcl(path, if (path == physical) privateDanger else ancestryDanger)
         }
     }
@@ -209,8 +211,9 @@ private class WindowsTemp(root: Path) {
     }
 
     fun verify(path: Path) {
-        require(path.toRealPath() == path) { "unsafe Windows extraction path" }
-        checkAcl(path, privateDanger)
+        val attrs = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+        require(path.toRealPath() == path && !attrs.isOther && !attrs.isSymbolicLink) { "unsafe Windows extraction path" }
+        checkAcl(path, EnumSet.allOf(AclEntryPermission::class.java))
     }
 }
 

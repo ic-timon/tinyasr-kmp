@@ -13,6 +13,7 @@ sys.path.insert(0,str(ROOT/"spikes/linux-x64-jvm"))
 import run as shared
 b, ci = shared.b, shared.ci
 TARGET="x86_64-pc-windows-msvc"
+COORD="top.aporia.tinyasr:tinyasr-kmp:0.0.1-windows-development"
 
 
 def build_native(work, checkout):
@@ -34,7 +35,7 @@ def build_native(work, checkout):
         b.require(original.is_file() and not original.is_symlink(),"source path")
         dest=source/name; dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(original,dest)
-        b.require(b.identity(dest)==expected,"source pin")
+        b.require(b.identity(dest)==expected,"source pin: "+name)
     b.reject_ambient_cargo_config(source)
     flags=[x.format(source=source,work=work,rust_lexical=rust,rust_dir=rust) for x in b.RUST_FLAGS]
     # Explicit VC environment from the preinstalled runner toolchain only.
@@ -89,12 +90,12 @@ def main():
     ci.preflight("common-jvm",env)
     checkout=work/"source";ci.fetch_source(checkout)
     lib,digest,key=build_native(work,checkout)
-    shared.stage(work,lib,digest,key,env,"x64","windows")
+    shared.stage(work,lib,digest,key,env,"x64","windows",COORD)
     root=shared.fixtures(work)
     consumer=work/"consumer";app=consumer/"app";(app/"src").mkdir(parents=True)
     shared.copy_wrapper(consumer)
     (consumer/"project.yaml").write_text("modules: [app]\n")
-    template=(ROOT/"spikes/alpha1-local-maven/jvm-consumer.module.yaml").read_text().replace("top.aporia.tinyasr:tinyasr-kmp:0.1.0-alpha.1",shared.COORD)
+    template=(ROOT/"spikes/alpha1-local-maven/jvm-consumer.module.yaml").read_text().replace("top.aporia.tinyasr:tinyasr-kmp:0.1.0-alpha.1",COORD)
     (app/"module.yaml").write_text(template)
     shutil.copy2(ROOT/"spikes/alpha1-local-maven/consumer/src/jvmMain/kotlin/Main.kt",app/"src/Main.kt")
     shutil.copy2(Path(__file__).with_name("Smoke.kt"),app/"src/Smoke.kt")

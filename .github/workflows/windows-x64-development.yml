@@ -12,6 +12,11 @@ jobs:
     if: toJSON(github.event.repository.private) == 'false' && github.event_name == 'push' && github.ref == 'refs/heads/spike/windows-x64-jvm'
     runs-on: windows-2025
     timeout-minutes: 35
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

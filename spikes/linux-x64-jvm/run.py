@@ -103,8 +103,10 @@ def copy_wrapper(project):
     shutil.copy2(wrapper(ROOT), wrapper(project))
 
 
-def stage(work, lib, archive_sha, key, env, arch, os_id="linux"):
+def stage(work, lib, archive_sha, key, env, arch, os_id="linux", coordinate=COORD):
     platform_id = os_id + "-" + arch
+    group, artifact, version = coordinate.split(":")
+    b.require(artifact=="tinyasr-kmp","unexpected module")
     producer = work / "producer"
     module = producer / "tinyasr-kmp"
     src = module / "src"
@@ -122,11 +124,11 @@ def stage(work, lib, archive_sha, key, env, arch, os_id="linux"):
     original = (ROOT/"tinyasr-kmp/module.yaml").read_text()
     deps = original[original.index("dependencies:"):original.index("test-dependencies:")]
     (module/"module.yaml").write_text("product:\n  type: kmp/lib\n  platforms: [jvm]\nrepositories:\n  - url: mavenLocal\n    publish: true\n"+deps+
-        "settings:\n  kotlin:\n    version: 2.5.0\n  jvm:\n    jdk:\n      version: 21\n      selectionMode: javaHome\n    release: 21\n  publishing:\n    enabled: true\n    group: org.tinyasr.linuxcheck\n    version: 0.0.1-development\n")
+        "settings:\n  kotlin:\n    version: 2.5.0\n  jvm:\n    jdk:\n      version: 21\n      selectionMode: javaHome\n    release: 21\n  publishing:\n    enabled: true\n    group: "+group+"\n    version: "+version+"\n")
     (producer/"project.yaml").write_text("modules: [tinyasr-kmp]\n")
     copy_wrapper(producer)
     run(*cli(producer,env,"publish","mavenLocal","-m","tinyasr-kmp","--build-dir="+str(work/"build")),cwd=producer,env=env)
-    jar = work/"maven/org/tinyasr/linuxcheck/tinyasr-kmp-jvm/0.0.1-development/tinyasr-kmp-jvm-0.0.1-development.jar"
+    jar = work/"maven"/Path(*group.split("."))/(artifact+"-jvm")/version/(artifact+"-jvm-"+version+".jar")
     with zipfile.ZipFile(jar) as z:
         paths = z.namelist()
         b.require(len(paths)==len(set(paths)), "duplicate JAR paths")
