@@ -1,4 +1,4 @@
-# Linux x64 JVM: actual hosted development candidate
+# Linux x64 / ARM64 JVM: actual hosted development candidates
 
 Related #37/#20/#22. The existing single-platform JVM loader accepts a
 verified Linux ELF resource from its own JAR; this isolated producer
@@ -59,5 +59,50 @@ with an absent destination, explicit isolated cache, and pinned Rust/JDK.
 This is an unsigned observed provenance receipt: no trusted archive
 attestation was added, no remote registry or signing operation occurred.
 Release-grade provenance, glibc compatibility beyond this image,
-wrong-architecture actual rejection and real ARM64 execution remain
-open. No Linux Native, physical audio, or other platform claims.
+wrong-architecture and ARM64 evidence are recorded below. No Linux Native, physical audio, or other platform claims.
+
+
+## Actual ARM64 and wrong architecture check
+
+The same limited producer/consumer is parameterized by explicit x64 or
+arm64, requiring corresponding native machine, Rust host, JVM arch,
+ELF shared object and system-loader dependency. The temporary ARM64
+branch trigger was removed after the run; manual public-main workflow
+dispatch selects exactly one standard runner, `ubuntu-24.04` (x64)
+or `ubuntu-24.04-arm` (ARM64). No follow-up task was automatically
+dispatched.
+
+[53064455244](https://github.com/ic-timon/tinyasr-kmp/actions/runs/53064455244)
+at `7ce95d92b32f1e87e6ed9d57e12dd1c5cc0c1544`: SUCCESS, 1m09s.
+Native hosted image ubuntu24-arm64 20261213.212.1, actual aarch64 host
+and Rust target aarch64-unknown-linux-gnu, GCC13.3.0
+(13.3.0-6ubuntu2~24.04.2), glibc2.39. Same pinned upstream, Kotlin,
+Rust, English/VAD encoded+decoded model SHA and English PCM as x64.
+
+- Actual archive SHA256 e61192e48bcbe3d74867f2be048eb0d6ec549e4b01028e53c323f1fe94be6d20
+- Actual JNI SHA256 ce87c837c93dcca29d11741d2028bd118a12e33c8386148ba2c15eb809f27714
+- Actual private JAR 2,645,782 bytes SHA256 e3aace316cabecfb99d4f01753fb10d20065934ce0c837dd5f1e078e789c932e
+- Actual 39 C API exports, 12 JNI exports; NEEDED ld-linux-aarch64.so.1,
+  libc.so.6, libgcc_s.so.1, libm.so.6; no RPATH/RUNPATH; highest required
+  glibc symbol GLIBC_2.39 (only this host measured).
+- `PASS Linux arm64 ordinary ABI10 FILE LIVE CLOSE`.
+- `PASS Linux wrong architecture rejected before load`.
+
+The latter used a separate copied private Maven repository and a new
+consumer build/home, exact JAR classes retained but the runtime resource
+replaced with a 64-byte **inert ELF header only**, opposite x64 machine,
+and valid resource length/digest plus updated leaf metadata checksums.
+No executable wrong-architecture payload exists. The SDK's actual
+header validation throws a specific internal mismatch, converted by
+the real public API into `AsrException.Unsupported` with explicit
+`packaged JNI runtime architecture/header mismatch`; no native code
+loads. The ordinary consumer requires this precise typed outcome.
+The earlier real x64 positive evidence is unchanged. Both arch fixture
+runs and ARM64's actual wrong-arch rejection satisfy the narrow
+#37 development gate subject to independent acceptance; the generalized
+x64 negative lane has not yet been rerun. No formal release, signed
+provenance/attestation promotion, Linux Native, older glibc host claim,
+device/microphone or wider support promise.
+
+Explicit architecture reproduction after pinned workflow setup:
+`python3 spikes/linux-x64-jvm/run.py "$RUNNER_TEMP/tinyasr-linux-arm64" arm64`.

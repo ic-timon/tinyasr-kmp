@@ -1,17 +1,24 @@
 name: Linux JVM SDK development validation
 on:
   workflow_dispatch:
-  push:
-    branches: [spike/linux-arm64-jvm]
+    inputs:
+      arch:
+        description: 'Exactly one standard Linux JVM architecture'
+        required: true
+        type: choice
+        options: [x64, arm64]
+        default: x64
 permissions:
   contents: read
 concurrency:
-  group: linux-x64-sdk-${{ github.ref }}
+  group: linux-jvm-sdk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  linux-arm64:
-    if: toJSON(github.event.repository.private) == 'false' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref == 'refs/heads/spike/linux-arm64-jvm'))
-    runs-on: ubuntu-24.04-arm
+  linux-jvm:
+    if: toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.arch == 'x64' || inputs.arch == 'arm64')
+    runs-on: ${{ inputs.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env:
+      SDK_ARCH: ${{ inputs.arch }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -33,11 +40,15 @@ jobs:
         run: |
           set -euo pipefail
           echo "Runner image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
-          test "$(uname -m)" = aarch64
+          case "$SDK_ARCH" in
+            x64) test "$(uname -m)" = x86_64 ;;
+            arm64) test "$(uname -m)" = aarch64 ;;
+            *) exit 1 ;;
+          esac
           export RUSTUP_HOME="$RUNNER_TEMP/tinyasr-rustup"
           export CARGO_HOME="$RUNNER_TEMP/tinyasr-cargo"
           rustup toolchain install 1.98.0 --profile minimal --no-self-update
           rustc_path="$(rustup which --toolchain 1.98.0 rustc)"
           printf 'RUSTUP_HOME=%s\nCARGO_HOME=%s\nTINYASR_RUST_TOOLCHAIN_DIR=%s\n' "$RUSTUP_HOME" "$CARGO_HOME" "$(dirname "$(dirname "$rustc_path")")" >> "$GITHUB_ENV"
       - name: Actual native JNI build and ordinary source-free SDK run
-        run: python3 spikes/linux-x64-jvm/run.py "$RUNNER_TEMP/tinyasr-linux-arm64" arm64
+        run: python3 spikes/linux-x64-jvm/run.py "$RUNNER_TEMP/tinyasr-linux-$SDK_ARCH" "$SDK_ARCH"
