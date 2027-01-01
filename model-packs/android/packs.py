@@ -2,6 +2,7 @@
 """Explicit local Android AAR pack adapter; no device, downloads or publishing."""
 import argparse
 import json
+import os
 import shutil
 import sys
 import zipfile
@@ -11,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "model-packs/jvm"))
-from packs import (OPTIONAL_PINS, optional_revision, asset_records, outside_checkout, verify_inputs,
+from packs import (OPTIONAL_PINS, optional_revision, asset_records, new_output, ordinary_path, selection, verify_inputs,
                    pinned, hash_stream, entry)  # shared exact pins and staging guard
 
 GROUP = "org.tinyasr.localpacks"
@@ -51,17 +52,19 @@ def module(name):
             "    minSdk: 23\n    compileSdk: 36\n    targetSdk: 36\n    buildToolsVersion: \"36.0.0\"\n")
 
 
-def prepare(output):
-    outside_checkout(output)
+def prepare(output, requested=None):
+    new_output(output)
+    selected = selection(requested)
     output.mkdir(mode=0o700)
-    for name, (symbol, _, _) in OPTIONAL_PINS.items():
+    for name in selected:
+        symbol, _, _ = OPTIONAL_PINS[name]
         target = output / name
         (target / "src@android").mkdir(parents=True)
         (target / "src@android" / f"{symbol}.kt").write_text(descriptor(name))
         if name == "common":
             shutil.copyfile(Path(__file__).with_name("AndroidModelPacks.kt"), target / "src@android/AndroidModelPacks.kt")
         (target / "module.yaml").write_text(module(name))
-    (output / "project.yaml").write_text("modules:\n" + "".join(f"  - {name}\n" for name in sorted(OPTIONAL_PINS)))
+    (output / "project.yaml").write_text("modules:\n" + "".join(f"  - {name}\n" for name in sorted(selected)))
     shutil.copyfile(ROOT / "kotlin", output / "kotlin")
     (output / "kotlin").chmod(0o755)
 
@@ -87,7 +90,8 @@ def write_coordinate(repo, coordinate, aar, dependencies):
 
 
 def prepare_core(core, output):
-    outside_checkout(output)
+    new_output(output)
+    ordinary_path(core, directory=False)
     # Core must already be the actual attested current Android AAR output.
     with zipfile.ZipFile(core) as archive:
         import io
@@ -128,21 +132,31 @@ def validate_raw(archive, name, symbol):
     return files
 
 
-def stage(build, models, output):
-    outside_checkout(output)
-    licenses = verify_inputs(models)
+def stage(build, models, output, requested=None):
+    new_output(output)
+    selected = selection(requested)
+    ordinary_path(build, directory=True)
+    ordinary_path(models, directory=True)
+    licenses = verify_inputs(models, selected)
+    bindings = {}
+    for name in selected:
+        symbol, _, _ = OPTIONAL_PINS[name]
+        raw = build / "tasks" / f"_{name}_aarAndroidDebug" / f"{name}-jvm.aar"
+        ordinary_path(raw, directory=False)
+        with zipfile.ZipFile(raw) as src:
+            bindings[name] = {filename: src.read(filename) for filename in validate_raw(src, name, symbol)}
     output.mkdir(mode=0o700)
     report = {}
-    for name, (symbol, _, files) in OPTIONAL_PINS.items():
-        raw = build / "tasks" / f"_{name}_aarAndroidDebug" / f"{name}-jvm.aar"
+    for name in selected:
+        _, _, files = OPTIONAL_PINS[name]
         artifact = module_name(name)
         coord = output / GROUP.replace(".", "/") / artifact / VERSION
         coord.mkdir(parents=True)
         stem = coord / f"{artifact}-{VERSION}"
         aar = Path(str(stem) + ".aar")
-        with zipfile.ZipFile(raw) as src, zipfile.ZipFile(aar, "x") as out:
-            for filename in validate_raw(src, name, symbol):
-                entry(out, filename, src.read(filename))
+        with zipfile.ZipFile(aar, "x") as out:
+            for filename, data in bindings[name].items():
+                entry(out, filename, data)
             for file in files:
                 info = zipfile.ZipInfo(f"assets/tinyasr-models/{name}/{file}.pack", (1980, 1, 1, 0, 0, 0))
                 info.external_attr = 0o100644 << 16
@@ -168,7 +182,12 @@ def stage(build, models, output):
         with aar.open("rb") as stream:
             report[name] = hash_stream(stream, aar.stat().st_size)
         report[name]["payloadBytes"] = sum(pinned(f)[0]["size"] for f in files)
-    (output/"pack-receipt.json").write_text(json.dumps(report, indent=2, sort_keys=True)+"\n")
+    pending = output / ".pack-receipt.pending"
+    with pending.open("x") as stream:
+        stream.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.rename(pending, output / "pack-receipt.json")
     print(json.dumps(report, indent=2, sort_keys=True))
 
 
@@ -176,13 +195,15 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
     pre = sub.add_parser("prepare"); pre.add_argument("--output", type=Path, required=True)
+    pre.add_argument("--pack", action="append", choices=OPTIONAL_PINS)
     core = sub.add_parser("core"); core.add_argument("--aar", type=Path, required=True); core.add_argument("--output", type=Path, required=True)
     st = sub.add_parser("stage"); st.add_argument("--build", type=Path, required=True)
     st.add_argument("--models", type=Path, required=True); st.add_argument("--output", type=Path, required=True)
+    st.add_argument("--pack", action="append", choices=OPTIONAL_PINS)
     a = p.parse_args()
     if a.command == "prepare":
-        prepare(a.output)
+        prepare(a.output, a.pack)
     elif a.command == "core":
         prepare_core(a.aar, a.output)
     else:
-        stage(a.build, a.models, a.output)
+        stage(a.build, a.models, a.output, a.pack)

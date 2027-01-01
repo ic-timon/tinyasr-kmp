@@ -4,7 +4,8 @@ Separate Android pack artifacts, using the **same pinned compressed and
 decoded model descriptors** as the [JVM local packs](../jvm/README.md).
 This opt-in path is not the default SDK graph, a public coordinate or release.
 No weights are in Git; stage only from the six already verified exact HF
-gzip files outside any checkout/worktree.
+gzip files outside any checkout/worktree (only the selected files are
+required).
 
 ## Ordinary consumer
 
@@ -84,23 +85,33 @@ repository, never the user's MavenLocal or a remote registry.
 
 ```sh
 python3 model-packs/android/packs.py core --aar "$CORE_AAR" --output "$SCRATCH/core-repo"
-python3 model-packs/android/packs.py prepare --output "$SCRATCH/modules"
+python3 model-packs/android/packs.py prepare --output "$SCRATCH/modules" --pack latin --pack mandarin
 (cd "$SCRATCH/modules" && \
   KOTLIN_CLI_JAVA_OPTIONS="-Duser.home=$SCRATCH/home -Dmaven.repo.local=$SCRATCH/core-repo" \
   ./kotlin --shared-cache-dir="$ISOLATED_KOTLIN_CACHE" build -p android \
   --build-dir="$SCRATCH/pack-build")
 python3 model-packs/android/packs.py stage --build "$SCRATCH/pack-build" \
-  --models "$VERIFIED_HF_MODEL_DIRECTORY" --output "$SCRATCH/pack-repo"
+  --models "$VERIFIED_HF_MODEL_DIRECTORY" --output "$SCRATCH/pack-repo" \
+  --pack latin --pack mandarin
 ```
+
+Repeat `--pack` to choose the required binding/resource closure in
+both commands; common is included once, paragraph is explicit
+(`--pack paragraph`), and duplicate selections are deduplicated.
+With no `--pack`, both producers retain the previous complete five-pack
+v2 behavior. Selected coordinates, descriptors and context accessor
+helper are unchanged.
 
 The Toolchain only compiles Android descriptor modules; the narrow staging
 adapter adds exact checked streaming assets/licenses to the generated
 AAR. The pinned Toolchain supports `kmp/lib` with only Android (not
 `android/lib`). Core remains its own verified AAR. Same selected pin and
 Git checkout guard as JVM, exact expected binding code entries,
-permission/component-free minSdk23/target36 manifests. All model input
-bytes verified before staging; output only considered completed when
-the receipt exists. Artifact build tree must be trusted/exclusive; this
+permission/component-free minSdk23/target36 manifests. Only selected model input bytes and selected binding AARs are verified
+before staging; output must be new, outside Git and use ordinary
+non-symlink paths (on Mac use physical /private/tmp instead of /tmp).
+The completion receipt is committed only after all selected output
+is written and verified; failed partial output is not reusable. Artifact build tree must be trusted/exclusive; this
 does not sign or secure arbitrary class files or publish release metadata.
 
 For ordinary independent compile proof copy [consumer](consumer/) into fresh
@@ -207,3 +218,53 @@ rejected by actual verifier. Shared helper factoring keeps existing JVM
 generated modules byte-identical and repeated JVM pack receipt identical;
 existing inert checkout/worktree guard 1/1 PASS. No model weights or
 APK checked in/uploaded, no actual Android execution.
+
+## Selective Latin-only no-device consumer
+
+Prepare/stage with only `--pack latin` and an input directory containing
+only the exact three earlier verified Latin/VAD/LID gzip files
+(38,016,698 bytes). The private core and pack repository locator then
+contains only the core, common and Latin coordinates. Copy the ordinary
+consumer into new scratch, substitute
+[latin/Usage.kt](consumer/latin/Usage.kt) for its application source, and
+build with `-PlatinOnly=true` (the only direct dependency is the Latin
+AAR). Verify the actual APK with `verify-apk.py "$CORE_AAR" "$APK" --pack latin`.
+The earlier two-language and optional TinyPar verification syntax remains
+unchanged. No selected pack contains duplicate JNI libraries.
+
+Actual local macOS ARM64 Kotlin Toolchain 0.15/Kotlin2.5.0 Android
+common/Latin binding compilation and staging, then separate AGP9.2.1 /
+Gradle9.8.0 offline ordinary source-free APK build (36/36 tasks) passed.
+Reused the exact independently verified #133 Android core AAR at
+`7cb676a8fc8e0162c67d6fb4a4876196c78c7e96`; the current core Kotlin
+changes since then are JVM-only, and JNI bridge changes are Windows
+conditional branches and same-valued constant renaming, not a fresh
+Android core/JNI rebuild. Actual APK exact core JNI bytes for both ABIs,
+16KiB stored data offsets, zipalign verification, exact selected
+three asset size/SHA and license bytes, ordinary core/common/Latin
+DEX signatures and absent Mandarin/Cantonese/Paragraph bindings.
+`aapt2 dump permissions` gave only the package line. The application has
+no launchable component. No emulator/device install, runtime or
+microphone test here; prior #126 separately records ordinary ARM64
+SDK runtime. D8 emitted 653 D8 warning lines, of which 329 were
+unexpected Kotlin metadata rewriting warnings. Minified/R8 and
+formal public consumer compatibility remain unverified.
+
+| Artifact | Bytes | SHA256 |
+|---|---:|---|
+| reused Android core AAR | 2342897 | `24a77ff8299cae6b6a1bbbfc94e9804b4a2b823193c1867722115168c58042ff` |
+| selected common AAR | 5857117 | `222c1623da036cf90937a1ac7e7d54cd8c4523e6742dcba7f4dcee9e7fc11cab` |
+| selected Latin AAR | 32236422 | `bf77fd838a51e95cd4dae5b1518ef17c4f7c4c8faace3dcad318f9c327f1f1f1` |
+| selected APK | 43924856 | `8cb26f10b044bef2fcaa942a2bcadf14b257bb6426b6c2cd1a95facb023c32bd` |
+
+Completion receipt SHA256
+`1c08b180cbe6ed149ea47c427cfde1148666fe54974b1666d61b82881f4a38a0`.
+Actual arm64-v8a JNI SHA256 `40b3393a0b5abe55b472185b8cd4f99f2506cd8bc4e59135fd85fee3276cd59e`,
+APK data offset 1933312; x86_64 JNI SHA256
+`54048d0ab4d0dbad8d61111f7002bb4df2450c46c5151dfc266289b23134f01f`,
+offset 3702784. Three new model-free tests passed (selection/default
+compatibility, stable accessor, selected-only stage, missing/wrong
+pin, malformed binding, symlink/checkout guards, partial copy).
+No new downloads, unselected model reads, raw model data committed or
+uploaded, actual device activity, publication, release or widened
+platform claim. #25/#41/#19/#22 stay open.
