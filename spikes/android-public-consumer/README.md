@@ -64,3 +64,9 @@ units, or typed non-completion. No automatic start, mic/network/storage
 permission, raw audio logs or writes to external storage. Scope cancellation
 on Activity destruction releases owned work. Real output and device
 negative tests still require separate actual runtime evidence.
+
+A separate [ordinary minified package proof](../android-minified-consumer/README.md)
+now records actual R8 optimized/obfuscated unsigned APK and retained
+JNI ABI declarations; full offline lint assembly failed due uncached
+lint tooling, Kotlin metadata warnings and actual minified runtime
+remain open. This is not an Android release acceptance.
