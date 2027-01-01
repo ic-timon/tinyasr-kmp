@@ -78,23 +78,44 @@ def validate_plan(plan):
     return expected
 
 def verify_graph(files,modules):
+    metadata={};variants_by_module={}
     for module in modules:
         stem=f"{PREFIX}/{module}/{VERSION}/{module}-{VERSION}"
         require(stem+".module" in files and stem+".pom" in files,"missing module metadata")
         meta=read_json(files[stem+".module"])
+        metadata[module]=meta
+        variants={}
+        for variant in meta["variants"]:
+            name=variant.get("name");attrs=variant.get("attributes")
+            require(isinstance(name,str) and bool(name) and name not in variants,"missing or duplicate variant name")
+            require(isinstance(attrs,dict) and all(isinstance(attrs.get(k),str) and attrs[k]
+                    for k in ("org.jetbrains.kotlin.platform.type","org.gradle.usage")),"missing variant attributes")
+            variants[name]=variant
+        variants_by_module[module]=variants
+    for module in modules:
+        stem=f"{PREFIX}/{module}/{VERSION}/{module}-{VERSION}"
+        require(stem+".module" in files and stem+".pom" in files,"missing module metadata")
+        meta=metadata[module]
         component=meta["component"]
         require(all(component.get(k)==v for k,v in {"group":GROUP,"module":BASE,"version":VERSION}.items()),"wrong component")
         want_url=None if module==BASE else f"../../{BASE}/{VERSION}/{BASE}-{VERSION}.module"
         require(component.get("url")==want_url,"wrong component parent")
-        redirects=set();referenced=set()
+        redirects={};referenced=set()
         for variant in meta["variants"]:
             target=variant.get("available-at")
-            if target:
+            if "available-at" in variant:
+                require(isinstance(target,dict) and not variant.get("files"),"redirect has payload or invalid target")
                 leaf=target["module"]
                 require(module==BASE and leaf in modules-{BASE} and target=={
                     "group":GROUP,"module":leaf,"version":VERSION,
                     "url":f"../../{leaf}/{VERSION}/{leaf}-{VERSION}.module"},"wrong leaf redirect")
-                redirects.add(leaf)
+                matching=variants_by_module[leaf].get(variant["name"])
+                require(matching is not None and "available-at" not in matching and
+                        matching["attributes"]==variant["attributes"] and bool(matching.get("files")),
+                        "leaf variant identity differs")
+                redirects.setdefault(leaf,set()).add(variant["name"])
+            else:
+                require(bool(variant.get("files")),"missing concrete variant payload")
             for record in variant.get("files",[]):
                 path=stem.rsplit("/",1)[0]+"/"+record["url"]
                 require(path in files and "/" not in record["url"] and
@@ -103,7 +124,9 @@ def verify_graph(files,modules):
                 referenced.add(path)
         require(referenced and all(path.startswith(stem+".") or path.startswith(stem+"-") for path in referenced),
                 "missing or wrong module payload reference")
-        require(redirects==(modules-{BASE} if module==BASE else set()),"missing leaf redirect")
+        require(set(redirects)==(modules-{BASE} if module==BASE else set()),"missing leaf redirect")
+        for leaf,names in redirects.items():
+            require(names==set(variants_by_module[leaf]),"missing leaf variant redirect")
         ns={"m":"http://maven.apache.org/POM/4.0.0"}
         pom=ET.parse(files[stem+".pom"])
         require([pom.findtext("m:"+key,namespaces=ns) for key in ("groupId","artifactId","version")]==
@@ -124,6 +147,8 @@ def assemble(plan,producers,output):
         row=read_json(receipt)
         require(row["coordinate"]==COORD and row["scope"]==decl["scope"] and
                 row["abi"]==10 and row["upstream"]==UPSTREAM,"producer receipt identity differs")
+        require("sourceCommit" not in row or row["sourceCommit"]==decl["sourceCommit"],
+                "producer receipt source differs")
         expected=set(row["files"])
         actual=scan(repo)
         # These two Maven-local bookkeeping names are not distributable
