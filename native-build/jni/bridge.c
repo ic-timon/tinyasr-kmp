@@ -1,7 +1,20 @@
 /* Thin JNI ownership boundary for pinned TinyASR C ABI 10 (Apache-2.0). */
 #define _POSIX_C_SOURCE 200809L
 #include <jni.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+/* Exclusive SRW locks have the nonrecursive semantics used by this bridge.
+ * No global thread library or additional DLL dependency. */
+typedef SRWLOCK pthread_mutex_t;
+#define PTHREAD_MUTEX_INITIALIZER SRWLOCK_INIT
+static int pthread_mutex_init(pthread_mutex_t *m, void *unused) { (void)unused; InitializeSRWLock(m); return 0; }
+static void pthread_mutex_lock(pthread_mutex_t *m) { AcquireSRWLockExclusive(m); }
+static void pthread_mutex_unlock(pthread_mutex_t *m) { ReleaseSRWLockExclusive(m); }
+static void pthread_mutex_destroy(pthread_mutex_t *m) { (void)m; }
+#else
 #include <pthread.h>
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -232,9 +245,16 @@ JNIEXPORT jlong JNICALL JNI_METHOD(openLid)(JNIEnv *env, jobject self, jbyteArra
     jlong id = register_entry(env, LID, lid, NULL); if (id == 0) tinylid_free(lid); return id;
 }
 static double monotonic(void) {
+#ifdef _WIN32
+    LARGE_INTEGER count, frequency;
+    if (!QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0 ||
+        !QueryPerformanceCounter(&count)) return 0.0;
+    return (double)count.QuadPart / (double)frequency.QuadPart;
+#else
     struct timespec t;
     if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) return 0.0;
     return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec;
+#endif
 }
 JNIEXPORT jlong JNICALL JNI_METHOD(createSessionWithContext)(JNIEnv *env, jobject self, jlong model, jint mode, jbyteArray lang, jint beam,
         jbyteArray title, jbyteArray description, jbyteArray caption, jfloat score) {

@@ -91,8 +91,20 @@ def build_native(work, checkout, arch):
     return lib, archive_sha, b.key(provenance)
 
 
-def stage(work, lib, archive_sha, key, env, arch):
-    platform_id = "linux-" + arch
+def wrapper(project):
+    return project / ("kotlin.bat" if os.name == "nt" else "kotlin")
+
+
+def cli(project, env, *args):
+    return [str(wrapper(project)), "--shared-cache-dir="+env["KOTLIN_SHARED_CACHE_DIR"], *args]
+
+
+def copy_wrapper(project):
+    shutil.copy2(wrapper(ROOT), wrapper(project))
+
+
+def stage(work, lib, archive_sha, key, env, arch, os_id="linux"):
+    platform_id = os_id + "-" + arch
     producer = work / "producer"
     module = producer / "tinyasr-kmp"
     src = module / "src"
@@ -112,8 +124,8 @@ def stage(work, lib, archive_sha, key, env, arch):
     (module/"module.yaml").write_text("product:\n  type: kmp/lib\n  platforms: [jvm]\nrepositories:\n  - url: mavenLocal\n    publish: true\n"+deps+
         "settings:\n  kotlin:\n    version: 2.5.0\n  jvm:\n    jdk:\n      version: 21\n      selectionMode: javaHome\n    release: 21\n  publishing:\n    enabled: true\n    group: org.tinyasr.linuxcheck\n    version: 0.0.1-development\n")
     (producer/"project.yaml").write_text("modules: [tinyasr-kmp]\n")
-    shutil.copy2(ROOT/"kotlin",producer/"kotlin")
-    run(*ci.cli(producer,env,"publish","mavenLocal","-m","tinyasr-kmp","--build-dir="+str(work/"build")),cwd=producer,env=env)
+    copy_wrapper(producer)
+    run(*cli(producer,env,"publish","mavenLocal","-m","tinyasr-kmp","--build-dir="+str(work/"build")),cwd=producer,env=env)
     jar = work/"maven/org/tinyasr/linuxcheck/tinyasr-kmp-jvm/0.0.1-development/tinyasr-kmp-jvm-0.0.1-development.jar"
     with zipfile.ZipFile(jar) as z:
         paths = z.namelist()
@@ -123,7 +135,7 @@ def stage(work, lib, archive_sha, key, env, arch):
                   {expected+lib.name,expected+"manifest.txt"}, "wrong packaged JNI resources")
         b.require(z.read(expected+lib.name)==lib.read_bytes() and z.read(expected+"manifest.txt")== (runtime/"manifest.txt").read_bytes(), "bad packaged JNI bytes")
         b.require("top/aporia/tinyasr/internal/jni/JniBindings.class" in paths and "top/aporia/tinyasr/TinyAsr.class" in paths, "wrong SDK classes")
-    print("LINUX PRIVATE JAR",b.identity(jar),flush=True)
+    print(os_id.upper()+" PRIVATE JAR",b.identity(jar),flush=True)
     return jar
 
 
@@ -193,7 +205,7 @@ def reject_wrong_arch(work, jar, consumer, env, arch):
     neg=dict(env); home=work/"negative-home";home.mkdir()
     neg["KOTLIN_CLI_JAVA_OPTIONS"]=f"-Duser.home={home} -Dmaven.repo.local={repo}"
     neg["TINYASR_WRONG_ARCH"]="1"
-    output=run(*ci.cli(consumer,neg,"run","-m","app","--build-dir="+str(work/"negative-build")),cwd=consumer,env=neg,capture=True)
+    output=run(*cli(consumer,neg,"run","-m","app","--build-dir="+str(work/"negative-build")),cwd=consumer,env=neg,capture=True)
     print(output)
     b.require(output.count("PASS Linux wrong architecture rejected before load")==1,"wrong arch receipt missing")
 
@@ -211,7 +223,7 @@ def main():
     jar=stage(work,lib,digest,key,env,arch)
     root=fixtures(work)
     consumer=work/"consumer";app=consumer/"app";(app/"src").mkdir(parents=True)
-    shutil.copy2(ROOT/"kotlin",consumer/"kotlin")
+    copy_wrapper(consumer)
     (consumer/"project.yaml").write_text("modules: [app]\n")
     template=(ROOT/"spikes/alpha1-local-maven/jvm-consumer.module.yaml").read_text().replace("top.aporia.tinyasr:tinyasr-kmp:0.1.0-alpha.1",COORD)
     (app/"module.yaml").write_text(template)
@@ -223,7 +235,7 @@ def main():
     for name in ("TINYASR_RUST_TOOLCHAIN_DIR","RUSTUP_HOME","CARGO_HOME"):
         env.pop(name,None)
     env["PATH"]="/usr/bin:/bin"
-    output=run(*ci.cli(consumer,env,"run","-m","app","--build-dir="+str(work/"consumer-build")),cwd=consumer,env=env,capture=True)
+    output=run(*cli(consumer,env,"run","-m","app","--build-dir="+str(work/"consumer-build")),cwd=consumer,env=env,capture=True)
     print(output)
     b.require(output.count("PASS Linux "+arch+" ordinary ABI10 FILE LIVE CLOSE")==1,"runtime receipt missing")
     reject_wrong_arch(work,jar,consumer,env,arch)
