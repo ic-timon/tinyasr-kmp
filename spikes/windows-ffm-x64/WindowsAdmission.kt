@@ -135,8 +135,8 @@ internal object WindowsAdmission {
                         // disallow any permission to mutate existing objects,
                         // metadata/security, or delete children. Private child
                         // and file permit no nontrusted writer whatsoever.
-                        val writes=if(exclusive) 0x500d0156 else 0x500d0150
-                        require(sid in trusted || mask and writes==0) { "untrusted ACL writer" }
+                        val readable=0xa01200a9.toInt() or if(exclusive) 0 else 6
+                        require(sid in trusted || mask and readable.inv()==0) { "untrusted ACL writer" }
                     }
                     offset+=length
                 }
@@ -161,6 +161,7 @@ internal object WindowsAdmission {
             NULL,3,BACKUP_SEMANTICS or OPEN_REPARSE_POINT,NULL)
         require(valid(handle)) { "no-follow open failed" }
         try {
+            require(int("GetFileType",handle)==1) {"not disk object"}
             val attrs=allocate(8,4)
             require(int("GetFileInformationByHandleEx",handle,9,attrs,8)!=0)
             val flags=attrs.get(JAVA_INT,0)
@@ -184,14 +185,20 @@ internal object WindowsAdmission {
             try {
                 val sec=Security(this,advapi)
                 require(root.isAbsolute && root.normalize()==root && Regex("^[A-Za-z]:\\\\$").matches(root.root.toString())) { "not absolute local drive path" }
-                val volume=text { p,n -> if(int("GetVolumePathNameW",w(root.toString()),p,n)!=0) {
-                    var len=0;while(len<n && p.getAtIndex(JAVA_SHORT,len.toLong()).toInt()!=0)len++;len
-                } else 0 }
-                require(same(volume,root.root.toString()) && int("GetDriveTypeW",w(volume))==3) { "not fixed local volume" }
+                val drive=root.root.toString()
+                require(int("GetDriveTypeW",w(drive))==3) { "not fixed local drive" }
+                // Validate lexical component names before any nested native open.
+                for(part in root) {
+                    val name=part.toString()
+                    require(!name.endsWith(".") && !name.endsWith(" ") &&
+                        !Regex("(?i)^(CON|PRN|AUX|NUL|CONIN[$]|CONOUT[$]|COM[1-9¹²³]|LPT[1-9¹²³])(?:[.].*)?$").matches(name)) {
+                        "unsupported path component"
+                    }
+                }
                 val fs=allocate(64,2)
-                require(int("GetVolumeInformationW",w(volume),NULL,0,NULL,NULL,NULL,fs,32)!=0 &&
+                require(int("GetVolumeInformationW",w(drive),NULL,0,NULL,NULL,NULL,fs,32)!=0 &&
                     fs.getString(0,Charsets.UTF_16LE).equals("NTFS",true)) { "not NTFS" }
-                println("Windows FFM fixed NTFS verified")
+                println("Windows FFM fixed NTFS drive verified")
                 val held=mutableListOf<MemorySegment>()
                 var directory:Path?=null
                 var file:Path?=null
@@ -202,6 +209,12 @@ internal object WindowsAdmission {
                     var current=root.root
                     held+=hold(current,true,sec,false)
                     for(part in root) {current=current.resolve(part);held+=hold(current,true,sec,false)}
+                    // All ancestors now held and non-reparse. Only then query
+                    // nested volume identity (avoid traversing a mounted share).
+                    val volume=text { p,n -> if(int("GetVolumePathNameW",w(root.toString()),p,n)!=0) {
+                        var len=0;while(len<n && p.getAtIndex(JAVA_SHORT,len.toLong()).toInt()!=0)len++;len
+                    } else 0 }
+                    require(same(volume,drive)) { "nested volume differs" }
                     println("Windows FFM ancestor handles and ACL verified")
                     val child=root.resolve("tinyasr-ffm-"+java.util.UUID.randomUUID())
                     sec.createDirectory(child)
@@ -265,7 +278,15 @@ internal object WindowsAdmission {
                         try {
                             childHold?.let(::close)
                             if(!mapped && childHold!=null && directory!=null) Files.deleteIfExists(directory)
-                        } finally { held.asReversed().forEach(::close) }
+                        } finally {
+                            var failure:Throwable?=null
+                            held.asReversed().forEach { handle ->
+                                try { close(handle) } catch(t:Throwable) {
+                                    if(failure==null) failure=t else failure?.addSuppressed(t)
+                                }
+                            }
+                            failure?.let { throw it }
+                        }
                     }
                     // Windows keeps the linked image mapped; mapped extraction
                     // belongs to this ephemeral process and is not reused.
