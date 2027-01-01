@@ -24,6 +24,7 @@ def identity(data):
 
 class PackTests(unittest.TestCase):
     def test_layout_selection_compatibility(self):
+        self.assertTrue(callable(packs.outside_checkout))  # historical simulator/UIKit proof entrypoints
         self.assertEqual(packs.build_selection("v1"), tuple(packs.PINS))
         self.assertEqual(packs.build_selection("v2"), tuple(packs.OPTIONAL_PINS))
         self.assertEqual(packs.build_selection("v2", ["latin","latin","paragraph"]), ("common","latin","paragraph"))

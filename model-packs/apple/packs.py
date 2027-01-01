@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "model-packs/jvm"))
 from packs import (PINS, PIN, OPTIONAL_PINS, optional_revision, asset_records,
-                   new_output, ordinary_path, selection, verify_inputs, pinned, verify, hash_stream)
+                   outside_checkout, new_output, ordinary_path, selection, verify_inputs, pinned, verify, hash_stream)
 sys.path.insert(0, str(ROOT / "native-build"))
 
 TARGETS = {
