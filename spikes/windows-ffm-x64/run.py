@@ -4,6 +4,7 @@ import os
 import platform
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -27,7 +28,7 @@ def project(module):
     block='''                    RuntimeExtraction.extract(Path.of(System.getProperty("java.io.tmpdir")), manifest, input, platform).use { extraction ->'''
     b.require(s.count(block)==1,"projection runtime extraction mismatch")
     s=s.replace(block,'''                    if (platform == JvmRuntimePlatform.WINDOWS_X64)
-                        WindowsAdmission.load(Path.of(System.getProperty("java.io.tmpdir")), manifest, input)
+                        WindowsAdmission.load(Path.of(requireNotNull(System.getProperty("tinyasr.ffm.runtime.dir"))), manifest, input)
                     else RuntimeExtraction.extract(Path.of(System.getProperty("java.io.tmpdir")), manifest, input, platform).use { extraction ->''')
     f.write_text(s)
     shutil.copyfile(Path(__file__).with_name("WindowsAdmission.kt"),f.with_name("WindowsAdmission.kt"))
@@ -64,9 +65,23 @@ def main():
     env["TINYASR_EXPECTED_ARCH"]="x64"
     env["TINYASR_PUBLIC_FIXTURES"]=str(root)
     # Explicit opt-in on this consumer process tree only; never set globally.
-    env["JAVA_TOOL_OPTIONS"]="--enable-native-access=ALL-UNNAMED -Djava.io.tmpdir="+runtime.as_posix()
-    output=shared.run(*shared.cli(consumer,env,"run","-m","app","--build-dir="+str(work/"consumer-build")),cwd=consumer,env=env,capture=True)
-    print(output)
-    b.require(output.count("PASS Windows FFM ordinary ABI10 FILE LIVE CLOSE")==1,"runtime receipt missing")
+    # Exact alternate runner-user-owned temp root, not a general shared
+    # cache, not a fallback. The FFM gate still checks every owner/ACL,
+    # physical component, open handle and actual NTFS volume.
+    local=Path(os.environ["LOCALAPPDATA"])/"Temp"
+    b.require(local.is_absolute() and local.drive.upper()=="C:" and local.is_dir() and not local.is_symlink(),
+              "runner-local C: temp unavailable")
+    private=Path(tempfile.mkdtemp(prefix="tinyasr-ffm-owned-",dir=local))
+    env["JAVA_TOOL_OPTIONS"]=("--enable-native-access=ALL-UNNAMED -Djava.io.tmpdir="+runtime.as_posix()+
+        ' -Dtinyasr.ffm.runtime.dir="'+private.as_posix()+'"')
+    try:
+        output=shared.run(*shared.cli(consumer,env,"run","-m","app","--build-dir="+str(work/"consumer-build")),cwd=consumer,env=env,capture=True)
+        print(output)
+        b.require(output.count("PASS Windows FFM ordinary ABI10 FILE LIVE CLOSE")==1,"runtime receipt missing")
+    finally:
+        # Exact empty project directory only. Never recursively remove a
+        # mapped/uncertain child; isolated hosted runner discards scratch.
+        try: private.rmdir()
+        except OSError: print("Private FFM scratch retained (not empty or uncertain)",flush=True)
 
 if __name__=="__main__":main()
