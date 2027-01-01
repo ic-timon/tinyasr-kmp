@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Actual standard Linux x64 PulseAudio build/consumer, no hardware calls."""
-import hashlib,json,lzma,os,platform,re,shutil,sys,urllib.request,zipfile
+import hashlib,json,lzma,os,platform,re,shutil,subprocess,sys,urllib.request,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"spikes/linux-x64-jvm"))
@@ -38,35 +38,38 @@ def bounded_fetch(url,limit):
         b.require(f.geturl()==url and 0<len(data)<=limit,"official metadata/asset bound")
     return data
 
-def pulse_headers(work):
-    installed=shared.run("dpkg-query","-W","-f=${Version} ${Status}","libpulse0:amd64",capture=True)
-    b.require(installed==PULSE_VERSION+" install ok installed","matching system libpulse0 unavailable")
-    lib=Path("/usr/lib/x86_64-linux-gnu/libpulse.so.0").resolve(strict=True)
-    b.require(lib.parent==Path("/usr/lib/x86_64-linux-gnu") and lib.is_file() and
-              lib.stat().st_uid==0 and not lib.stat().st_mode&0o022,"unsafe system PulseAudio library")
-    b.require("Library soname: [libpulse.so.0]" in shared.run("readelf","-d",lib,capture=True),"wrong system PulseAudio SONAME")
-    # Authenticate live signed Ubuntu repository metadata with the existing
-    # image archive keyring before fetching the pre-pinned small header package.
-    release=work/"InRelease";release.write_bytes(bounded_fetch(UBUNTU+"dists/noble-updates/InRelease",1024*1024))
-    clear=work/"Release"
-    shared.run("gpgv","--keyring","/usr/share/keyrings/ubuntu-archive-keyring.gpg","--output",clear,release)
+def signed_index(work,suite,component):
+    release=work/(suite+".InRelease")
+    clear=work/(suite+".Release")
+    if not clear.exists():
+        release.write_bytes(bounded_fetch(UBUNTU+"dists/"+suite+"/InRelease",1024*1024))
+        shared.run("gpgv","--keyring","/usr/share/keyrings/ubuntu-archive-keyring.gpg","--output",clear,release)
     text=clear.read_text()
-    b.require("Origin: Ubuntu\n" in text and "Suite: noble-updates\n" in text and "Codename: noble\n" in text,"wrong signed suite")
+    b.require("Origin: Ubuntu\n" in text and "Suite: "+suite+"\n" in text and "Codename: noble\n" in text,"wrong signed suite")
     section=text.split("SHA256:\n",1)[1].split("\nSHA512:",1)[0]
-    matches=[l.split() for l in section.splitlines() if l.endswith(" universe/binary-amd64/Packages.xz")]
-    b.require(len(matches)==1,"missing signed universe index")
+    path=component+"/binary-amd64/Packages.xz"
+    matches=[l.split() for l in section.splitlines() if l.endswith(" "+path)]
+    b.require(len(matches)==1,"missing signed index")
     sha,size,_=matches[0];size=int(size)
     b.require(re.fullmatch(r"[0-9a-f]{64}",sha) and 0<size<=5*1024*1024,"index bound")
-    packed=bounded_fetch(UBUNTU+"dists/noble-updates/universe/binary-amd64/by-hash/SHA256/"+sha,size)
+    packed=bounded_fetch(UBUNTU+"dists/"+suite+"/"+component+"/binary-amd64/by-hash/SHA256/"+sha,size)
     b.require(len(packed)==size and hashlib.sha256(packed).hexdigest()==sha,"signed index mismatch")
-    decoder=lzma.LZMADecompressor();decoded=decoder.decompress(packed,max_length=32*1024*1024+1)
-    b.require(decoder.eof and not decoder.unused_data and len(decoded)<=32*1024*1024,"index expansion bound")
-    records=[]
+    decoder=lzma.LZMADecompressor();decoded=decoder.decompress(packed,max_length=64*1024*1024+1)
+    b.require(decoder.eof and not decoder.unused_data and len(decoded)<=64*1024*1024,"index expansion bound")
+    records={}
     for stanza in decoded.decode().split("\n\n"):
-        if stanza.startswith("Package: libpulse-dev\n"):
+        if stanza.startswith("Package: "):
             fields=dict(line.split(": ",1) for line in stanza.splitlines() if ": " in line and not line.startswith(" "))
-            if fields.get("Version")==PULSE_VERSION and fields.get("Architecture")=="amd64":records.append(fields)
-    b.require(len(records)==1 and records[0]["Filename"]==PULSE_FILE and int(records[0]["Size"])==PULSE_SIZE and records[0]["SHA256"]==PULSE_SHA,"signed dev pin unavailable")
+            records[(fields.get("Package"),fields.get("Version"),fields.get("Architecture"))]=fields
+    return records
+
+def pulse_headers(work):
+    # Signed exact official dev metadata; this package is only an extracted
+    # header source, not installed and its unused GLib development deps are
+    # not required by the direct libpulse API compilation.
+    records=signed_index(work,"noble-updates","universe")
+    want=records.get(("libpulse-dev",PULSE_VERSION,"amd64"),{})
+    b.require(want.get("Filename")==PULSE_FILE and int(want.get("Size",0))==PULSE_SIZE and want.get("SHA256")==PULSE_SHA,"signed dev pin unavailable")
     blob=bounded_fetch(UBUNTU+PULSE_FILE,PULSE_SIZE)
     b.require(len(blob)==PULSE_SIZE and hashlib.sha256(blob).hexdigest()==PULSE_SHA,"header archive mismatch")
     deb=work/"pulse-dev.deb";deb.write_bytes(blob)
@@ -74,12 +77,74 @@ def pulse_headers(work):
     shared.run("dpkg-deb","-x",deb,headers)
     include=headers/"usr/include"
     b.require((include/"pulse/pulseaudio.h").is_file(),"missing exact PulseAudio headers")
-    print("Verified matching preinstalled libpulse0 + signed Ubuntu private headers",PULSE_VERSION,PULSE_SIZE,PULSE_SHA,flush=True)
-    return include,lib
+    print("Verified signed Ubuntu private headers",PULSE_VERSION,PULSE_SIZE,PULSE_SHA,flush=True)
+    return include
+
+def pulse_runtime(work):
+    # Fixed bounded candidate closure. Do not resolve arbitrary new packages,
+    # upgrade/replace existing libraries, or privately acquire essential OS
+    # libraries. Only missing pinned test-time audio/codec/X11 libs may be
+    # extracted. No apt install, scripts, cache writes or product bundling.
+    lock=json.loads(Path(__file__).with_name("pulse-runtime-test.lock.json").read_text())
+    b.require(sum(int(x["Size"]) for x in lock.values())<=3*1024*1024,"runtime batch bound")
+    indices={suite:signed_index(work,suite,"main") for suite in ("noble","noble-updates")}
+    for name,pin in lock.items():
+        record=indices[pin["suite"]].get((name,pin["Version"],pin["Architecture"]),{})
+        b.require(all(record.get(k)==v for k,v in pin.items() if k!="suite"),"signed runtime pin mismatch: "+name)
+    baseline={"libc6","libapparmor1","libdbus-1-3","libsystemd0","libx11-data"}
+    resolved={};dirs=[];roots={};missing=[]
+    def installed(name):
+        proc=subprocess.run(["dpkg-query","-W","-f=${Version}\t${Architecture}\t${Status}",name],capture_output=True,text=True)
+        if proc.returncode:return None
+        fields=proc.stdout.split("\t")
+        b.require(len(fields)==3 and fields[1] in ("amd64","all") and fields[2]=="install ok installed","unexpected installed package state: "+name)
+        return fields[0]
+    def resolve(name,op=None,version=None):
+        if name in resolved:
+            current=resolved[name]
+        else:
+            current=installed(name)
+            if current is None:
+                b.require(name in lock and name not in baseline,"unavailable baseline/runtime dependency: "+name)
+                p=lock[name];current=p["Version"];missing.append(name)
+                resolved[name]=current
+                for field in p.get("Depends","").split(","):
+                    # Exact reviewed dependencies in the pinned closure are
+                    # simple conjuncts. Refuse new syntax/alternatives.
+                    match=re.fullmatch(r"\s*([a-z0-9][a-z0-9+.-]*)(?: \((>=|=|<=|>>|<<) ([^)]+)\))?\s*",field)
+                    b.require(match is not None,"unsupported runtime dependency")
+                    resolve(*match.groups())
+            resolved[name]=current
+        if op is not None:
+            shared.run("dpkg","--compare-versions",current,op,version)
+    resolve("libpulse0","=",PULSE_VERSION)
+    for name in missing:
+        pin=lock[name];size=int(pin["Size"])
+        blob=bounded_fetch(UBUNTU+pin["Filename"],size)
+        b.require(len(blob)==size and hashlib.sha256(blob).hexdigest()==pin["SHA256"],"runtime package mismatch: "+name)
+        deb=work/(name+".deb");deb.write_bytes(blob)
+        root=work/("runtime-"+name);root.mkdir();shared.run("dpkg-deb","-x",deb,root)
+        base=root/"usr/lib/x86_64-linux-gnu"
+        b.require(base.is_dir() and not base.is_symlink(),"missing private library directory")
+        dirs.append(base);roots[name]=root
+        pulse=base/"pulseaudio"
+        if pulse.is_dir() and not pulse.is_symlink():dirs.append(pulse)
+        print("Verified isolated test runtime",name,pin["Version"],size,pin["SHA256"],flush=True)
+    if "libpulse0" in roots:
+        root=roots["libpulse0"];lib=(root/"usr/lib/x86_64-linux-gnu/libpulse.so.0").resolve(strict=True)
+        b.require(lib.is_relative_to(root) and lib.is_file(),"private PulseAudio library escape")
+    else:
+        lib=Path("/usr/lib/x86_64-linux-gnu/libpulse.so.0").resolve(strict=True)
+        b.require(lib.parent==Path("/usr/lib/x86_64-linux-gnu") and lib.is_file() and lib.stat().st_uid==0 and not lib.stat().st_mode&0o022,"unsafe system PulseAudio library")
+    b.require("Library soname: [libpulse.so.0]" in shared.run("readelf","-d",lib,capture=True),"wrong PulseAudio SONAME")
+    print("Private test-only runtime closure",len(missing),"packages",sum(int(lock[x]["Size"]) for x in missing),"bytes",flush=True)
+    return lib,dirs
+
 
 def audio_native(work):
     # No apt/system install, no ambient dlopen fallback.
-    include,pulse=pulse_headers(work)
+    pulse,dirs=pulse_runtime(work)
+    include=pulse_headers(work)
     src=source(work);c=DESKTOP/"c";jdk=Path(os.environ["JAVA_HOME"])
     cc=["cc","-std=c11","-D_DEFAULT_SOURCE","-O2","-fPIC","-fvisibility=hidden","-pthread","-I"+str(c),"-I"+str(include)]
     # Existing no-device ring/owner tests use only synthetic callbacks.
@@ -95,7 +160,7 @@ def audio_native(work):
     shared.run(*cc,*flags,*aliases,"-I"+str(jdk/"include"),"-I"+str(jdk/"include/linux"),
                "-shared",c/"capture_bridge.c",c/"mac_capture.c",c/"linux_pulse.c",src/"miniaudio.c",
                DESKTOP/"jni/mac_capture_jni.c","-Wl,--no-undefined","-Wl,--version-script="+str(export),
-               "-Wl,-soname,"+LIB,pulse,"-lm","-ldl","-o",lib)
+               "-Wl,-soname,"+LIB,*["-Wl,-rpath-link,"+str(d) for d in dirs],pulse,"-lm","-ldl","-o",lib)
     hdr=shared.run("readelf","-h",lib,capture=True)
     b.require("ELF64" in hdr and "Advanced Micro Devices X86-64" in hdr and re.search(r"Type:\s+DYN",hdr),"wrong audio ELF")
     actual={line.split()[-1] for line in shared.run("nm","-D","--defined-only",lib,capture=True).splitlines() if len(line.split())>=3}
@@ -105,7 +170,7 @@ def audio_native(work):
     b.require("libpulse.so.0" in needed and needed<={"libpulse.so.0","libc.so.6","libm.so.6","libdl.so.2","libpthread.so.0","libgcc_s.so.1"} and "(RPATH)" not in dynamic and "(RUNPATH)" not in dynamic,"unexpected audio dependencies")
     versions=sorted(set(re.findall(r"GLIBC_\d+(?:\.\d+)+",shared.run("readelf","--version-info",lib,capture=True))),key=lambda x:tuple(map(int,x[6:].split("."))))
     print("LINUX AUDIO ELF DEVELOPMENT",json.dumps({"library":b.identity(lib),"needed":sorted(needed),"glibc":versions,"exports":len(actual)},sort_keys=True),flush=True)
-    return lib,src
+    return lib,src,dirs
 
 def stage_audio(work,lib,src,env):
     project=work/"audio-producer";module=project/"tinyasr-audio"
@@ -156,7 +221,7 @@ def main():
     b.require(platform.system()=="Linux" and platform.machine()=="x86_64","wrong Linux host")
     work=Path(sys.argv[1]).resolve();work.mkdir();env=ci.env_for(work,"linux-x64-audio")
     ci.preflight("common-jvm",env)
-    audio,src=audio_native(work)
+    audio,src,dirs=audio_native(work)
     checkout=work/"source";ci.fetch_source(checkout)
     lib,digest,key=shared.build_native(work,checkout,"x64")
     shared.stage(work,lib,digest,key,env,"x64",coordinate=CORE)
@@ -166,6 +231,10 @@ def main():
     (consumer/"project.yaml").write_text("modules: [app]\n")
     (consumer/"app/module.yaml").write_text((ROOT/"spikes/alpha1-local-maven/jvm-consumer.module.yaml").read_text().replace("top.aporia.tinyasr:tinyasr-kmp:0.1.0-alpha.1",COORD))
     shutil.copyfile(Path(__file__).with_name("Main.kt"),consumer/"app/src/Main.kt")
+    # Test environment only: absolute official private library dirs;
+    # no product RPATH or loader fallback. Never ship these runtime packages.
+    b.require(not env.get("LD_LIBRARY_PATH") and not env.get("LD_PRELOAD"),"ambient child loader overrides")
+    if dirs: env["LD_LIBRARY_PATH"]=os.pathsep.join(str(d) for d in dirs)
     output=shared.run(*shared.cli(consumer,env,"run","-m","app","--build-dir="+str(work/"consumer-build")),cwd=consumer,env=env,capture=True)
     print(output)
     b.require("PASS source-free Linux PulseAudio public gates; no device" in output and "PASS packaged same-codeSource audio JNI ABI1 and stale token; no device" in output,"missing actual receipts")

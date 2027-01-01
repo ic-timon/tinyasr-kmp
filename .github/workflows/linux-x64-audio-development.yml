@@ -1,6 +1,8 @@
 name: Linux x64 optional audio development validation
 on:
   workflow_dispatch:
+  push:
+    branches: [spike/linux-x64-audio]
 permissions:
   contents: read
 concurrency:
@@ -8,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   linux-audio:
-    if: toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: toJSON(github.event.repository.private) == 'false' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref == 'refs/heads/spike/linux-x64-audio'))
     runs-on: ubuntu-24.04
     env:
       SDK_ARCH: x64
@@ -28,8 +30,6 @@ jobs:
           check-latest: false
           overwrite-settings: false
           settings-path: ${{ runner.temp }}/tinyasr-settings
-      - name: Require exact preinstalled PulseAudio runtime
-        run: test "$(dpkg-query -W -f='${Version} ${Status}' libpulse0:amd64)" = "1:16.1+dfsg1-2ubuntu10.1 install ok installed"
       - name: Install pinned Rust in private runner scratch
         shell: bash
         run: |
