@@ -204,7 +204,10 @@ def audio_native(work):
     b.require(actual=={JNI+x for x in METHODS},"unexpected audio exports")
     dynamic=shared.run("readelf","-d",lib,capture=True)
     needed=set(re.findall(r"\(NEEDED\).*?\[(.*?)\]",dynamic))
-    b.require("libpulse.so.0" in needed and needed<={"libpulse.so.0","libc.so.6","libm.so.6","libdl.so.2","libpthread.so.0","libgcc_s.so.1"} and "(RPATH)" not in dynamic and "(RUNPATH)" not in dynamic,"unexpected audio dependencies")
+    expected={"libpulse.so.0","libc.so.6","libm.so.6","libdl.so.2","libpthread.so.0","libgcc_s.so.1"}
+    if ARCH=="arm64":expected.add("ld-linux-aarch64.so.1")
+    print("Audio direct dependency basenames",sorted(needed),flush=True)
+    b.require("libpulse.so.0" in needed and needed<=expected and "(RPATH)" not in dynamic and "(RUNPATH)" not in dynamic,"unexpected audio dependencies")
     versions=sorted(set(re.findall(r"GLIBC_\d+(?:\.\d+)+",shared.run("readelf","--version-info",lib,capture=True))),key=lambda x:tuple(map(int,x[6:].split("."))))
     print("LINUX AUDIO ELF DEVELOPMENT",json.dumps({"library":b.identity(lib),"needed":sorted(needed),"glibc":versions,"exports":len(actual)},sort_keys=True),flush=True)
     return lib,src,dirs
