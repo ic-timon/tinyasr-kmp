@@ -1,0 +1,54 @@
+name: Windows x64 JNI packaging validation (runtime blocked)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-x64-sdk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows-x64:
+    if: toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14.7'
+          check-latest: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21.0.12+8'
+          check-latest: false
+          overwrite-settings: false
+          settings-path: ${{ runner.temp }}/tinyasr-settings
+      - name: Install pinned Rust in private runner scratch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host "Runner image: $env:ImageOS $env:ImageVersion"
+          if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') { throw 'wrong arch' }
+          $env:RUSTUP_HOME="$env:RUNNER_TEMP\tinyasr-rustup"
+          $env:CARGO_HOME="$env:RUNNER_TEMP\tinyasr-cargo"
+          rustup toolchain install 1.98.0 --profile minimal --no-self-update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $rustc = rustup which --toolchain 1.98.0 rustc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "RUSTUP_HOME=$env:RUSTUP_HOME","CARGO_HOME=$env:CARGO_HOME","TINYASR_RUST_TOOLCHAIN_DIR=$(Split-Path (Split-Path $rustc))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Actual MSVC JNI build and private package ONLY (no runtime)
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%I in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%I"
+          if not defined VSROOT exit /b 1
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          python spikes/windows-x64-jvm/run.py "%RUNNER_TEMP%\tinyasr-windows-x64"

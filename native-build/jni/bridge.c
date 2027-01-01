@@ -1,7 +1,20 @@
 /* Thin JNI ownership boundary for pinned TinyASR C ABI 10 (Apache-2.0). */
 #define _POSIX_C_SOURCE 200809L
 #include <jni.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+/* Exclusive SRW locks have the nonrecursive semantics used by this bridge.
+ * No global thread library or additional DLL dependency. */
+typedef SRWLOCK pthread_mutex_t;
+#define PTHREAD_MUTEX_INITIALIZER SRWLOCK_INIT
+static int pthread_mutex_init(pthread_mutex_t *m, void *unused) { (void)unused; InitializeSRWLock(m); return 0; }
+static void pthread_mutex_lock(pthread_mutex_t *m) { AcquireSRWLockExclusive(m); }
+static void pthread_mutex_unlock(pthread_mutex_t *m) { ReleaseSRWLockExclusive(m); }
+static void pthread_mutex_destroy(pthread_mutex_t *m) { (void)m; }
+#else
 #include <pthread.h>
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -15,7 +28,7 @@
 /* Internal, provisional resource ceilings, not public API or ASR policy. */
 enum { MODEL = 1, FILE_MODE = 2, LIVE_MODE = 3, LID = 4 };
 enum { MAX_HANDLES = 4096, MAX_PUSH = 16000, MAX_LID_FRAMES = 480000,
-       MAX_PATH = 4096, MAX_CODE = 128, MAX_CANDIDATES = 4096,
+       MAX_MODEL_PATH = 4096, MAX_CODE = 128, MAX_CANDIDATES = 4096,
        MAX_MODEL_BYTES = 32 * 1024 * 1024, MAX_PACKET_BYTES = 4 * 1024 * 1024,
        MAX_BEAM = 64, MAX_CONTEXT = 4096 };
 
@@ -185,9 +198,9 @@ JNIEXPORT jint JNICALL JNI_METHOD(version)(JNIEnv *env, jobject self) {
 }
 JNIEXPORT jlong JNICALL JNI_METHOD(openModel)(JNIEnv *env, jobject self, jbyteArray asr, jbyteArray vad, jbyteArray para) {
     (void)self;
-    char *a = text(env, asr, MAX_PATH, false); if (a == NULL) return 0;
-    char *v = text(env, vad, MAX_PATH, false); if (v == NULL) { free(a); return 0; }
-    char *p = para != NULL ? text(env, para, MAX_PATH, false) : NULL;
+    char *a = text(env, asr, MAX_MODEL_PATH, false); if (a == NULL) return 0;
+    char *v = text(env, vad, MAX_MODEL_PATH, false); if (v == NULL) { free(a); return 0; }
+    char *p = para != NULL ? text(env, para, MAX_MODEL_PATH, false) : NULL;
     if (para != NULL && p == NULL) { free(a); free(v); return 0; }
     char err[512] = {0};
     tinyasr_models *model = tinyasr_load_file(a, v, err, sizeof(err));
@@ -232,9 +245,16 @@ JNIEXPORT jlong JNICALL JNI_METHOD(openLid)(JNIEnv *env, jobject self, jbyteArra
     jlong id = register_entry(env, LID, lid, NULL); if (id == 0) tinylid_free(lid); return id;
 }
 static double monotonic(void) {
+#ifdef _WIN32
+    LARGE_INTEGER count, frequency;
+    if (!QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0 ||
+        !QueryPerformanceCounter(&count)) return 0.0;
+    return (double)count.QuadPart / (double)frequency.QuadPart;
+#else
     struct timespec t;
     if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) return 0.0;
     return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec;
+#endif
 }
 JNIEXPORT jlong JNICALL JNI_METHOD(createSessionWithContext)(JNIEnv *env, jobject self, jlong model, jint mode, jbyteArray lang, jint beam,
         jbyteArray title, jbyteArray description, jbyteArray caption, jfloat score) {
