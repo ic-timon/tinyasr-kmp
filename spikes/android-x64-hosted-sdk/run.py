@@ -84,10 +84,6 @@ def install_sdk(work,existing,records,gradle,gradle_record):
         b.require(src.is_dir(),"existing SDK view part missing")
         target=sdk/part;target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copytree(src,target)
-    # Only already installed command line tools for avdmanager; no sdkmanager download.
-    tools=existing/"cmdline-tools/latest"
-    b.require((tools/"bin/avdmanager").is_file(),"BLOCKED existing avdmanager unavailable")
-    shutil.copytree(tools,sdk/"cmdline-tools/latest")
     for index,record in enumerate(records):
         p=download(work,record,{"dl.google.com"})
         top=unzip(p,work/("extract-"+str(index)),6*1024**3)
@@ -294,7 +290,6 @@ def main():
     b.require(shutil.disk_usage(work).free>=pre.MIN_FREE,"BLOCKED insufficient actual scratch disk")
     with pre.kvm_access():
         existing,gradle=pre.host()
-        if not (existing/"cmdline-tools/latest/bin/avdmanager").is_file():raise ValueError("BLOCKED existing avdmanager")
         gmeta=pre.gradle_metadata() if gradle is None else None
         records=pre.checked_packages();rmeta=pre.rust_target_metadata()
         ci.require_clean_checkout();env=ci.env_for(work,"android-x64-development")
