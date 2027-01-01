@@ -3,6 +3,7 @@
 import argparse
 import importlib.util
 import json
+import os
 import plistlib
 import shutil
 import stat
@@ -15,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "model-packs/jvm"))
 from packs import (PINS, PIN, OPTIONAL_PINS, optional_revision, asset_records,
-                   outside_checkout, verify_inputs, pinned, verify, hash_stream)
+                   new_output, ordinary_path, selection, verify_inputs, pinned, verify, hash_stream)
 sys.path.insert(0, str(ROOT / "native-build"))
 
 TARGETS = {
@@ -142,10 +143,25 @@ def compiler_command(konanc, native, output, libs, sources, library=None):
     return args + [str(source) for source in sources]
 
 
+def build_selection(layout, requested=None):
+    pins = inventory(layout)
+    if requested is None:
+        return tuple(pins)
+    if layout != "v2":
+        raise ValueError("selective Apple packs require explicit v2 layout")
+    return selection(requested)
+
+
 def build(a):
     pins = inventory(a.layout)
-    outside_checkout(a.output)
-    licenses = verify_inputs(a.models)
+    new_output(a.output)
+    selected = build_selection(a.layout, getattr(a, "pack", None))
+    if not a.target or len(set(a.target)) != len(a.target):
+        raise ValueError("choose distinct Apple targets")
+    ordinary_path(a.models, directory=True)
+    ordinary_path(a.core_build, directory=True)
+    ordinary_path(a.cache, directory=True)
+    licenses = verify_inputs(a.models, selected if a.layout == "v2" else None)
     a.output.mkdir(mode=0o700)
     resources = a.output/"resources"
     resources.mkdir()
@@ -153,7 +169,8 @@ def build(a):
     bindings.mkdir()
     report = {"resources": {}, "targets": {}}
     if a.layout == "v2": report["layout"] = "v2"
-    for name, (symbol, _, files) in pins.items():
+    for name in selected:
+        symbol, _, files = pins[name]
         source = bindings/(symbol+".kt")
         source.write_text(descriptor(name, a.layout))
         dest = resources/name
@@ -193,7 +210,8 @@ def build(a):
         report["targets"][target] = {"dependencies": {lib.name: digest(lib) for lib in libraries}, "packs": {}}
         packs = dest/"packs"
         packs.mkdir()
-        for name, (symbol, _, _) in pins.items():
+        for name in selected:
+            symbol, _, _ = pins[name]
             module = module_name(name, a.layout)
             sources = [bindings/(symbol+".kt")]
             dependencies = libraries.copy()
@@ -204,17 +222,70 @@ def build(a):
             output = packs/module
             subprocess.run(compiler_command(a.konanc, native, output, dependencies, sources, module), check=True)
             report["targets"][target]["packs"][name] = inspect_pack(output.with_suffix(".klib"), native, name, a.layout)
-    (a.output/"pack-receipt.json").write_text(json.dumps(report, indent=2, sort_keys=True)+"\n")
+    pending = a.output / ".pack-receipt.pending"
+    with pending.open("x") as stream:
+        stream.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.rename(pending, a.output / "pack-receipt.json")
     print(json.dumps(report, indent=2, sort_keys=True))
+
+
+def load_receipt(staged, layout):
+    inventory(layout)
+    ordinary_path(staged, directory=True)
+    path = staged / "pack-receipt.json"
+    ordinary_path(path, directory=False)
+    if path.stat().st_size > 128 * 1024:
+        raise ValueError("oversized Apple pack receipt")
+    receipt = json.loads(path.read_text())
+    if receipt.get("layout", "v1") != layout:
+        raise ValueError("Apple resource stage/layout differs")
+    return receipt
+
+
+def resource_notices(name):
+    originals = {"LICENSE-SDK.txt": ROOT/"LICENSE",
+                 "LICENSE-models.txt": ROOT/"docs/third-party/licenses/tinyasr-models-Apache-2.0.txt",
+                 "NOTICE.md": ROOT/"docs/third-party/NOTICE.md"}
+    if name == "common":
+        for filename in ("silero-vad-MIT.txt", "whisper-MIT.txt"):
+            originals[filename] = ROOT/"docs/third-party/licenses"/filename
+    return originals
+
+
+def validate_selection(staged, names, receipt, layout):
+    pins = inventory(layout)
+    if not names or "common" not in names or len(set(names)) != len(names) or not set(names) <= pins.keys():
+        raise ValueError("invalid Apple resource selection")
+    if not set(names) <= receipt["resources"].keys():
+        raise ValueError("selected Apple resources missing from receipt")
+    for name in names:
+        files = pins[name][2]
+        record = receipt["resources"][name]
+        if set(record) != set(files):
+            raise ValueError("selected Apple resource inventory differs")
+        for filename in files:
+            source = staged/"resources"/name/filename
+            ordinary_path(source, directory=False)
+            compressed, decoded, _ = pinned(filename)
+            if record[filename] != {k:compressed[k] for k in ("size", "sha256")}:
+                raise ValueError("selected Apple resource receipt differs")
+            verify(source, compressed, decoded)
+        for filename, original in resource_notices(name).items():
+            source = staged/"resources"/name/filename
+            ordinary_path(source, directory=False)
+            if digest(source) != digest(original):
+                raise ValueError("bundle notice differs")
 
 
 def selected_resources(staged, names, host_resources, mac, layout="v1"):
     pins = inventory(layout)
-    receipt = json.loads((staged/"pack-receipt.json").read_text())
-    if receipt.get("layout", "v1") != layout:
-        raise ValueError("Apple resource stage/layout differs")
+    receipt = load_receipt(staged, layout)
     root = host_resources/"TinyASRModels"
-    root.mkdir(parents=True)
+    new_output(root)
+    validate_selection(staged, names, receipt, layout)
+    root.mkdir()
     for name in names:
         bundle = root/(name+".bundle")
         resources = bundle/"Contents/Resources" if mac else bundle
@@ -224,31 +295,71 @@ def selected_resources(staged, names, host_resources, mac, layout="v1"):
                                         "CFBundleName": name, "CFBundlePackageType": "BNDL",
                                         "CFBundleVersion": "2" if layout=="v2" else "1", "CFBundleInfoDictionaryVersion": "6.0"}))
         files = pins[name][2]
-        notices = ["LICENSE-SDK.txt", "LICENSE-models.txt", "NOTICE.md"]
-        if name == "common":
-            notices += ["silero-vad-MIT.txt", "whisper-MIT.txt"]
+        notices = resource_notices(name)
         for filename in (*files, *notices):
             shutil.copyfile(staged/"resources"/name/filename, resources/filename)
             if filename in files:
                 compressed, decoded, _ = pinned(filename)
                 verify(resources/filename, compressed, decoded)
-            else:
-                originals = {"LICENSE-SDK.txt": ROOT/"LICENSE",
-                             "LICENSE-models.txt": ROOT/"docs/third-party/licenses/tinyasr-models-Apache-2.0.txt",
-                             "NOTICE.md": ROOT/"docs/third-party/NOTICE.md",
-                             "silero-vad-MIT.txt": ROOT/"docs/third-party/licenses/silero-vad-MIT.txt",
-                             "whisper-MIT.txt": ROOT/"docs/third-party/licenses/whisper-MIT.txt"}
-                if digest(resources/filename) != digest(originals[filename]):
-                    raise ValueError("bundle notice differs")
+            elif digest(resources/filename) != digest(notices[filename]):
+                raise ValueError("bundle notice differs")
     return tuple(root.iterdir())
 
 
-def link(a):
-    outside_checkout(a.output)
-    receipt = json.loads((a.stage/"pack-receipt.json").read_text())
-    pins = inventory(a.layout)
-    if receipt.get("layout", "v1") != a.layout or (a.paragraph and a.layout != "v2"):
+def link_selection(layout, requested, paragraph):
+    if requested is not None and layout != "v2":
+        raise ValueError("selective Apple packs require explicit v2 layout")
+    if paragraph and layout != "v2":
         raise ValueError("Apple stage/layout selection differs")
+    names = selection(["latin", "mandarin"] if requested is None else requested)
+    if paragraph:
+        names = selection((*names, "paragraph"))
+    # The demonstration app is intentionally limited to these concrete
+    # source-free sample recipes; arbitrary packs may be staged and linked
+    # by a host with its own application source.
+    if names not in (("common","latin"), ("common","latin","paragraph"),
+                     ("common","latin","mandarin"), ("common","latin","mandarin","paragraph")):
+        raise ValueError("Apple demo supports Latin or Latin/Mandarin, optionally paragraph")
+    return names
+
+
+def validate_link(staged, target, names, receipt, layout):
+    native, suffix, _, _ = TARGETS[target]
+    if target not in receipt["targets"]:
+        raise ValueError("selected Apple target missing from receipt")
+    record = receipt["targets"][target]
+    expected_dependencies = {"tinyasr-kmp.klib", "tinyasr-kmp-cinterop-tinyasr.klib"}
+    for artifact, version in DEPS:
+        module = artifact+"-"+suffix+"-"+version
+        expected_dependencies.add(module+".klib")
+        if artifact == "atomicfu":
+            expected_dependencies.add(module+"-cinterop-interop.klib")
+    if set(record["dependencies"]) != expected_dependencies:
+        raise ValueError("Apple dependency receipt inventory differs")
+    if not set(names) <= record["packs"].keys():
+        raise ValueError("selected Apple binding missing from receipt")
+    for filename, want in record["dependencies"].items():
+        source = staged/target/"dependencies"/filename
+        ordinary_path(source, directory=False)
+        if digest(source) != want:
+            raise ValueError("dependency receipt differs")
+    for name in names:
+        source = staged/target/"packs"/(module_name(name,layout)+".klib")
+        ordinary_path(source, directory=False)
+        if inspect_pack(source,native,name,layout) != record["packs"][name]:
+            raise ValueError("pack receipt differs")
+
+
+def link(a):
+    new_output(a.output)
+    receipt = load_receipt(a.stage, a.layout)
+    pins = inventory(a.layout)
+    names = link_selection(a.layout, getattr(a, "pack", None), a.paragraph)
+    if not a.target or len(set(a.target)) != len(a.target):
+        raise ValueError("choose distinct Apple targets")
+    validate_selection(a.stage, names, receipt, a.layout)
+    for target in a.target:
+        validate_link(a.stage, target, names, receipt, a.layout)
     a.output.mkdir(mode=0o700)
     for target in a.target:
         native, _, platform, _ = TARGETS[target]
@@ -261,7 +372,6 @@ def link(a):
             source = a.stage/target/"dependencies"/filename
             if digest(source) != want: raise ValueError("dependency receipt differs")
             copy = libs/filename; shutil.copyfile(source, copy); dependencies.append(copy)
-        names = ("common", "latin", "mandarin") + (("paragraph",) if a.paragraph else ())
         for name in names:
             source = a.stage/target/"packs"/(module_name(name, a.layout)+".klib")
             if inspect_pack(source, native, name, a.layout) != record["packs"][name]:
@@ -278,7 +388,8 @@ def link(a):
                                         "CFBundlePackageType": "APPL", "CFBundleVersion": "1",
                                         "CFBundleInfoDictionaryVersion": "6.0"}))
         source = dest/"Usage.kt"
-        shutil.copyfile(Path(__file__).with_name("ParagraphUsage.kt" if a.paragraph else "Usage.kt"), source)
+        sample = ("Latin" if "mandarin" not in names else "") + ("Paragraph" if "paragraph" in names else "") + "Usage.kt"
+        shutil.copyfile(Path(__file__).with_name(sample), source)
         shutil.copyfile(ROOT/"spikes/g3-04-auto/platforms/NativePcm.kt", dest/"NativePcm.kt")
         subprocess.run(compiler_command(a.konanc, native, executable_dir/"ModelPackDemo", dependencies,
                                         [source, dest/"NativePcm.kt"]), check=True)
@@ -287,6 +398,7 @@ def link(a):
         actual, minimum = parser.object_platform(binary.read_bytes(), 2)
         if actual != platform or (not mac and minimum != 0x000f0000):
             raise ValueError("wrong linked app target")
+        host_resources.mkdir(exist_ok=True)
         selected_resources(a.stage, names, host_resources, mac, a.layout)
         print("PASS link/bundle ONLY", target, "Mach-O platform", actual, digest(binary))
         print("selected compressed payload", sum(pinned(f)[0]["size"] for name in names for f in pins[name][2]))
@@ -303,6 +415,7 @@ if __name__ == "__main__":
         link_p.add_argument("--"+option, type=Path, required=True)
     link_p.add_argument("--paragraph", action="store_true")
     for parser in (build_p, link_p):
+        parser.add_argument("--pack", choices=OPTIONAL_PINS, action="append")
         parser.add_argument("--layout", choices=("v1", "v2"), default="v1")
         parser.add_argument("--target", choices=TARGETS, action="append", required=True)
     a = p.parse_args()
