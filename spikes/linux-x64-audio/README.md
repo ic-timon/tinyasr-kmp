@@ -15,8 +15,9 @@ val host = createLinuxMicrophoneHost(access)
 // if a permission dialog was necessary, permission result only prepares
 // Ready, and a fresh explicit Start is required.
 access.foreground(true)
-access.permissionResult(PermissionObservation.Granted) // only if actually granted
-access.explicitStart() // explicit user action only
+check(access.beginPermissionCheck())
+check(access.permissionResult(PermissionObservation.Granted)) // only real cached grant
+check(access.explicitStart()) // explicit user action only
 host.withMicrophone { mic ->
     asr.recognize(mic).collect { update -> /* render */ }
 }
