@@ -1,7 +1,5 @@
 name: Mac ARM64 JVM development validation (not attested)
 on:
-  push:
-    branches: [spike/macos-hosted-jvm-development]
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,8 +10,7 @@ jobs:
   macos-jvm-development:
     if: >-
       toJSON(github.event.repository.private) == 'false' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/spike/macos-hosted-jvm-development') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     name: Mac ARM64 ordinary development SDK (unattested)
     runs-on: xcode-27
     timeout-minutes: 30
