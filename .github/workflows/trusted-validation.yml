@@ -3,6 +3,16 @@ on:
   push:
     branches:
       - main
+    # Informational docs and separately validated optional model-pack
+    # producers are not strict Mac core build/artifact inputs. Every
+    # other change still triggers the existing strict lane.
+    paths-ignore:
+      - 'README.md'
+      - 'ROADMAP.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/status.md'
+      - 'docs/platform-matrix.md'
+      - 'model-packs/**'
   workflow_dispatch:
     inputs:
       target:

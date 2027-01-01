@@ -188,6 +188,12 @@ class ValidationTest(unittest.TestCase):
         self.assertNotIn("curl ",common)
         self.assertNotIn("apt-get",common)
         self.assertNotIn("pull_request:", trusted)
+        # Only known unrelated informational docs and optional model packs
+        # are ignored on automatic push; future unknown paths still run.
+        ignored = trusted.split("    paths-ignore:\n",1)[1].split("  workflow_dispatch:",1)[0]
+        self.assertEqual(set(re.findall(r"^      - '([^']+)'$",ignored,re.M)),{
+            "README.md","ROADMAP.md","CONTRIBUTING.md","docs/status.md",
+            "docs/platform-matrix.md","model-packs/**"})
         guard = "toJSON(github.event.repository.private) == 'false'"
         self.assertEqual(common.count(guard), 1)
         self.assertEqual(macos.count(guard), 1)
