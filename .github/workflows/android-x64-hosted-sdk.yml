@@ -1,5 +1,7 @@
 name: Android x86_64 isolated SDK development
 on:
+  push:
+    branches: [spike/android-x64-hosted-sdk]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +12,8 @@ jobs:
   android-x64:
     if: >-
       toJSON(github.event.repository.private) == 'false' &&
-      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+      ((github.event_name == 'push' && github.ref == 'refs/heads/spike/android-x64-hosted-sdk') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -30,3 +33,6 @@ jobs:
           settings-path: ${{ runner.temp }}/tinyasr-settings
       - name: Pre-acquisition KVM, space and exact tool/official metadata admission
         run: python3 spikes/android-x64-hosted-sdk/preflight.py
+      - name: Restore only exact original KVM ACL if temporary access attempted
+        if: always()
+        run: python3 spikes/android-x64-hosted-sdk/preflight.py --restore-acl

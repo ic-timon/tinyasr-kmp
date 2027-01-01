@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Host/official metadata admission before any large Android acquisition."""
+import contextlib
 import fcntl
 import grp
 import json
@@ -7,6 +8,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -31,66 +33,120 @@ def require(ok,reason):
     if not ok:raise ValueError(reason)
 
 
-KVM_PROBE = """import fcntl,os,sys
-uid,gid=map(int,sys.argv[1:])
-assert uid!=0 and os.getuid()==os.geteuid()==uid and os.getgid()==os.getegid()==gid
-fd=os.open('/dev/kvm',os.O_RDWR|os.O_CLOEXEC|os.O_NOFOLLOW)
-try:
-    assert fcntl.ioctl(fd,0xAE00,0)==12
-finally:
-    os.close(fd)
-print('PASS same unprivileged UID and KVM effective primary group API12')
-"""
+DEVICE="/dev/kvm"
+BASE_ACL="user::rw-\ngroup::rw-\nother::---"
 
 
-def kvm_group_admission():
-    """No root child, permission/group membership or persistent OS changes."""
+def runner_root():
+    require(os.environ.get("GITHUB_ACTIONS")=="true" and
+            os.environ.get("GITHUB_REPOSITORY")=="ic-timon/tinyasr-kmp" and
+            os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted" and
+            os.environ.get("RUNNER_OS")=="Linux" and os.environ.get("RUNNER_ARCH")=="X64" and
+            platform.system()=="Linux" and platform.machine()=="x86_64",
+            "BLOCKED exact standard public hosted Linux x64 runner required")
+    os_release=Path("/etc/os-release").read_text()
+    require(re.search(r'(?m)^ID=ubuntu$',os_release) and
+            re.search(r'(?m)^VERSION_ID="?24\.04"?$',os_release),"BLOCKED Ubuntu24.04 required")
     uid=os.getuid()
     require(uid!=0 and os.geteuid()==uid,"BLOCKED not an ordinary non-root runner")
-    device=os.lstat("/dev/kvm")
+    return Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+
+
+def kvm_identity():
+    node=os.lstat(DEVICE)
     group=grp.getgrnam("kvm").gr_gid
-    mode=stat.S_IMODE(device.st_mode)
-    major,minor=os.major(device.st_rdev),os.minor(device.st_rdev)
-    print("KVM node identity",json.dumps({"charDevice":stat.S_ISCHR(device.st_mode),
-        "major":major,"minor":minor,"owner":device.st_uid,"group":device.st_gid,
-        "mode":oct(mode),"kvmGroup":group}),flush=True)
-    require(stat.S_ISCHR(device.st_mode) and (major,minor)==(10,232) and
-            device.st_uid==0 and device.st_gid==group and group!=0 and mode==0o660,
+    require(stat.S_ISCHR(node.st_mode) and (os.major(node.st_rdev),os.minor(node.st_rdev))==(10,232)
+            and node.st_uid==0 and node.st_gid==group and group!=0 and stat.S_IMODE(node.st_mode)==0o660,
             "BLOCKED unexpected KVM device/group/mode")
-    python=Path(sys.executable).resolve(strict=True)
-    require(python.is_absolute() and python.is_file() and not python.is_symlink(),"BLOCKED invalid fixed Python executable")
-    result=subprocess.run(["/usr/bin/sudo","-n","-u",f"#{uid}","-g",f"#{group}","--",
-                           str(python),"-I","-c",KVM_PROBE,str(uid),str(group)],
+    return {"device":node.st_dev,"inode":node.st_ino,"rdev":node.st_rdev,
+            "owner":node.st_uid,"group":node.st_gid,"mode":stat.S_IMODE(node.st_mode)}
+
+
+def read_acl():
+    require(Path("/usr/bin/getfacl").is_file() and Path("/usr/bin/setfacl").is_file() and
+            Path("/usr/bin/sudo").is_file(),"BLOCKED existing ACL tools unavailable")
+    return subprocess.check_output(["/usr/bin/getfacl","-cpn",DEVICE],text=True,
+                                   env={"PATH":"/usr/bin:/bin","LC_ALL":"C"},timeout=10).strip()
+
+
+def set_acl(*args):
+    # Only the fixed executable, device node and fixed permitted arguments.
+    result=subprocess.run(["/usr/bin/sudo","-n","--","/usr/bin/setfacl",*args,DEVICE],
                           capture_output=True,text=True,timeout=15,check=False,
                           env={"PATH":"/usr/bin:/bin","LC_ALL":"C"})
-    marker="PASS same unprivileged UID and KVM effective primary group API12"
-    require(result.returncode==0 and result.stdout.strip()==marker,
-            "BLOCKED noninteractive same-UID KVM group probe failed")
-    print(marker,flush=True)
-    return group
+    require(result.returncode==0,"BLOCKED noninteractive narrow KVM ACL operation denied")
+
+
+def expected_acl(uid):
+    return f"user::rw-\nuser:{uid}:rw-\ngroup::rw-\nmask::rw-\nother::---"
+
+
+def receipt_path():
+    return runner_root()/"tinyasr-kvm-acl"/"original.json"
+
+
+def restore_acl():
+    path=receipt_path()
+    if not path.exists():
+        return
+    require(not path.is_symlink() and stat.S_ISREG(path.lstat().st_mode) and
+            path.stat().st_uid==os.getuid() and stat.S_IMODE(path.stat().st_mode)==0o600 and
+            path.stat().st_size<4096,"BLOCKED invalid ACL restore receipt")
+    saved=json.loads(path.read_text())
+    uid=os.getuid()
+    require(saved["uid"]==uid and saved["acl"]==BASE_ACL and saved["identity"]==kvm_identity(),
+            "BLOCKED ACL restore identity differs")
+    current=read_acl()
+    if current!=BASE_ACL:
+        require(current==expected_acl(uid),"BLOCKED unexpected ACL state; refuse remove other entries")
+        # Original ACL is the exact minimal three-entry form. Removing
+        # extensions restores that original ACL, not someone else's rules.
+        set_acl("-b")
+    require(kvm_identity()==saved["identity"] and read_acl()==saved["acl"],
+            "BLOCKED exact KVM ACL restoration not established")
+    print("PASS exact original KVM ACL restored and verified",flush=True)
+
+
+def api_probe():
+    fd=os.open(DEVICE,os.O_RDWR|os.O_CLOEXEC|os.O_NOFOLLOW)
+    try:return fcntl.ioctl(fd,0xAE00,0)
+    finally:os.close(fd)
+
+
+@contextlib.contextmanager
+def kvm_access():
+    runner_root()
+    identity=kvm_identity()
+    print("KVM node identity: char 10:232 root:kvm 0660",flush=True)
+    try:version=api_probe()
+    except PermissionError:
+        uid=os.getuid();acl=read_acl()
+        require(acl==BASE_ACL,"BLOCKED unexpected original KVM ACL")
+        path=receipt_path()
+        path.parent.mkdir(mode=0o700)
+        with path.open("x") as out:
+            os.fchmod(out.fileno(),0o600)
+            json.dump({"uid":uid,"acl":acl,"identity":identity},out)
+            out.flush();os.fsync(out.fileno())
+        try:
+            set_acl("-m",f"u:{uid}:rw")
+            require(kvm_identity()==identity and read_acl()==expected_acl(uid),
+                    "BLOCKED narrow KVM ACL readback differs")
+            require(api_probe()==12,"BLOCKED KVM API12 unavailable after narrow ACL")
+            print("PASS exact runner-only temporary KVM ACL, ordinary UID API12",flush=True)
+            yield
+        finally:
+            restore_acl()
+    else:
+        require(version==12,"BLOCKED unexpected KVM API")
+        print("PASS existing ordinary KVM API12, no ACL mutation",flush=True)
+        yield
 
 
 def host():
-    require(os.environ.get("GITHUB_ACTIONS")=="true" and platform.system()=="Linux" and platform.machine()=="x86_64",
-            "BLOCKED standard hosted Linux x64 required")
-    runner=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+    runner=runner_root()
     require(shutil.disk_usage(runner).free>=MIN_FREE,"BLOCKED insufficient scratch disk before approved large acquisition")
     print("Host",platform.machine(),platform.release(),"free scratch bytes",shutil.disk_usage(runner).free,flush=True)
-    # Existing kernel acceleration must already be accessible; no chmod,
-    # udev, groups, sudo, or software emulation fallback.
-    try:
-        fd=os.open("/dev/kvm",os.O_RDWR|os.O_CLOEXEC)
-        try:version=fcntl.ioctl(fd,0xAE00,0) # KVM_GET_API_VERSION
-        finally:os.close(fd)
-    except PermissionError:
-        print("Existing KVM open denied; attempting same-UID group-only child once",flush=True)
-        group=kvm_group_admission()
-    except OSError as err:
-        raise ValueError("BLOCKED existing /dev/kvm unavailable to runner: "+type(err).__name__) from None
-    else:
-        require(version==12,"BLOCKED unexpected KVM API")
-        print("PASS existing KVM API12 accessible, no permission change",flush=True)
-        group=None
     gradle=shutil.which("gradle")
     require(gradle is not None,"BLOCKED preinstalled Gradle unavailable")
     # Private home/cache even for the version query.
@@ -110,7 +166,7 @@ def host():
     require(re.search(r"(?m)^AndroidVersion.ApiLevel\s*=\s*36\s*$",(sdk/"platforms/android-36/source.properties").read_text()),
             "BLOCKED platform API36 pin mismatch")
     print("PASS existing SDK API36/build-tools36.0.0; private copy only",flush=True)
-    return sdk,Path(gradle),group
+    return sdk,Path(gradle)
 
 
 def metadata(url):
@@ -157,5 +213,19 @@ def checked_packages():
 
 
 if __name__=="__main__":
-    host()
-    checked_packages()
+    if sys.argv[1:]==["--restore-acl"]:
+        restore_acl()
+    else:
+        require(not sys.argv[1:],"unexpected arguments")
+        def interrupted(_signum,_frame):
+            raise KeyboardInterrupt("runner interrupted")
+        signal.signal(signal.SIGTERM,interrupted)
+        signal.signal(signal.SIGINT,interrupted)
+        # Scope ACL only while this approved process needs KVM. Always
+        # restore on exit; workflow has an independent always cleanup.
+        runner_root()
+        require(shutil.disk_usage(runner_root()).free>=MIN_FREE,"BLOCKED insufficient scratch disk")
+        with kvm_access():
+            host()
+            checked_packages()
+
