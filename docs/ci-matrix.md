@@ -24,8 +24,7 @@ release gates. See [decision and complete evidence](evidence/G6-01.md#owner-appr
 
 GitHub Hosted Mac remains a distinct follow-up **blocked**, not a
 pass and not a further prerequisite for verified local development
-on this baseline. The workflow and its admission/attestation gates
-remain unchanged. Keep #20 open, no dependency unlock or publishing
+on this baseline. The strict admission/attestation gates remain unchanged. Keep #20 open, no dependency unlock or publishing
 authorization from this clarification. Android physical arm64,
 real x86_64 emulator, strict same-device C/JNI and other-platform
 acceptance remain unchanged.
@@ -35,7 +34,7 @@ acceptance remain unchanged.
 | Workflow / lane | Trigger | Actual proof |
 | --- | --- | --- |
 | Common validation | pull_request and main push, standard ubuntu-24.04 | model-free Python guard/fixture/strict Android trace validation, inert C trace-writer regression using preinstalled clang; actual common Kotlin sources and tests projected unchanged into isolated JVM-only Amper graph, real checked-in JVM bootstrap actual, exact compiler/dependencies. No native runtime or Linux ASR claim. |
-| Trusted rolling platform / compile-artifact | main push; manual dispatch on main with Mac JVM selected and inference off | actual production `./kotlin build -m tinyasr-kmp -p jvm`, attested Rust archive, production JNI dylib, real JAR and resource/ABI/digest/exports/closure checks. Inference explicitly NOT RUN / NOT PASSED. |
+| Trusted rolling platform / compile-artifact | main push excluding only known informational docs and optional model-pack-only changes; manual dispatch on main with Mac JVM selected and inference off | actual production `./kotlin build -m tinyasr-kmp -p jvm`, attested Rust archive, production JNI dylib, real JAR and resource/ABI/digest/exports/closure checks. Inference explicitly NOT RUN / NOT PASSED. |
 | Trusted rolling platform / real-inference | explicit manual main dispatch with Mac JVM + inference on | fresh compile/artifact plus six verified official public models, five same-mode reference cases (English, Mandarin, Cantonese, silence, long replace/tail) through actual packaged JVM resource and the existing independent internal friend consumer; no model or fixture skip, no tolerance change. |
 | Pending/blocked target | manual main dispatch, other target or non-main ref | explicit failed BLOCKED status and reason, not scheduled on unsupported/paid runner. |
 
@@ -47,9 +46,14 @@ bound; initial hosted Mac validation was blocked. Subsequent automatic
 standard Mac main compile-only runs allocated a runner and failed the
 unattested archive input-key gate; see [failure diagnostics](evidence/G6-01-hosted-archive-diagnostic.md).
 The hosted Mac gate remains blocked; do not manually dispatch again
-until the next owner-approved opportunity. Main is the regular
-compile/artifact trigger; actual inference is explicitly selected by manual
-dispatch on main. Every job/caller/reusable lane checks the event's public
+until the next owner-approved opportunity. Automatic main compile/artifact
+checks ignore only README.md, ROADMAP.md, CONTRIBUTING.md, docs/status.md,
+docs/platform-matrix.md and the independently validated model-packs
+tree when those are the only changed paths. Every other changed path,
+including unknown future files, still triggers the strict gate.
+Manual main strict compile/artifact and explicit strict inference
+dispatch are unchanged. A path-ignored change is not a pass of the
+strict hosted gate. Every job/caller/reusable lane checks the event's public
 repository boolean strictly (missing/null is not public) before allocation;
 the reusable lane also checks main ref, event and requested inference mode.
 On failed Mac compile, a bounded fixed-schema candidate fingerprint report
