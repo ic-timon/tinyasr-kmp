@@ -12,8 +12,11 @@ class ConfigTests(unittest.TestCase):
         image.mkdir(parents=True)
         props=image/"source.properties"
         props.write_text("Pkg.Revision=2\nAndroidVersion.ApiLevel=36\nSystemImage.Abi=x86_64\nSystemImage.TagId=default\n")
-        for filename in ("system.img","ramdisk.img","userdata.img","kernel-ranchu"):
+        for filename in ("system.img","vendor.img","ramdisk.img","kernel-ranchu",
+                         "build.prop","encryptionkey.img","advancedFeatures.ini","kernel_cmdline.txt"):
             (image/filename).write_text("inert")
+        (image/"data").mkdir()
+        (image/"data/empty_data_disk").touch()
         emulator=sdk/"emulator";emulator.mkdir();(emulator/"emulator").write_text("inert")
         avd=root/"avd";avd.mkdir(mode=0o700)
         return sdk,avd,props
@@ -36,6 +39,16 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"already exists"):
                 create_avd(sdk,avd,name)
             self.assertEqual((target/"config.ini").read_text().splitlines()[0],"avd.ini.encoding=UTF-8")
+
+    def test_missing_modern_marker_no_legacy_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sdk,avd,props=self.fixture(Path(tmp).resolve())
+            image=props.parent
+            (image/"data/empty_data_disk").unlink()
+            (image/"userdata.img").write_text("legacy")
+            with self.assertRaisesRegex(ValueError,"expected pinned image file missing: data/empty_data_disk"):
+                create_avd(sdk,avd,"tinyasr_sdk_probe_123456abcdef")
+            self.assertEqual(list(avd.iterdir()),[])
 
     def test_wrong_image_never_creates_avd(self):
         with tempfile.TemporaryDirectory() as tmp:

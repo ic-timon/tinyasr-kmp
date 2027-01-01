@@ -61,11 +61,15 @@ def create_avd(sdk,avd_home,name):
     require(rows.get("Pkg.Revision")=="2" and rows.get("AndroidVersion.ApiLevel")=="36" and
             rows.get("SystemImage.Abi")=="x86_64" and rows.get("SystemImage.TagId")=="default",
             "exact image revision/API/ABI/tag differs")
-    for filename in ("system.img","userdata.img","ramdisk.img"):
+    # Exact modern layout from the pinned API36 rev2 ZIP central directory.
+    # The emulator recognizes the empty_data_disk marker in its data-init
+    # directory and creates owned ext4 userdata; no legacy userdata.img fallback.
+    for filename in ("system.img","vendor.img","ramdisk.img","kernel-ranchu",
+                     "data/empty_data_disk","build.prop","encryptionkey.img",
+                     "advancedFeatures.ini","kernel_cmdline.txt"):
         path=image/filename
-        require(path.is_file() and not path.is_symlink(),"expected verified image file missing")
-    require(any(path.is_file() and not path.is_symlink() for path in (image/"kernel-ranchu",image/"kernel-ranchu-64")),
-            "expected verified image kernel missing")
+        require(path.is_file() and path.resolve()==path,
+                "expected pinned image file missing: "+filename)
     binary=sdk/"emulator/emulator"
     require(binary.is_file() and not binary.is_symlink(),"verified emulator executable missing")
     target=avd_home/(name+".avd");ini=avd_home/(name+".ini")
