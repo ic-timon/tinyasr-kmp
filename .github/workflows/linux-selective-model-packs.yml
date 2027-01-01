@@ -1,0 +1,47 @@
+name: Linux selective JVM model pack development
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-selective-packs-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux-jvm:
+    if: toJSON(github.event.repository.private) == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    env:
+      SDK_ARCH: x64
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14.7'
+          check-latest: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21.0.12+8'
+          check-latest: false
+          overwrite-settings: false
+          settings-path: ${{ runner.temp }}/tinyasr-settings
+      - name: Install pinned Rust in private runner scratch
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Runner image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          case "$SDK_ARCH" in
+            x64) test "$(uname -m)" = x86_64 ;;
+            arm64) test "$(uname -m)" = aarch64 ;;
+            *) exit 1 ;;
+          esac
+          export RUSTUP_HOME="$RUNNER_TEMP/tinyasr-rustup"
+          export CARGO_HOME="$RUNNER_TEMP/tinyasr-cargo"
+          rustup toolchain install 1.98.0 --profile minimal --no-self-update
+          rustc_path="$(rustup which --toolchain 1.98.0 rustc)"
+          printf 'RUSTUP_HOME=%s\nCARGO_HOME=%s\nTINYASR_RUST_TOOLCHAIN_DIR=%s\n' "$RUSTUP_HOME" "$CARGO_HOME" "$(dirname "$(dirname "$rustc_path")")" >> "$GITHUB_ENV"
+      - name: Actual selective private model pack and ordinary source-free run
+        run: python3 spikes/linux-selective-jvm-packs/run.py "$RUNNER_TEMP/tinyasr-selective-packs"

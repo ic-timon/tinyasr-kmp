@@ -70,30 +70,39 @@ subset; use these explicit language dependencies.
 
 Take an already verified isolated SDK JVM locator from the
 [local staging procedure](../../spikes/g2-07-public-jvm/README.md) on the
-current SDK source, and the six existing **HF revision** gzip files (not
-alternate GitHub encodings) for en/es/it/pt, zh, yue, Silero, TinyLID, and TinyPar.
+current SDK source, and only the selected **HF revision** gzip files (not
+alternate GitHub encodings). A Latin-only selection needs Latin ASR,
+Silero VAD and TinyLID; no Mandarin, Cantonese or TinyPar input.
 Use a new private scratch root outside the repository and existing pinned
 isolated Toolchain 0.15.0, Kotlin 2.5.0, JDK21 and caches. No acquisition is done
 by this tool. Example from the repository:
 
 ```sh
-python3 model-packs/jvm/packs.py prepare --output "$SCRATCH/modules"
+python3 model-packs/jvm/packs.py prepare --pack latin --output "$SCRATCH/modules"
 (cd "$SCRATCH/modules" && \
   KOTLIN_CLI_JAVA_OPTIONS="-Duser.home=$SCRATCH/home -Dmaven.repo.local=$SDK_LOCATOR" \
   ./kotlin --shared-cache-dir="$ISOLATED_KOTLIN_CACHE" build -p jvm \
   --build-dir="$SCRATCH/build")
 python3 model-packs/jvm/packs.py stage --build "$SCRATCH/build" \
-  --models "$VERIFIED_HF_MODEL_DIRECTORY" --output "$SCRATCH/pack-repo"
+  --models "$VERIFIED_HF_MODEL_DIRECTORY" --pack latin --output "$SCRATCH/pack-repo"
 ```
 
 Set the existing pinned isolated bootstrap/cache environment as in the SDK
 staging procedure; run with external network denied. The script builds no
-models: `prepare` generates five Kotlin/Amper binding modules from the
-checked-in lock. The separate `stage` validates compressed and decoded
-size/SHA256, exact binding JAR entry set, includes preserved license/notice
-sidecars and writes the six raw gzip members as ZIP_STORED entries in their
-individual JARs. It rechecks actual staged bytes and writes
-`pack-receipt.json` only after all five artifacts have passed. Never consume
+models: repeated `--pack` selects a deterministic deduplicated set of
+v2 binding modules with the single required common helper dependency.
+For example `--pack latin --pack paragraph` stages common, Latin and
+optional TinyPar, not Mandarin or Cantonese. Omit `--pack` on **both**
+commands for the historical all-five v2 behavior (all six gzip inputs).
+The selected set must be used consistently for prepare and stage. Use
+physical scratch paths (on macOS resolve the system `/tmp` alias); selected
+input/build/output directory symlinks and existing output are refused.
+The separate `stage` validates **only selected** compressed and decoded
+size/SHA256, exact selected binding JAR entries before creating output,
+includes preserved license/notice sidecars and writes selected raw gzip
+members as ZIP_STORED entries in their individual JARs. It rechecks staged
+bytes and commits `pack-receipt.json` only after the entire selected closure
+passes. Never consume
 a failed stage or a partial output lacking that receipt; use a fresh scratch
 output. The tool trusts the exclusive local build tree and already reviewed
 compiler output, not arbitrary untrusted class files. The exact pinned
@@ -103,7 +112,12 @@ redistribution approval is inferred.
 
 For the ordinary source-free consumer, merge the completed private pack
 locator and private SDK locator into a fresh scratch local Maven repo (copy
-only their actual coordinates; never user MavenLocal). Set that as
+only their actual coordinates; never user MavenLocal). For Latin-only
+the optional coordinate is solely `org.tinyasr.localpacks:tinyasr-model-latin:0.0.2-local`;
+the common and core dependencies resolve transitively. The actual
+[selective Linux example](../../spikes/linux-selective-jvm-packs/Main.kt)
+uses only that coordinate. For the earlier two-language example, select
+both `--pack latin --pack mandarin`, set the private repo as
 `-Dmaven.repo.local`, copy [Usage.kt](Usage.kt) as `app/src/Main.kt` and the
 existing [PCM helper](../../spikes/g3-04-auto/platforms/JvmPcm.kt), add the two
 language dependencies above to a JVM app and use the existing pinned public
@@ -184,3 +198,48 @@ passed. The old v1 layout was not rewritten or installed over; no
 actual migration of a prior v1 store attempted in this smoke.
 No new downloads, actual Cantonese inference, Android/Apple changes,
 device/mic, public artifact distribution or release.
+
+
+## Actual selective Latin-only Linux development consumer
+
+[53118883121](https://github.com/ic-timon/tinyasr-kmp/actions/runs/53118883121)
+at `f16cad00e4181e0316a017710b3e046371cfcaca`: SUCCESS in 1m42s,
+standard native Ubuntu 24.04 x64 image ubuntu24 20261129.29.1,
+pinned JDK21/Kotlin Toolchain2.5/Rust1.98.0. Actual CLI selection
+`prepare --pack latin` and `stage --pack latin` generated only common
+and Latin bindings and staged only their three exact locked HF gzip
+members (38,016,698 B; no Mandarin, Cantonese or TinyPar model input).
+Both encoded and decoded SHA/size were verified at the pinned HF
+revision, not alternate GitHub encodings. Actual ZIP resources and
+receipt keys/coordinates match the selected closure:
+
+| Pack | Payload bytes | JAR bytes | SHA256 |
+|---|---:|---:|---|
+| common | 5,814,857 | 5,863,756 | `dbbce5d8e64829d5c644dc21a24b575ed97abed9496280dc526968237d605efb` |
+| latin | 32,201,841 | 32,236,738 | `cf46de8fdf5c5479d60907fefbb715f46eaa0dc5912ef4543f0197cd9fe4622f` |
+
+Actual separate private ABI10 core JAR 2,783,092 B SHA
+`05c4132bab05ea222bd3f1e58469be6f66a7b5a5bc27b8e83bfb24c35e854732`,
+Linux ELF SHA `503b7c3fb66231f2a675b23648f8a6854802688371f229bfd2c5cf82043f346a`,
+same observed #134 archive/ELF and glibc 2.39 host. Exact
+[Linux ordinary consumer](../../spikes/linux-selective-jvm-packs/Main.kt)
+declares only the Latin coordinate; it supplies a private ModelStore
+directory and the existing 120,640-frame English PCM
+SHA `06cc04ae48489b7b21000a2c3bfb6f21d687757791824dd16a5288998aaeed3f`.
+Actual ModelStore installation produced exactly three verified decoded
+SHA blobs (43,570,770 B) and two descriptor markers; repeated install
+with throwing source hit the cache. LIVE auto/exact English same-mode
+confirmed units equal, 17 timed units. No manual model path passed to
+consumer, no other model coordinate or inference fixture.
+
+Local model-free selective staging regression: 6/6 tests, including
+selection order/deduplication, no-option inventory, actual tiny
+synthetic selected-only stage, invalid pinned input or binding before
+output, symlink/checkout/new output guards and injected partial-write
+failure with no receipt and no reuse. Legacy `verify_inputs(models)`
+default is preserved for other platform builders. No public API,
+descriptor/coordinate/weight revision, default SDK graph or release
+change. Temporary branch trigger removed; manual standard public-main
+development check only. All actual JARs/models lived in private runner
+scratch, no upload, model distribution or public registry; #25/#41
+remain open. Mac-only alpha.1 candidate scope unchanged.
