@@ -103,7 +103,7 @@ def copy_wrapper(project):
     shutil.copy2(wrapper(ROOT), wrapper(project))
 
 
-def stage(work, lib, archive_sha, key, env, arch, os_id="linux", coordinate=COORD):
+def stage(work, lib, archive_sha, key, env, arch, os_id="linux", coordinate=COORD, prototype=None):
     platform_id = os_id + "-" + arch
     group, artifact, version = coordinate.split(":")
     b.require(artifact=="tinyasr-kmp","unexpected module")
@@ -117,14 +117,17 @@ def stage(work, lib, archive_sha, key, env, arch, os_id="linux", coordinate=COOR
             dest = (src if fragment=="src" else module/"src@jvm") / file.relative_to(root)
             b.require(not dest.exists(), "overlapping fragment")
             dest.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(file, dest)
+    if prototype:
+        prototype(module)
     runtime = module / "resources@jvm/tinyasr/runtime" / platform_id
     runtime.mkdir(parents=True)
     shutil.copyfile(lib, runtime/lib.name)
     (runtime/"manifest.txt").write_text(f"format=1\nplatform={platform_id}\nabi=10\nsize={lib.stat().st_size}\nsha256={b.digest(lib)}\narchiveKey={key}\narchiveSha256={archive_sha}\n", encoding="ascii", newline="\n")
     original = (ROOT/"tinyasr-kmp/module.yaml").read_text()
     deps = original[original.index("dependencies:"):original.index("test-dependencies:")]
+    java_version = "25" if prototype else "21"
     (module/"module.yaml").write_text("product:\n  type: kmp/lib\n  platforms: [jvm]\nrepositories:\n  - url: mavenLocal\n    publish: true\n"+deps+
-        "settings:\n  kotlin:\n    version: 2.5.0\n  jvm:\n    jdk:\n      version: 21\n      selectionMode: javaHome\n    release: 21\n  publishing:\n    enabled: true\n    group: "+group+"\n    version: "+version+"\n")
+        "settings:\n  kotlin:\n    version: 2.5.0\n  jvm:\n    jdk:\n      version: "+java_version+"\n      selectionMode: javaHome\n    release: "+java_version+"\n  publishing:\n    enabled: true\n    group: "+group+"\n    version: "+version+"\n")
     (producer/"project.yaml").write_text("modules: [tinyasr-kmp]\n")
     copy_wrapper(producer)
     run(*cli(producer,env,"publish","mavenLocal","-m","tinyasr-kmp","--build-dir="+str(work/"build")),cwd=producer,env=env)
