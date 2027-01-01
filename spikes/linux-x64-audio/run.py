@@ -248,8 +248,25 @@ def main():
     shutil.copyfile(Path(__file__).with_name("Main.kt"),consumer/"app/src/Main.kt")
     # Test environment only: absolute official private library dirs;
     # no product RPATH or loader fallback. Never ship these runtime packages.
-    b.require(not env.get("LD_LIBRARY_PATH") and not env.get("LD_PRELOAD"),"ambient child loader overrides")
+    # Runner image can carry ambient LD_ settings. Remove them in the
+    # explicit child environment (never mutate the runner/global JVM).
+    env={k:v for k,v in env.items() if not k.startswith("LD_")}
     if dirs: env["LD_LIBRARY_PATH"]=os.pathsep.join(str(d) for d in dirs)
+    # Own freshly built ELF only; trace dependency resolution without
+    # calling JNI, constructors or any capture/device API.
+    trace=shared.run("/usr/bin/ldd",audio,env=env,capture=True)
+    b.require("not found" not in trace,"unresolved audio runtime dependency")
+    mapped={}
+    for line in trace.splitlines():
+        match=re.match(r"\s*(\S+) => (\S+) \(0x[0-9a-f]+\)",line)
+        if match:
+            soname,path=match.groups();real=Path(path).resolve(strict=True)
+            private=any(real.is_relative_to(d.parent.parent.parent) for d in dirs)
+            system=real.is_relative_to(Path("/usr/lib").resolve()) or real.is_relative_to(Path("/lib").resolve())
+            b.require(private or system,"unexpected dependency resolution")
+            mapped[soname]="private" if private else "system"
+    b.require(mapped.get("libpulse.so.0")==("private" if any((d/"libpulse.so.0").exists() for d in dirs) else "system"),"wrong PulseAudio runtime resolution")
+    print("LINUX AUDIO DEPENDENCY TRACE",json.dumps(mapped,sort_keys=True),flush=True)
     output=shared.run(*shared.cli(consumer,env,"run","-m","app","--build-dir="+str(work/"consumer-build")),cwd=consumer,env=env,capture=True)
     print(output)
     b.require("PASS source-free Linux PulseAudio public gates; no device" in output and "PASS packaged same-codeSource audio JNI ABI1 and stale token; no device" in output,"missing actual receipts")
