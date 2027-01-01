@@ -185,9 +185,28 @@ private class WindowsTemp(root: Path) {
         AclEntryPermission.APPEND_DATA, AclEntryPermission.WRITE_ATTRIBUTES,
         AclEntryPermission.WRITE_NAMED_ATTRS)
 
+    private fun localDrive(path: Path): Boolean {
+        val drive = path.root?.toString() ?: return false
+        return drive.length == 3 && (drive[0] in 'A'..'Z' || drive[0] in 'a'..'z') &&
+            drive[1] == ':' && drive[2] == '\\'
+    }
+
     init {
-        windowsRequire(Files.isDirectory(root, NOFOLLOW_LINKS) && root.toAbsolutePath().normalize() == physical &&
-            physical.root.toString().matches(Regex("[A-Za-z]:\\\\")), "temp-locality")
+        val lexical = root.toAbsolutePath()
+        windowsRequire(root.isAbsolute && localDrive(lexical) && localDrive(physical) &&
+            lexical.root == physical.root && lexical.none { it.toString() in setOf(".", "..") },
+            "temp-local-drive")
+        // Windows' ordinary JVM temp spelling may use DOS short names.
+        // Admit a canonical alias only after independently checking every
+        // lexical component without following reparse points. Then check
+        // all canonical ancestors and their ACLs as before.
+        for (path in generateSequence(lexical) { it.parent }.toList().asReversed()) {
+            windowsGate("temp-lexical-path") {
+                val attrs = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+                windowsRequire(attrs.isDirectory && !attrs.isOther && !attrs.isSymbolicLink, "temp-lexical-reparse")
+            }
+        }
+        windowsRequire(windowsGate("temp-alias") { Files.isSameFile(lexical, physical) }, "temp-alias-mismatch")
         for (path in generateSequence(physical) { it.parent }.toList().asReversed()) {
             windowsGate("ancestry-path") {
                 val attrs = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
