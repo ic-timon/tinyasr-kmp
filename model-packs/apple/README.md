@@ -1,6 +1,6 @@
 # Optional Apple model resource bundles (local-only)
 
-Same six verified HF gzip assets and typed descriptors as the optional
+Same six verified HF gzip asset pins and typed descriptors as the optional
 [JVM](../jvm/README.md) and [Android](../android/README.md) packs. Native binding
 KLIBs are independently selectable for each target. The explicitly selected
 v2 layout has a VAD/LID-only common bundle and separate optional TinyPar,
@@ -111,17 +111,32 @@ consumed by the old layout; v2 KLIB names are suffixed `-v2` and nested
 bundle Info.plist identities use v2. Only the v2 generated holder extends
 the existing pack allowlist for paragraph.
 
-The first command uses fixed existing source/asset pins and checks all
-encoded + decoded SHA/length before staging. Both outputs must be new
-outside all Git checkouts/worktrees. One canonical resource set plus
+The first command uses fixed existing source/asset pins and checks
+encoded + decoded SHA/length before staging. The explicit v2 producer
+also accepts repeated `--pack` (e.g. `--pack latin --pack paragraph`),
+with automatic common closure and deterministic dedup. No option
+retains all five v2 modules/resources and v1 retains its four-pack
+historical inventory exactly; selection is deliberately rejected in
+v1. Only selected v2 gzip files need be present; the scoped common
+holder has the same fixed full v2 allowlist regardless of selection,
+so descriptors and module identity do not change.
+Both outputs must be new outside all Git checkouts/worktrees and use
+ordinary non-symlink paths (physical /private/tmp on Mac). One canonical resource set plus
 each target's KLIBs and exact dependency receipt; a successful
 `pack-receipt.json` only after all selected target leaves validate.
-The second command copies just selected KLIBs and dependencies to
+The second command validates the requested layout, selected resource
+receipt/pins/notices and every selected target dependency and binding
+before creating the output. It copies just selected KLIBs and dependencies to
 a separate source-free consumer link tree, compiles only the ordinary
 [Usage.kt](Usage.kt) (or [ParagraphUsage.kt](ParagraphUsage.kt) for explicit
 opt-in) and existing PCM helper (no friend/producer model
 bindings), checks Mach-O platform and iOS15 deployment, and copies
 only selected bundle assets with exact hash and original notices.
+The demo link accepts `--pack latin` or default Latin/Mandarin,
+optionally paragraph (`--paragraph` or `--pack paragraph` with the
+chosen language selection); arbitrary other compiled pack combinations
+can be linked by the caller with its own app source. With Latin-only,
+use the same Mac command below with only English PCM present.
 This is trusted private local staging of known compiled inputs, not
 arbitrary untrusted artifact provenance or signing/publishing.
 The iOS program/app directory is link/package-only evidence, not an
@@ -219,3 +234,60 @@ symlinked outside its expected host location was rejected with no model
 files created. Initial Foundation /tmp alias problem was diagnosed and
 corrected before this final run. No other platform runtime, GUI/mic,
 device/permission access, model downloads/public upload, or release.
+
+## Actual selected Latin-only v2 proof
+
+```sh
+python3 model-packs/apple/packs.py build --layout v2 --pack latin \
+  --core-build "$CORE_BUILD" --cache "$ISOLATED_KOTLIN_CACHE" \
+  --konanc "$PINNED_KONANC" --models "$SELECTED_MODEL_DIRECTORY" \
+  --output "$SCRATCH/staged" \
+  --target macosArm64 --target iosArm64 --target iosSimulatorArm64
+python3 model-packs/apple/packs.py link --layout v2 --pack latin \
+  --stage "$SCRATCH/staged" --konanc "$PINNED_KONANC" \
+  --output "$SCRATCH/consumer" \
+  --target macosArm64 --target iosArm64 --target iosSimulatorArm64
+```
+
+Actual isolated local Mac ARM64, Kotlin/Native 2.5.0 and previously
+verified #133 core KLIB/cinterop artifacts at
+`7cb676a8fc8e0162c67d6fb4a4876196c78c7e96`. Current core changes
+since then are JVM-specific, not a fresh Apple core rebuild. The
+existing target-specific attested archive inspectors and iOS dependency
+receipt checks were run. Six newly built descriptor-only KLIBs
+(common and Latin per target), only the three earlier verified
+Latin/VAD/LID gzip inputs (38,016,698 bytes, no Mandarin/Cantonese/TinyPar
+input). Source-free independent ordinary link compiles
+[LatinUsage.kt](LatinUsage.kt), with core/selected dependency KLIBs
+only. Actual each app contains exactly common.bundle and latin.bundle
+and the three exact resource bytes. All three targets linked; device
+and simulator Mach-O platform markers 2 and 7, iOS15 minimum validated.
+No model payload in pack KLIBs.
+
+| Target | Common KLIB bytes / SHA256 | Latin KLIB bytes / SHA256 |
+|---|---|---|
+| macOS ARM64 | 13486 / `fcc55bdb9d7069f98555ddb69ae088b4908089f7572cc73567d6bef8dd91063f` | 5763 / `5e46e4430b54b253b9d44cf11f85b09faf2e4a3e0468e477b4e0afca7f28591d` |
+| iOS ARM64 | 13472 / `6f579b8ca1e8f43d03f79248557beab6db51d1b43f42c9ccc90f23dc9f1dde02` | 5750 / `3c8b10cc4bf899317bf9bd0b1bf2d33e67ca0a905733be4c49cbb676962c08f2` |
+| iOS sim ARM64 | 13538 / `6823066f9d517e0099835a191c0fb1f1482f75200b24dbfcdebdd05c79750280` | 5815 / `cf3ca49c53e13e549c94716c869946f9d8a14a4c4aa7b2421d9590a1922cbeb9` |
+
+| Consumer | Executable bytes | SHA256 |
+|---|---:|---|
+| macOS ARM64 / platform 1 | 7246336 | `44d336222c35a2d88c24a53c4a4e8163c8d0abde260ed5407ea7504007fe3fc5` |
+| iOS ARM64 / platform 2 | 7210680 | `17e7a485080e7b9edd10e7500577af1ad440d59d360453927108f353a786024e` |
+| iOS sim ARM64 / platform 7 | 7234096 | `0c954b0646fe194f93c7c3277edd669dd2e17926e9dae8baf2f619ac32c353ed` |
+
+Completed selection/dependency receipt 5387 bytes SHA256
+`4c18aeb9cc52777d3a15bfee3d7e2147edd62ba3f2177d92cf20c1a537fed7e8`.
+Only the Mac executable ran, offline with the pinned existing English
+120640-frame PCM (SHA256
+`06cc04ae48489b7b21000a2c3bfb6f21d687757791824dd16a5288998aaeed3f`):
+actual FILE17 and LIVE17, each Auto/Exact same-mode timed units equal,
+detected English, existing verified content reused without source call,
+exactly three decoded blobs and two installed pack markers.
+Four model-free tests pass including historical full v1/v2 receipt
+shape/holder allowlist, correct selected-only closure, absent inputs,
+invalid/mismatched resource/binding receipt before output, symlink/
+checkout paths and no completion receipt on partial copy.
+No iOS executable launch, simulator/devices, microphone, new downloads,
+raw model upload/commit, remote publication, tags or release. #25/#41
+remain open.
