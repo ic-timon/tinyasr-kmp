@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Host/official metadata admission before any large Android acquisition."""
 import fcntl
+import grp
 import json
 import os
 import platform
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import urllib.request
@@ -29,6 +31,45 @@ def require(ok,reason):
     if not ok:raise ValueError(reason)
 
 
+KVM_PROBE = """import fcntl,os,sys
+uid,gid=map(int,sys.argv[1:])
+assert uid!=0 and os.getuid()==os.geteuid()==uid and os.getgid()==os.getegid()==gid
+fd=os.open('/dev/kvm',os.O_RDWR|os.O_CLOEXEC|os.O_NOFOLLOW)
+try:
+    assert fcntl.ioctl(fd,0xAE00,0)==12
+finally:
+    os.close(fd)
+print('PASS same unprivileged UID and KVM effective primary group API12')
+"""
+
+
+def kvm_group_admission():
+    """No root child, permission/group membership or persistent OS changes."""
+    uid=os.getuid()
+    require(uid!=0 and os.geteuid()==uid,"BLOCKED not an ordinary non-root runner")
+    device=os.lstat("/dev/kvm")
+    group=grp.getgrnam("kvm").gr_gid
+    mode=stat.S_IMODE(device.st_mode)
+    major,minor=os.major(device.st_rdev),os.minor(device.st_rdev)
+    print("KVM node identity",json.dumps({"charDevice":stat.S_ISCHR(device.st_mode),
+        "major":major,"minor":minor,"owner":device.st_uid,"group":device.st_gid,
+        "mode":oct(mode),"kvmGroup":group}),flush=True)
+    require(stat.S_ISCHR(device.st_mode) and (major,minor)==(10,232) and
+            device.st_uid==0 and device.st_gid==group and group!=0 and mode==0o660,
+            "BLOCKED unexpected KVM device/group/mode")
+    python=Path(sys.executable).resolve(strict=True)
+    require(python.is_absolute() and python.is_file() and not python.is_symlink(),"BLOCKED invalid fixed Python executable")
+    result=subprocess.run(["/usr/bin/sudo","-n","-u",f"#{uid}","-g",f"#{group}","--",
+                           str(python),"-I","-c",KVM_PROBE,str(uid),str(group)],
+                          capture_output=True,text=True,timeout=15,check=False,
+                          env={"PATH":"/usr/bin:/bin","LC_ALL":"C"})
+    marker="PASS same unprivileged UID and KVM effective primary group API12"
+    require(result.returncode==0 and result.stdout.strip()==marker,
+            "BLOCKED noninteractive same-UID KVM group probe failed")
+    print(marker,flush=True)
+    return group
+
+
 def host():
     require(os.environ.get("GITHUB_ACTIONS")=="true" and platform.system()=="Linux" and platform.machine()=="x86_64",
             "BLOCKED standard hosted Linux x64 required")
@@ -41,10 +82,15 @@ def host():
         fd=os.open("/dev/kvm",os.O_RDWR|os.O_CLOEXEC)
         try:version=fcntl.ioctl(fd,0xAE00,0) # KVM_GET_API_VERSION
         finally:os.close(fd)
+    except PermissionError:
+        print("Existing KVM open denied; attempting same-UID group-only child once",flush=True)
+        group=kvm_group_admission()
     except OSError as err:
         raise ValueError("BLOCKED existing /dev/kvm unavailable to runner: "+type(err).__name__) from None
-    require(version==12,"BLOCKED unexpected KVM API")
-    print("PASS existing KVM API12 accessible, no permission change",flush=True)
+    else:
+        require(version==12,"BLOCKED unexpected KVM API")
+        print("PASS existing KVM API12 accessible, no permission change",flush=True)
+        group=None
     gradle=shutil.which("gradle")
     require(gradle is not None,"BLOCKED preinstalled Gradle unavailable")
     # Private home/cache even for the version query.
@@ -64,7 +110,7 @@ def host():
     require(re.search(r"(?m)^AndroidVersion.ApiLevel\s*=\s*36\s*$",(sdk/"platforms/android-36/source.properties").read_text()),
             "BLOCKED platform API36 pin mismatch")
     print("PASS existing SDK API36/build-tools36.0.0; private copy only",flush=True)
-    return sdk,Path(gradle)
+    return sdk,Path(gradle),group
 
 
 def metadata(url):
