@@ -178,6 +178,7 @@ internal object WindowsAdmission {
             val kernelHandle=ptr("GetModuleHandleW",w("kernel32.dll"))
             require(valid(kernelHandle) && same(modulePath(kernelHandle),"$system\\kernel32.dll")) { "system bootstrap module mismatch" }
             require(proc(kernelHandle,"GetSystemDirectoryW").address()==kernel.findOrThrow("GetSystemDirectoryW").address())
+            println("Windows FFM system bootstrap verified")
             val advapi=ptr("LoadLibraryExW",w("$system\\advapi32.dll"),NULL,SYSTEM32)
             require(valid(advapi) && same(modulePath(advapi),"$system\\advapi32.dll"))
             try {
@@ -190,6 +191,7 @@ internal object WindowsAdmission {
                 val fs=allocate(64,2)
                 require(int("GetVolumeInformationW",w(volume),NULL,0,NULL,NULL,NULL,fs,32)!=0 &&
                     fs.getString(0,Charsets.UTF_16LE).equals("NTFS",true)) { "not NTFS" }
+                println("Windows FFM fixed NTFS verified")
                 val held=mutableListOf<MemorySegment>()
                 var directory:Path?=null
                 var file:Path?=null
@@ -200,6 +202,7 @@ internal object WindowsAdmission {
                     var current=root.root
                     held+=hold(current,true,sec,false)
                     for(part in root) {current=current.resolve(part);held+=hold(current,true,sec,false)}
+                    println("Windows FFM ancestor handles and ACL verified")
                     val child=root.resolve("tinyasr-ffm-"+java.util.UUID.randomUUID())
                     sec.createDirectory(child)
                     directory=child
@@ -227,6 +230,7 @@ internal object WindowsAdmission {
                     require(offset in 64..bytes.size-26 && pe.getInt(offset)==0x4550 &&
                         pe.getShort(offset+4).toInt()==0x8664 && pe.getShort(offset+22).toInt() and 0x2000!=0 &&
                         pe.getShort(offset+24).toInt()==0x20b) {"DLL architecture mismatch"}
+                    println("Windows FFM private file digest and PE verified")
                     // No already-loaded TinyASR module with this basename.
                     require(!valid(ptr("GetModuleHandleW",w("tinyasr-jni.dll")))) { "unexpected preloaded runtime" }
                     // Existing process/JDK native state is trusted, but ordinary
@@ -245,8 +249,11 @@ internal object WindowsAdmission {
                     require(same(modulePath(handle),dll.toString())) {"unexpected DLL module path"}
                     // JNI registration of the already-loaded exact module;
                     // no second on-disk dependency search is needed.
-                    System.load(dll.toString())
-                    check(JniBindings.version()==10) {"unexpected ABI"}
+                    try {
+                        System.load(dll.toString())
+                        check(JniBindings.version()==10) {"unexpected ABI"}
+                        println("Windows FFM restricted load and ABI verified")
+                    } finally { int("FreeLibrary",handle) }
                 } finally {
                     try {
                         fileHold?.let(::close)

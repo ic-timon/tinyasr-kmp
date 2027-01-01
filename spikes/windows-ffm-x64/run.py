@@ -40,7 +40,7 @@ def main():
     env["KOTLIN_CLI_JAVA_OPTIONS"]=f"-Duser.home={home.as_posix()} -Dmaven.repo.local={(work/'maven').as_posix()}"
     version=shared.run(Path(env["JAVA_HOME"])/"bin/java.exe","-version",capture=True)
     print(version,flush=True)
-    b.require('version "25.0.5"' in version and "100000002" in version,"preinstalled pinned JDK25 unavailable")
+    b.require('version "25.0.5.1"' in version and "Temurin-25.0.5.1+2" in version,"preinstalled pinned JDK25 unavailable")
     shared.run(sys.executable,ROOT/"scripts/verify-toolchain-lock.py",env=env)
     checkout=work/"source";ci.fetch_source(checkout)
     lib,digest,key=windows.build_native(work,checkout)
