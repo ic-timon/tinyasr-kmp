@@ -77,26 +77,31 @@ def unzip(p,dest,max_expanded):
     b.require(len(children)==1 and children[0].is_dir() and not children[0].is_symlink(),"unexpected official package layout")
     return children[0]
 
-def install_sdk(work,existing,records,gradle,gradle_record):
-    sdk=work/"sdk";sdk.mkdir()
-    for part in ("platforms/android-36","build-tools/36.0.0","platform-tools","licenses"):
+def sdk_copy(sdk,existing,parts):
+    for part in parts:
         src=existing/part
         b.require(src.is_dir(),"existing SDK view part missing")
         target=sdk/part;target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copytree(src,target)
-    for index,record in enumerate(records):
-        p=download(work,record,{"dl.google.com"})
-        top=unzip(p,work/("extract-"+str(index)),6*1024**3)
-        relative=("ndk/28.2.13676358","emulator","system-images/android-36/default/x86_64")[index]
-        dest=sdk/relative;dest.parent.mkdir(parents=True,exist_ok=True);top.rename(dest)
-        props=(dest/"source.properties").read_text()
-        expected=("28.2.13676358","37.3.10","2")[index]
-        b.require(re.search(r"(?m)^Pkg.Revision\s*=\s*"+re.escape(expected)+r"\s*$",props),"extracted SDK revision differs")
+
+
+def install_package(work,sdk,index,record):
+    p=download(work,record,{"dl.google.com"})
+    top=unzip(p,work/("extract-"+str(index)),6*1024**3)
+    relative=("ndk/28.2.13676358","emulator","system-images/android-36/default/x86_64")[index]
+    dest=sdk/relative;dest.parent.mkdir(parents=True,exist_ok=True)
+    top.rename(dest)
+    props=(dest/"source.properties").read_text()
+    expected=("28.2.13676358","37.3.10","2")[index]
+    b.require(re.search(r"(?m)^Pkg.Revision\s*=\s*"+re.escape(expected)+r"\s*$",props),"extracted SDK revision differs")
+
+
+def install_gradle(work,gradle,record):
     if gradle is None:
-        p=download(work,gradle_record,gradle_record["hosts"])
+        p=download(work,record,record["hosts"])
         gradle=unzip(p,work/"gradle-tool",1024**3)/"bin/gradle"
     b.require(gradle.is_file(),"Gradle executable missing")
-    return sdk,gradle
+    return gradle
 
 def rust_tools(work,record):
     rustup=shutil.which("rustup")
@@ -294,15 +299,30 @@ def main():
         records=pre.checked_packages();rmeta=pre.rust_target_metadata()
         ci.require_clean_checkout();env=ci.env_for(work,"android-x64-development")
         ci.preflight("common-jvm",env)
-        sdk,gradle=install_sdk(work,existing,records,gradle,gmeta);rust=rust_tools(work,rmeta)
+        sdk=work/"sdk";sdk.mkdir()
+        # Emulator executable gate first: only the exact 350MB emulator
+        # archive. No image, NDK, Gradle, Rust or model data until it runs.
+        install_package(work,sdk,1,records[1])
+        from emulator_deps import version_gate
+        dirs=version_gate(work,sdk)
+        sdk_copy(sdk,existing,("platform-tools",))
+        install_package(work,sdk,2,records[2])
         env.update(ANDROID_HOME=str(sdk),ANDROID_SDK_ROOT=str(sdk),ANDROID_USER_HOME=str(work/"android-user"),
                    ANDROID_AVD_HOME=str(work/"avd"),ANDROID_EMULATOR_HOME=str(work/"android-user"))
         for name in ("android-user","avd"): (work/name).mkdir(mode=0o700)
-        lib,package=native(work,sdk,rust)
-        core,pcm,repo=stage_sdk(work,env,lib,package)
-        apk=build_apk(work,env,sdk,gradle,core,pcm,repo)
+        def build_after_guest_boot():
+            # Only reached after actual owned guest architecture/API/page
+            # and boot/readiness check; no expensive build tooling first.
+            sdk_copy(sdk,existing,("platforms/android-36","build-tools/36.0.0","licenses"))
+            install_package(work,sdk,0,records[0])
+            pinned_gradle=install_gradle(work,gradle,gmeta)
+            rust=rust_tools(work,rmeta)
+            lib,package=native(work,sdk,rust)
+            core,pcm,repo=stage_sdk(work,env,lib,package)
+            return build_apk(work,env,sdk,pinned_gradle,core,pcm,repo)
         from emulator import runtime
-        runtime(work,sdk,apk)
+        runtime(work,sdk,build_after_guest_boot,dirs)
+
 
 if __name__=="__main__":
     def interrupted(_signum,_frame):raise KeyboardInterrupt("runner interrupted")
