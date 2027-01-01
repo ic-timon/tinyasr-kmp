@@ -46,7 +46,9 @@ corrected run preserved expect/actual and succeeded end-to-end.
   - VAD: 4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13
     / f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31
   - Fixture preparer verified committed licensed PCM pins; only English
-    recognition executed, no transcript reported.
+    recognition executed, no transcript reported. English f32le PCM
+    120,640 frames / 482,560 bytes, SHA256
+    06cc04ae48489b7b21000a2c3bfb6f21d687757791824dd16a5288998aaeed3f.
 - Actual ordinary packaged JNI loader, ABI10, FILE and LIVE both speech
   with nonempty timed units, scoped close, reject task after close:
   `PASS Linux x64 ordinary ABI10 FILE LIVE CLOSE`.
