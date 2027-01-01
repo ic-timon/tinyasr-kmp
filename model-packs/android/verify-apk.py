@@ -9,13 +9,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "model-packs/jvm"))
-from packs import OPTIONAL_PINS, pinned, hash_stream
+from packs import OPTIONAL_PINS, pinned, hash_stream, selection
 
 
-def verify(core, apk, paragraph=False, consumer_symbol=b"Lspike/models/UsageKt;"):
+def verify(core, apk, paragraph=False, consumer_symbol=b"Lspike/models/UsageKt;", requested=None):
     subprocess.run([sys.executable, str(ROOT / "spikes/g2-05-android-consumer/verify-apk.py"),
                     str(core), str(apk)], check=True)
-    selected = ("common", "latin", "mandarin") + (("paragraph",) if paragraph else ())
+    names = ["latin", "mandarin"] if requested is None else list(requested)
+    if paragraph:
+        names.append("paragraph")
+    selected = selection(names)
     expected = {f"assets/tinyasr-models/{name}/{file}.pack": pinned(file)[0]
                 for name in selected for file in OPTIONAL_PINS[name][2]}
     licenses = {
@@ -53,15 +56,14 @@ def verify(core, apk, paragraph=False, consumer_symbol=b"Lspike/models/UsageKt;"
                 raise ValueError("APK asset pin differs")
             print(name, actual)
         dex = [archive.read(name) for name in names if name.endswith(".dex")]
-        for symbol in (b"Ltop/aporia/tinyasr/packs/AndroidModelPacks;", b"Ltop/aporia/tinyasr/packs/LatinPackKt;",
-                       b"Ltop/aporia/tinyasr/packs/MandarinPackKt;", b"Ltop/aporia/tinyasr/packs/CommonPackKt;",
+        for symbol in (b"Ltop/aporia/tinyasr/packs/AndroidModelPacks;",
                        b"Ltop/aporia/tinyasr/ModelSet;", consumer_symbol):
             if not any(symbol in body for body in dex):
                 raise ValueError(f"missing Android binding symbol {symbol}")
-        if any(b"Ltop/aporia/tinyasr/packs/ParagraphPackKt;" in body for body in dex) != paragraph:
-            raise ValueError("unexpected optional paragraph binding")
-        if any(b"Ltop/aporia/tinyasr/packs/CantonesePackKt;" in body for body in dex):
-            raise ValueError("unselected Cantonese binding")
+        for name,(symbol,_,_) in OPTIONAL_PINS.items():
+            marker=f"Ltop/aporia/tinyasr/packs/{symbol}Kt;".encode()
+            if any(marker in body for body in dex) != (name in selected):
+                raise ValueError(f"unexpected Android binding selection {name}")
     print("PASS exact selected assets + licenses, common once, ordinary core/pack bindings")
 
 
@@ -70,5 +72,6 @@ if __name__ == "__main__":
     parser.add_argument("core", type=Path)
     parser.add_argument("apk", type=Path)
     parser.add_argument("--paragraph", action="store_true")
+    parser.add_argument("--pack", action="append", choices=OPTIONAL_PINS)
     args = parser.parse_args()
-    verify(args.core, args.apk, args.paragraph)
+    verify(args.core, args.apk, args.paragraph, requested=args.pack)
