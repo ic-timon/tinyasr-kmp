@@ -28,7 +28,7 @@ static void pthread_mutex_destroy(pthread_mutex_t *m) { (void)m; }
 /* Internal, provisional resource ceilings, not public API or ASR policy. */
 enum { MODEL = 1, FILE_MODE = 2, LIVE_MODE = 3, LID = 4 };
 enum { MAX_HANDLES = 4096, MAX_PUSH = 16000, MAX_LID_FRAMES = 480000,
-       MAX_PATH = 4096, MAX_CODE = 128, MAX_CANDIDATES = 4096,
+       MAX_MODEL_PATH = 4096, MAX_CODE = 128, MAX_CANDIDATES = 4096,
        MAX_MODEL_BYTES = 32 * 1024 * 1024, MAX_PACKET_BYTES = 4 * 1024 * 1024,
        MAX_BEAM = 64, MAX_CONTEXT = 4096 };
 
@@ -198,9 +198,9 @@ JNIEXPORT jint JNICALL JNI_METHOD(version)(JNIEnv *env, jobject self) {
 }
 JNIEXPORT jlong JNICALL JNI_METHOD(openModel)(JNIEnv *env, jobject self, jbyteArray asr, jbyteArray vad, jbyteArray para) {
     (void)self;
-    char *a = text(env, asr, MAX_PATH, false); if (a == NULL) return 0;
-    char *v = text(env, vad, MAX_PATH, false); if (v == NULL) { free(a); return 0; }
-    char *p = para != NULL ? text(env, para, MAX_PATH, false) : NULL;
+    char *a = text(env, asr, MAX_MODEL_PATH, false); if (a == NULL) return 0;
+    char *v = text(env, vad, MAX_MODEL_PATH, false); if (v == NULL) { free(a); return 0; }
+    char *p = para != NULL ? text(env, para, MAX_MODEL_PATH, false) : NULL;
     if (para != NULL && p == NULL) { free(a); free(v); return 0; }
     char err[512] = {0};
     tinyasr_models *model = tinyasr_load_file(a, v, err, sizeof(err));
