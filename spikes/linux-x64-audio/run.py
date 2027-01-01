@@ -38,6 +38,22 @@ def bounded_fetch(url,limit):
         b.require(f.geturl()==url and 0<len(data)<=limit,"official metadata/asset bound")
     return data
 
+def decode_index(packed,limit=64*1024*1024):
+    # Ubuntu's signed Packages.xz can include a second empty XZ stream.
+    # Bound aggregate output and stream count, reject truncation/trailing junk.
+    out=bytearray()
+    streams=0
+    while packed:
+        streams+=1
+        b.require(streams<=16,"too many signed index streams")
+        decoder=lzma.LZMADecompressor(format=lzma.FORMAT_XZ)
+        chunk=decoder.decompress(packed,max_length=limit-len(out)+1)
+        b.require(decoder.eof and len(chunk)<=limit-len(out),"index expansion bound")
+        out.extend(chunk)
+        packed=decoder.unused_data
+    b.require(streams>0,"empty signed index")
+    return bytes(out)
+
 def signed_index(work,suite,component):
     release=work/(suite+".InRelease")
     clear=work/(suite+".Release")
@@ -54,8 +70,7 @@ def signed_index(work,suite,component):
     b.require(re.fullmatch(r"[0-9a-f]{64}",sha) and 0<size<=5*1024*1024,"index bound")
     packed=bounded_fetch(UBUNTU+"dists/"+suite+"/"+component+"/binary-amd64/by-hash/SHA256/"+sha,size)
     b.require(len(packed)==size and hashlib.sha256(packed).hexdigest()==sha,"signed index mismatch")
-    decoder=lzma.LZMADecompressor();decoded=decoder.decompress(packed,max_length=64*1024*1024+1)
-    b.require(decoder.eof and not decoder.unused_data and len(decoded)<=64*1024*1024,"index expansion bound")
+    decoded=decode_index(packed)
     records={}
     for stanza in decoded.decode().split("\n\n"):
         if stanza.startswith("Package: "):
