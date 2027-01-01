@@ -4,6 +4,8 @@ import contextlib
 import fcntl
 import grp
 import json
+import hashlib
+import tomllib
 import os
 import platform
 import re
@@ -26,6 +28,11 @@ PACKAGES=(
     ("system-images;android-36;default;x86_64",(2,),IMAGE,BASE+"sys-img/android/","x86_64-36_r02.zip",844217077,"829c076e8ff448a336097ae25a355b495ba36e2c"),
 )
 TOTAL=sum(p[-2] for p in PACKAGES)
+GRADLE_URL="https://services.gradle.org/distributions/gradle-9.8.0-bin.zip"
+GRADLE_SHA="bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c"
+GRADLE_SIZE=151611662
+RUST_CHANNEL="https://static.rust-lang.org/dist/2026-08-20/channel-rust-1.98.0.toml"
+RUST_TARGET="x86_64-linux-android"
 MIN_FREE=12*1024**3
 
 
@@ -156,7 +163,7 @@ def host():
     output=subprocess.check_output([gradle,"--version"],env=env,text=True,stderr=subprocess.STDOUT)
     versions=re.findall(r"(?m)^Gradle ([^\s]+)$",output)
     print("Installed Gradle",versions,flush=True)
-    require(versions==["9.8.0"],"BLOCKED exact preinstalled Gradle 9.8.0 unavailable; no new toolchain acquisition")
+    gradle = Path(gradle) if versions==["9.8.0"] else None
     sdk=Path(os.environ["ANDROID_HOME"]).resolve(strict=True)
     for path in (sdk/"platforms/android-36/android.jar",sdk/"build-tools/36.0.0/aapt2",
                  sdk/"build-tools/36.0.0/zipalign",sdk/"build-tools/36.0.0/apksigner",sdk/"platform-tools/adb"):
@@ -166,7 +173,7 @@ def host():
     require(re.search(r"(?m)^AndroidVersion.ApiLevel\s*=\s*36\s*$",(sdk/"platforms/android-36/source.properties").read_text()),
             "BLOCKED platform API36 pin mismatch")
     print("PASS existing SDK API36/build-tools36.0.0; private copy only",flush=True)
-    return sdk,Path(gradle)
+    return sdk,gradle
 
 
 def metadata(url):
@@ -212,6 +219,52 @@ def checked_packages():
     return result
 
 
+def official_url(url,hosts):
+    from urllib.parse import urlsplit
+    parsed=urlsplit(url)
+    return parsed.scheme=="https" and parsed.hostname in hosts and parsed.username is None and parsed.password is None
+
+
+def gradle_metadata():
+    hosts={"services.gradle.org","downloads.gradle.org","github.com","release-assets.githubusercontent.com"}
+    with urllib.request.urlopen(GRADLE_URL+".sha256",timeout=30) as response:
+        require(official_url(response.geturl(),hosts),"unexpected Gradle checksum origin")
+        require(response.read(128).decode("ascii").strip()==GRADLE_SHA,"official Gradle SHA256 differs")
+    with urllib.request.urlopen(urllib.request.Request(GRADLE_URL,method="HEAD"),timeout=60) as response:
+        require(official_url(response.geturl(),hosts),"unexpected Gradle origin")
+        require(response.headers.get("Content-Length")==str(GRADLE_SIZE),"official Gradle size differs")
+    print("PASS official Gradle9.8.0 metadata",GRADLE_SIZE,GRADLE_SHA,flush=True)
+    return {"url":GRADLE_URL,"size":GRADLE_SIZE,"sha256":GRADLE_SHA,"hosts":hosts}
+
+
+def rust_target_metadata():
+    host={"static.rust-lang.org"}
+    with urllib.request.urlopen(RUST_CHANNEL,timeout=30) as response:
+        require(response.geturl()==RUST_CHANNEL,"Rust channel metadata redirect")
+        raw=response.read(2*1024*1024+1)
+    require(len(raw)<=2*1024*1024,"oversized Rust channel manifest")
+    with urllib.request.urlopen(RUST_CHANNEL+".sha256",timeout=30) as response:
+        require(official_url(response.geturl(),host),"Rust manifest checksum origin differs")
+        digest=response.read(256).decode("ascii").split()[0]
+    require(hashlib.sha256(raw).hexdigest()==digest,"official Rust manifest checksum differs")
+    data=tomllib.loads(raw.decode())
+    require(data["pkg"]["rust"]["version"].startswith("1.98.0 "),"Rust channel version differs")
+    record=data["pkg"]["rust-std"]["target"][RUST_TARGET]
+    url=record["xz_url"];sha=record["xz_hash"]
+    require(record["available"] and official_url(url,host) and
+            url.endswith("/rust-std-1.98.0-"+RUST_TARGET+".tar.xz") and
+            re.fullmatch(r"[0-9a-f]{64}",sha),"Rust exact target identity differs")
+    with urllib.request.urlopen(url+".sha256",timeout=30) as response:
+        require(official_url(response.geturl(),host) and response.read(256).decode("ascii").split()[0]==sha,
+                "Rust target checksum differs")
+    with urllib.request.urlopen(urllib.request.Request(url,method="HEAD"),timeout=45) as response:
+        require(official_url(response.geturl(),host),"Rust target origin differs")
+        size=int(response.headers["Content-Length"])
+    require(0<size<=50_000_000,"Rust target component exceeds approved ordinary bound")
+    print("PASS fixed Rust target metadata",RUST_TARGET,size,sha,flush=True)
+    return {"url":url,"size":size,"sha256":sha,"hosts":host}
+
+
 if __name__=="__main__":
     if sys.argv[1:]==["--restore-acl"]:
         restore_acl()
@@ -226,6 +279,7 @@ if __name__=="__main__":
         runner_root()
         require(shutil.disk_usage(runner_root()).free>=MIN_FREE,"BLOCKED insufficient scratch disk")
         with kvm_access():
-            host()
+            _,gradle=host()
+            if gradle is None:gradle_metadata()
             checked_packages()
-
+            rust_target_metadata()

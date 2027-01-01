@@ -15,7 +15,7 @@ jobs:
       ((github.event_name == 'push' && github.ref == 'refs/heads/spike/android-x64-hosted-sdk') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -31,8 +31,8 @@ jobs:
           check-latest: false
           overwrite-settings: false
           settings-path: ${{ runner.temp }}/tinyasr-settings
-      - name: Pre-acquisition KVM, space and exact tool/official metadata admission
-        run: python3 spikes/android-x64-hosted-sdk/preflight.py
+      - name: Actual isolated x64 Android native build and ordinary SDK runtime
+        run: python3 spikes/android-x64-hosted-sdk/run.py
       - name: Restore only exact original KVM ACL if temporary access attempted
         if: always()
         run: python3 spikes/android-x64-hosted-sdk/preflight.py --restore-acl
