@@ -7,7 +7,7 @@ sys.dont_write_bytecode=True
 sys.path.insert(0,str(ROOT/"model-packs/jvm"))
 from packs import outside_checkout
 
-def prepare(out):
+def prepare(out, publication_shape=False):
     outside_checkout(out)
     if not out.resolve().is_relative_to(pathlib.Path("/tmp").resolve()):raise ValueError("private scratch required")
     if subprocess.check_output(["git","status","--porcelain"],cwd=ROOT):raise ValueError("clean committed source required")
@@ -17,6 +17,20 @@ def prepare(out):
     p=out/"project.yaml";p.write_text(p.read_text().replace("  - tinyasr-audio\n",""))
     p=out/"tinyasr-kmp/module.yaml"
     s=p.read_text().replace("[jvm, android, macosArm64, iosArm64, iosSimulatorArm64, wasmJs]","[jvm, macosArm64]").replace("aliases:\n  jni: [jvm, android]\n  appleNative: [macosArm64, iosArm64, iosSimulatorArm64]\n","").replace("dependencies:\n","repositories:\n  - url: mavenLocal\n    publish: true\ndependencies:\n",1).replace("enabled: false","enabled: true\n    group: top.aporia.tinyasr\n    version: 0.1.0-alpha.1")
+    if publication_shape:
+        s=s.replace("    pom:\n","""    publishSources: true
+    signArtifacts: false
+    pom:
+      name: TinyASR KMP
+      description: Kotlin Multiplatform SDK for offline TinyASR speech recognition.
+      url: https://github.com/ic-timon/tinyasr-kmp
+      developers:
+        - id: ic-timon
+          name: ic-timon
+          url: https://github.com/ic-timon
+      scm:
+        url: https://github.com/ic-timon/tinyasr-kmp
+""")
     p.write_text(s)
     root=p.parent
     for old,new in (("src@jni","src@jvm"),("src@appleNative","src@macosArm64")):
@@ -37,4 +51,5 @@ def prepare(out):
         modifier: "@macosArm64"
 """)
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=pathlib.Path);prepare(p.parse_args().output)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=pathlib.Path);p.add_argument("--publication-shape",action="store_true")
+    a=p.parse_args();prepare(a.output,a.publication_shape)
