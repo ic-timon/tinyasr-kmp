@@ -23,10 +23,62 @@ def verify_sources(path,source,platform):
               for prefix,fragment in fragments.items() for f in (source/fragment).rglob("*.kt")}
     require(bool(expected),"missing projection source files")
     with zipfile.ZipFile(path) as z:
-        names=[name for name in z.namelist() if not name.endswith("/") and name!="META-INF/MANIFEST.MF"]
-        require(len(names)==len(set(names)) and set(names)==expected.keys(),"unexpected source JAR entries")
+        entries=z.infolist()
+        require(len(entries)==len({entry.filename for entry in entries}),"duplicate source JAR entry")
+        dirs={"/".join(name.split("/")[:index])+"/" for name in expected
+              for index in range(1,len(name.split("/")))}|{"META-INF/"}
+        names=[]
+        for entry in entries:
+            name=entry.filename
+            if entry.is_dir():
+                require(name in dirs and entry.file_size==0,"unexpected source JAR directory")
+            elif name=="META-INF/MANIFEST.MF":
+                require(entry.file_size==25 and z.read(entry)==b"Manifest-Version: 1.0\r\n\r\n",
+                        "unexpected source JAR manifest")
+            else:names.append(name)
+        require(set(names)==expected.keys(),"unexpected source JAR entries")
         require(all(z.read(name)==body for name,body in expected.items()),"source JAR bytes differ")
     return len(expected)
+
+def verify_publication_variants(group):
+    # Match the exact actual Toolchain 0.15.0 shape; a valid digest alone
+    # does not prove that a runtime or source classifier is correctly bound.
+    metadata={}
+    for module in NAMES:
+        stem=module+"-"+V
+        rows=json.loads((group/module/V/(stem+".module")).read_text())["variants"]
+        require(len(rows)==len({row["name"] for row in rows}),"duplicate publication variant")
+        metadata[module]={row["name"]:row for row in rows}
+    def attrs(platform,usage,doc=False):
+        row={"org.gradle.category":"documentation" if doc else "library",
+             "org.gradle.jvm.environment":"standard-jvm" if platform=="jvm" else "non-jvm",
+             "org.jetbrains.kotlin.platform.type":platform,"org.gradle.usage":usage}
+        if doc:row.update({"org.gradle.dependency.bundling":"external","org.gradle.docstype":"sources"})
+        if platform=="jvm":row["org.gradle.libraryelements"]="jar"
+        if platform=="native":
+            row["org.jetbrains.kotlin.native.target"]="macos_arm64"
+            if not doc:row["artifactType"]="org.jetbrains.kotlin.klib"
+        return row
+    bindings={
+        "metadataApiElements":(BASE,attrs("common","kotlin-metadata"),[".jar"]),
+        "metadataSourcesElements":(BASE,attrs("common","kotlin-runtime",True),["-sources.jar"]),
+        "jvmApiElements-published":(NAMES[1],attrs("jvm","java-api"),[".jar"]),
+        "jvmRuntimeElements-published":(NAMES[1],attrs("jvm","java-runtime"),[".jar"]),
+        "jvmSourcesElements-published":(NAMES[1],attrs("jvm","java-runtime",True),["-sources.jar"]),
+        "macosArm64ApiElements-published":(NAMES[2],attrs("native","kotlin-api"),[".klib","-cinterop-tinyasr.klib"]),
+        "macosArm64SourcesElements-published":(NAMES[2],attrs("native","kotlin-runtime",True),["-sources.jar"]),
+    }
+    for name,(module,attributes,suffixes) in bindings.items():
+        concrete=metadata[module].get(name)
+        require(concrete is not None and concrete.get("attributes")==attributes and
+                "available-at" not in concrete,"wrong concrete variant attributes or target")
+        names=[row["url"] for row in concrete.get("files",[])]
+        require(sorted(names)==sorted(module+"-"+V+suffix for suffix in suffixes),"wrong variant classifier binding")
+        if module!=BASE:
+            redirect=metadata[BASE].get(name)
+            require(redirect is not None and redirect.get("attributes")==attributes and not redirect.get("files") and
+                    redirect.get("available-at")=={"group":GROUP,"module":module,"version":V,
+                        "url":f"../../{module}/{V}/{module}-{V}.module"},"wrong source/runtime redirect identity")
 
 def verify(repo,build,out,publication_source=None):
     group=repo/"top/aporia/tinyasr"
@@ -34,6 +86,7 @@ def verify(repo,build,out,publication_source=None):
     expected_variants=({"metadataApiElements","jvmApiElements-published","jvmRuntimeElements-published","macosArm64ApiElements-published"},{"jvmApiElements-published","jvmRuntimeElements-published"},{"macosArm64ApiElements-published"})
     expected_files=[{BASE+"-"+V+".jar"},{NAMES[1]+"-"+V+".jar"},{NAMES[2]+"-"+V+".klib",NAMES[2]+"-"+V+"-cinterop-tinyasr.klib"}]
     if publication_source is not None:
+        verify_publication_variants(group)
         extra_variants=({"metadataSourcesElements","jvmSourcesElements-published","macosArm64SourcesElements-published"},
                         {"jvmSourcesElements-published"},{"macosArm64SourcesElements-published"})
         for index,(variants,files) in enumerate(zip(expected_variants,expected_files)):

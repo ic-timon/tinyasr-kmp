@@ -347,8 +347,14 @@ unchanged; JNI library remained 4ca697cf… with 12 expected exports.
 Historical artifacts/receipts remain unchanged; the new local
 inventory SHA256 is
 `0c5a28aeaf11cfb5fc738fadb63194586c86880045268d6c7651b4be8f7365da`.
-A model-free source classifier altered/extra-content negative test
-passed. No new runtime behavior or ordinary dependency changes in
+A model-free source classifier altered/extra-content, noncanonical
+manifest, unexpected/nonempty directories and duplicate entry
+negative test passed. A scratch copy of actual publication GMM with
+JVM runtime/source file references exchanged (valid original file
+digests) failed exact variant classifier binding; original
+publication still passed with identical inventory SHA256. Each GMM
+variant now binds exact classifier payload/attributes and matching
+root redirect. No new runtime behavior or ordinary dependency changes in
 this projection; prior actual runtime evidence is #133, not a
 new inference run.
 
