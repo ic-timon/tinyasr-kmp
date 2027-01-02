@@ -301,3 +301,61 @@ Toolchain integration must pass these build-only flags separately
 verify the real published outputs. Until then, local consumer relocation
 is proven, but path-free publication and producer reproducibility are
 still explicit release gates. No release or publication authorized.
+
+## Unsigned publication metadata/source-classifier shape (offline)
+
+On main `fee47bb09d1a04988b8a3042290bccd8e59c7c5a`, checked the
+actual pinned Kotlin Toolchain 0.15.0 `schema-jvm.jar` generated
+declarations via JDK21 javap. PublishingSettings supports
+`publishSources`, `signArtifacts`, `checksums` and custom POM;
+PomSettings supports description, name, URL, developers, license and
+SCM. There is no documentation generation setting in that schema.
+The existing #133 local historical POMs had identity and Apache
+license but no description/project URL/developer/SCM information; no
+sources JARs. Root had no Javadoc; both leaf 420-byte Javadoc JARs
+had a manifest and README explicitly stating docs are unavailable.
+
+Use the same existing locked offline producer commands above, but
+pass `--publication-shape` to prepare.py; this opts the **private
+projection only** into actual Toolchain source classifiers and POM
+metadata, with signing explicitly disabled. Never use a public
+repository destination. Use `--publication-source "$SCRATCH/producer"`
+on verify.py in addition to its existing three arguments. This
+checks each source classifier byte-for-byte against the exact
+projection source fragments, validates POM fields and GMM source
+variants, preserves existing ABI10/native archive verification and
+emits separate SHA256SUMS and inventory. It does not add remote
+checksum sidecars or sign artifacts.
+
+Actual isolated network-denied Mac ARM64 Toolchain 0.15.0/Kotlin
+2.5.0 publish mavenLocal succeeded against a fresh private repo:
+16 artifact/metadata files, 3 modules, 3 generated source JARs,
+all POMs contain the project name, description, repository URL,
+Apache license, public GitHub handle/profile URL (no personal email),
+and SCM. Dependency XML is unchanged compared with #133. Actual
+source classifier verification:
+
+| Module | Kotlin files | Bytes | SHA256 |
+|---|---:|---:|---|
+| root common metadata | 19 | 47012 | e4f81fd18d8132afe2eb3e2c1efda586f0921e7e4d7b26e2ebc99844284117a1 |
+| JVM | 27 | 59912 | 7c7e6a3518f250078737229707bf4c09ed441444dd14ac19105dc41b57515203 |
+| macOS ARM64 | 24 | 56110 | 5c6e60eab688b15dc647396dd48692976dcd1e33653d9ce7487ae2855be02437 |
+
+All exact source contents matched; no model/audio payload. Existing
+strict Mac archive key 4983302686… and archive SHA256 bcff676b… were
+unchanged; JNI library remained 4ca697cf… with 12 expected exports.
+Historical artifacts/receipts remain unchanged; the new local
+inventory SHA256 is
+`0c5a28aeaf11cfb5fc738fadb63194586c86880045268d6c7651b4be8f7365da`.
+A model-free source classifier altered/extra-content negative test
+passed. No new runtime behavior or ordinary dependency changes in
+this projection; prior actual runtime evidence is #133, not a
+new inference run.
+
+Toolchain still emits the two explicit leaf documentation
+placeholders, no root Javadoc. Native platform KLIB is distinct
+from the JVM JAR. No generated API docs, signed bundle, Central
+validation or formal admission is claimed. The root artifact and
+leaf docs policy, remote checksum/signature validation and all
+scope/provenance/release gates remain separate. No new tools,
+downloads, credentials, public upload, or signing.
