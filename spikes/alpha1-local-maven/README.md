@@ -365,3 +365,50 @@ validation or formal admission is claimed. The root artifact and
 leaf docs policy, remote checksum/signature validation and all
 scope/provenance/release gates remain separate. No new tools,
 downloads, credentials, public upload, or signing.
+
+## Local unsigned checksum/documentation shape (exact #147 input)
+
+The [official Central requirements](https://central.sonatype.org/publish/requirements/#supply-javadoc-and-sources)
+permit explicitly labeled README documentation placeholders and require
+MD5/SHA1 checksum sidecars. This local helper adds only the missing
+root JAR documentation pointer (not generated Javadoc) and checksum
+sidecars; the two Toolchain-generated leaf placeholders and Native
+KLIBs remain byte-identical. The root pointer explains the core-only
+public API, offline verified model catalog and links to the public
+project README. No GMM/POM/runtime bytes are rewritten.
+
+Use the exact independently reviewed #147 private local artifacts and
+evidence (inventory SHA256
+`0c5a28aeaf11cfb5fc738fadb63194586c86880045268d6c7651b4be8f7365da`).
+
+```sh
+scratch=$(mktemp -d /private/tmp/tinyasr-unsigned-shape.XXXXXX)
+python3 spikes/alpha1-local-maven/unsigned_bundle.py \
+  --repo "$EXACT_147_PRIVATE_REPO" --evidence "$EXACT_147_EVIDENCE" \
+  --output "$scratch/bundle"
+```
+
+Checks exact receipt, every file/notice and input SHA256SUMS,
+refuses extra/missing artifacts, verifies the generated classifier is
+not already referenced by GMM, and creates a new exclusive private
+container before copying and validating. A single rename exposes
+`bundle/complete/repo` and separate notices/unsigned.json, no overwrite
+of existing output. As with the existing offline handoff, this assumes
+stable caller-owned private scratch, not an adversarial concurrent writer.
+
+Actual command passed on Mac ARM64: 17 original/generated artifact and
+metadata files (16 exact original, one new root documentation JAR),
+34 required digest sidecars, four unchanged notices. New root
+documentation JAR 1094 bytes, SHA256
+`3b06d9597c913e222cfe66d464d72ef8998996f8dd505b26b9482036cb6a1725`.
+Unsigned receipt SHA256
+`3025072978204fc4947b1b1e39a00bdc40dc93de663718ed7a068acd22939782`.
+Independent recomputation checked all original bytes and all 34
+checksum values; no .asc files. Model-free deterministic/exclusive
+documentation JAR test passed; adding one unexpected file to a scratch
+copy of actual #147 input was rejected before generating output.
+No new SDK build/inference, dependency download, signing, credentials,
+namespace verification, upload, tag, or release. This does not prove
+Central would accept the metadata/Native packaging or the eventual
+signed bundle; original platform, trust, version and release gates
+remain open.
