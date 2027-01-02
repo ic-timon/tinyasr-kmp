@@ -33,6 +33,23 @@ class TestHandoff(unittest.TestCase):
         self.assertEqual(release_handoff(self.plan,self.manifest,self.files,existing,prior),prior)
         with self.assertRaisesRegex(ValueError,"requires prior"):release_handoff(self.plan,self.manifest,self.files,existing)
         with self.assertRaisesRegex(ValueError,"retry release identity"):release_handoff(self.plan,self.manifest,self.files,{**existing,"releaseId":124},prior)
+    def test_checkout_and_type_aliases(self):
+        (self.root/".git").mkdir()
+        with self.assertRaisesRegex(ValueError,"outside Git checkouts"):release_handoff(self.plan,self.manifest,self.files,self.release)
+        (self.root/".git").rmdir()
+        handoff=release_handoff(self.plan,self.manifest,self.files,self.release)
+        existing={**self.release,"result":"existing"}
+        with self.assertRaisesRegex(ValueError,"retry release identity"):release_handoff(
+            self.plan,self.manifest,self.files,existing,{**handoff,"synthetic":1})
+        upload={"handoff":{**handoff,"synthetic":1},"publishingType":"USER_MANAGED",
+                "deploymentId":"12345678-1234-1234-1234-123456789abc","result":"uploaded"}
+        status={"deploymentId":upload["deploymentId"],"deploymentState":"VALIDATED","errors":{}}
+        with self.assertRaisesRegex(ValueError,"upload identity"):central_handoff(handoff,upload,status)
+        upload["handoff"]=handoff
+        prior=central_handoff(handoff,upload,status)["binding"]
+        wrong=copy.deepcopy(prior);wrong["handoff"]["synthetic"]=1
+        with self.assertRaisesRegex(ValueError,"retry deployment identity"):central_handoff(handoff,{**upload,"result":"existing"},status,wrong)
+
     def test_release_mismatch(self):
         for key,value in (("tag","v0.0.1"),("resolvedCommit","b"*40),("draft",True),("assets",{})):
             with self.subTest(key=key),self.assertRaisesRegex(ValueError,"GitHub release identity differs"):

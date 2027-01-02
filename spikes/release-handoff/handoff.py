@@ -8,7 +8,7 @@ import sys
 
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"maven-handoff"))
-from assemble import hash_file,ordinary,private,read_json,require,scan
+from assemble import hash_file,ordinary,private,read_json,require,scan,outside_checkout
 
 REPO="ic-timon/tinyasr-kmp"
 MANIFEST_ASSET="release-manifest.json"
@@ -19,6 +19,12 @@ def shape(row,keys,label):
 def digest(value,n=64):
     require(isinstance(value,str) and re.fullmatch(f"[0-9a-f]{{{n}}}",value),"invalid digest")
     return value
+
+def exact_json(left,right):
+    # Python equality aliases true/1 and 1/1.0; opaque receipt identities
+    # must preserve their normalized JSON value types recursively.
+    return json.dumps(left,sort_keys=True,separators=(",",":"),allow_nan=False)==json.dumps(
+        right,sort_keys=True,separators=(",",":"),allow_nan=False)
 
 def identity(path):
     return {"sha256":hash_file(path),"size":path.stat().st_size}
@@ -43,7 +49,7 @@ def release_handoff(plan,manifest_path,root,release,prior=None):
     shape(manifest,"repository version tag commit files githubFiles centralBundle","manifest")
     fields=("repository","version","tag","commit")
     require(all(manifest[k]==plan[k] for k in fields),"manifest coordinate/commit differs")
-    root=private(root);files=manifest["files"]
+    root=private(root);outside_checkout(root);files=manifest["files"]
     require(isinstance(files,dict) and files and scan(root)==set(files),"missing or extra reviewed files")
     for name,expected in files.items():
         validate_file_identity(expected)
@@ -65,14 +71,14 @@ def release_handoff(plan,manifest_path,root,release,prior=None):
             release["repository"]==REPO and release["tag"]==plan["tag"] and
             release["resolvedCommit"]==plan["commit"] and release["draft"] is False and
             release["prerelease"] is plan["prerelease"] and release["synthetic"] is plan["synthetic"] and
-            release["assets"]==assets,"GitHub release identity differs")
+            exact_json(release["assets"],assets),"GitHub release identity differs")
     result={**{k:plan[k] for k in fields},"manifestSha256":plan["manifestSha256"],
             "releaseId":release["releaseId"],"prerelease":plan["prerelease"],"synthetic":plan["synthetic"],
             "centralBundle":files[central],"authorization":"none"}
     if prior is None:
         require(release["result"]=="created","existing release requires prior reviewed handoff")
     else:
-        require(release["result"]=="existing" and prior==result,"retry release identity differs")
+        require(release["result"]=="existing" and exact_json(prior,result),"retry release identity differs")
     return result
 
 def central_handoff(handoff,upload,status,prior=None):
@@ -81,7 +87,7 @@ def central_handoff(handoff,upload,status,prior=None):
     require(type(handoff["releaseId"]) is int and handoff["releaseId"]>0 and
             handoff["authorization"]=="none","unexpected handoff identity/authorization")
     shape(upload,"handoff publishingType deploymentId result","Central upload receipt")
-    require(upload["handoff"]==handoff and upload["publishingType"]=="USER_MANAGED" and
+    require(exact_json(upload["handoff"],handoff) and upload["publishingType"]=="USER_MANAGED" and
             upload["result"] in ("uploaded","existing"),"Central upload identity differs")
     deployment=upload["deploymentId"]
     require(isinstance(deployment,str) and re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",deployment),"invalid deployment ID")
@@ -89,7 +95,7 @@ def central_handoff(handoff,upload,status,prior=None):
     if prior is None:
         require(upload["result"]=="uploaded","existing deployment requires prior reviewed receipt")
     else:
-        require(upload["result"]=="existing" and prior==exact,"retry deployment identity differs")
+        require(upload["result"]=="existing" and exact_json(prior,exact),"retry deployment identity differs")
     shape(status,"deploymentId deploymentState errors","Central status receipt")
     require(status["deploymentId"]==deployment and status["errors"]=={},"Central status identity or errors")
     state=status["deploymentState"]

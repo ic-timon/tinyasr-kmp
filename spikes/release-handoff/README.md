@@ -94,12 +94,13 @@ to publish; even a PUBLISHED observation is not an authorization.
 
 ## Evidence and limitations
 
-Three focused synthetic test cases passed on the existing Mac:
+Four focused synthetic test cases passed on the existing Mac:
 actual local CLI entry for successful GitHub comparison and same-ID
 retry; mismatched tag, resolved commit, draft/asset and changed
 local bytes rejected; Central validation vs publication/pending
 and failed/error/mismatched status, wrong publishing mode and
-missing-prior retry rejected. No hosted run, actual remote release,
+missing-prior retry rejected; a synthetic Git checkout input and
+bool/int-alias substitutions in retry/upload receipts were rejected. No hosted run, actual remote release,
 namespace ownership verification, signing or deployment was done.
 Neither this draft nor #148 unsigned shape can independently
 satisfy #46. Existing exact #133 source-free core-only PCM
